@@ -28,11 +28,17 @@ services:
       - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
 
   api:
-    build: ../apps/api
+    build: &api-build
+      context: ../apps/api
+      # шаблоны ЖК и концепции лежат в packages/, кладём их в образ отдельным контекстом
+      additional_contexts:
+        packages: ../packages
     environment: &api-env
       DATABASE_URL: postgresql+psycopg://gaudi:gaudi@postgres:5432/gaudi
       REDIS_URL: redis://redis:6379/0
       S3_ENDPOINT: http://s3:8333
+      # браузер ходит в хранилище с хоста, поэтому ссылки подписываем на localhost
+      S3_PUBLIC_ENDPOINT: http://localhost:8333
       S3_ACCESS_KEY: gaudi
       S3_SECRET_KEY: gaudi-secret
       S3_BUCKET: gaudi
@@ -44,7 +50,7 @@ services:
       redis: { condition: service_started }
 
   worker:
-    build: ../apps/api
+    build: *api-build
     command: ["python", "-m", "app.workers.worker"]
     environment: *api-env
     depends_on: [redis, postgres]

@@ -1,0 +1,325 @@
+"""Шаг «План» (SPEC 5.3): загрузка, шаблон ЖК, ручное рисование, заявка на обмер."""
+
+import logging
+import time
+import uuid
+from typing import Any
+
+from fastapi import APIRouter
+from sqlalchemy import select
+
+from app.core import storage
+from app.core.config import get_settings
+from app.core.errors import ApiError, not_found
+from app.db.models import (
+    Apartment,
+    Event,
+    MeasurerRequest,
+    PlanSource,
+    Project,
+    RecognitionJob,
+    ZhkTemplate,
+)
+from app.deps import DB, CurrentUser, owned_project
+from app.domain import files
+from app.domain.apartment.model import ApartmentModel, Meta, Underlay
+from app.domain.project_status import ProjectStatus as S
+from app.schemas import (
+    CommitIn,
+    ErrorResponse,
+    FromTemplateIn,
+    ManualIn,
+    MeasurerIn,
+    PageIn,
+    PlanOut,
+    PlanPage,
+    TemplateOut,
+    UploadUrlIn,
+    UploadUrlOut,
+)
+from app.services.projects import ensure_not_ordered, latest_apartment, plan_reopened
+
+router = APIRouter(tags=["plan"])
+log = logging.getLogger(__name__)
+ERR: dict[int | str, dict[str, Any]] = {
+    400: {"model": ErrorResponse},
+    404: {"model": ErrorResponse},
+    409: {"model": ErrorResponse},
+}
+JOB_MESSAGES = {
+    "queued": "Ставим план в очередь",
+    "running": "Распознаём план",
+    "needs_operator": "План сложный, его проверит инженер. Обычно до 2 часов в рабочее время. "
+    "Пока можно заполнить анкету",
+    "failed": "Не получилось разобрать файл. Попробуйте другой или нарисуйте план сами",
+    "done": "План готов, проверьте его",
+}
+
+
+def _latest_source(db: DB, project: Project) -> PlanSource | None:
+    return db.scalar(
+        select(PlanSource)
+        .where(PlanSource.project_id == project.id)
+        .order_by(PlanSource.created_at.desc())
+        .limit(1)
+    )
+
+
+def _new_apartment(
+    db: DB,
+    project: Project,
+    model: ApartmentModel,
+    author: str = "system",
+    job_id: uuid.UUID | None = None,
+) -> Apartment:
+    prev = latest_apartment(db, project.id)
+    a = Apartment(
+        project_id=project.id,
+        version=(prev.version + 1 if prev else 1),
+        model=model.model_dump(mode="json", by_alias=True),
+        status="draft",
+        author=author,
+        source_job_id=job_id,
+    )
+    db.add(a)
+    plan_reopened(project)
+    return a
+
+
+@router.post("/projects/{project_id}/plan/upload-url", response_model=UploadUrlOut, responses=ERR)
+def upload_url(project_id: uuid.UUID, body: UploadUrlIn, user: CurrentUser, db: DB) -> UploadUrlOut:
+    p = owned_project(db, user, project_id)
+    ensure_not_ordered(p)
+    s = get_settings()
+    if body.content_type not in files.ALLOWED:
+        raise ApiError(400, "file_type", "Подойдёт PDF, JPG, PNG, WEBP или HEIC")
+    if body.size > s.upload_max_bytes:
+        raise ApiError(400, "file_size", "Файл больше 25 МБ. Сожмите PDF или загрузите фото плана")
+    key = f"plans/{p.id}/{uuid.uuid4().hex}"
+    post = storage.presign_upload(key, body.content_type, s.upload_max_bytes)
+    return UploadUrlOut(url=post["url"], fields=post["fields"], file_key=key)
+
+
+def _prepare_upload(db: DB, p: Project, key: str, page: int | None) -> PlanSource:
+    data = storage.get_bytes(key)
+    mime = files.sniff(data)
+    if mime is None or mime not in files.ALLOWED:
+        raise ApiError(400, "file_type", "Это не похоже на план: подойдёт PDF, JPG, PNG или WEBP")
+    src = PlanSource(project_id=p.id, kind="upload", file_key=key, mime=mime)
+    try:
+        if mime == "application/pdf":
+            pages = files.pdf_page_count(data)
+            src.pages = pages
+            keys = []
+            for i in range(min(pages, 20)):
+                k = f"{key}-p{i}.png"
+                storage.put_bytes(k, files.pdf_render(data, i, files.THUMB_PX), "image/png")
+                keys.append(k)
+            src.page_keys = keys
+            src.chosen_page = page if page is not None and page < pages else 0
+            uk = f"{key}-underlay{src.chosen_page}.png"
+            storage.put_bytes(
+                uk, files.pdf_render(data, src.chosen_page, files.UNDERLAY_PX), "image/png"
+            )
+            src.underlay_key = uk
+        elif mime == "image/heic":
+            raise ApiError(
+                400, "heic", "HEIC пока не открываем. Сохраните фото как JPG и загрузите"
+            )
+        else:
+            uk = f"{key}-underlay.png"
+            storage.put_bytes(uk, files.image_to_png(data, files.UNDERLAY_PX), "image/png")
+            src.underlay_key = uk
+            src.pages = 1
+            src.chosen_page = 0
+    except ApiError:
+        raise
+    except Exception as e:  # битый файл
+        log.warning("plan file broken: %s", e)
+        raise ApiError(400, "file_broken", "Файл не открывается. Попробуйте другой") from e
+    return src
+
+
+@router.post("/projects/{project_id}/plan/commit", response_model=PlanOut, responses=ERR)
+def commit_upload(project_id: uuid.UUID, body: CommitIn, user: CurrentUser, db: DB) -> PlanOut:
+    """Файл загружен в S3: готовим подложку и ставим план в очередь.
+
+    Автоматического распознавания пока нет (этап R0, SPEC 6.1): план уходит оператору.
+    """
+    p = owned_project(db, user, project_id)
+    ensure_not_ordered(p)
+    if not body.file_key.startswith(f"plans/{p.id}/"):
+        raise not_found("Файл не найден")
+    size = storage.head_size(body.file_key)
+    if size is None:
+        raise ApiError(400, "file_missing", "Файл не загрузился. Попробуйте ещё раз")
+    t0 = time.monotonic()
+    src = _prepare_upload(db, p, body.file_key, body.page)
+    db.add(src)
+    db.flush()
+    db.add(
+        RecognitionJob(
+            plan_source_id=src.id,
+            project_id=p.id,
+            status="needs_operator",
+            engine="none",
+            issues=[{"code": "no_auto_recognition"}],
+            duration_ms=int((time.monotonic() - t0) * 1000),
+        )
+    )
+    p.status = S.plan_recognizing
+    db.add(
+        Event(
+            user_id=user.id,
+            project_id=p.id,
+            name="plan_uploaded",
+            props={"mime": src.mime, "pages": src.pages},
+        )
+    )
+    db.commit()
+    return _plan_out(db, p)
+
+
+@router.post("/projects/{project_id}/plan/page", response_model=PlanOut, responses=ERR)
+def choose_page(project_id: uuid.UUID, body: PageIn, user: CurrentUser, db: DB) -> PlanOut:
+    p = owned_project(db, user, project_id)
+    src = _latest_source(db, p)
+    if src is None or src.mime != "application/pdf" or not src.file_key:
+        raise ApiError(400, "not_pdf", "Страницу можно выбрать только в PDF")
+    if body.page >= (src.pages or 0):
+        raise ApiError(400, "page", "Такой страницы нет")
+    data = storage.get_bytes(src.file_key)
+    uk = f"{src.file_key}-underlay{body.page}.png"
+    storage.put_bytes(uk, files.pdf_render(data, body.page, files.UNDERLAY_PX), "image/png")
+    src.chosen_page, src.underlay_key = body.page, uk
+    db.commit()
+    return _plan_out(db, p)
+
+
+def _plan_out(db: DB, p: Project) -> PlanOut:
+    src = _latest_source(db, p)
+    job = db.scalar(
+        select(RecognitionJob)
+        .where(RecognitionJob.project_id == p.id)
+        .order_by(RecognitionJob.created_at.desc())
+        .limit(1)
+    )
+    measurer = db.scalar(select(MeasurerRequest.id).where(MeasurerRequest.project_id == p.id))
+    return PlanOut(
+        kind=src.kind if src else None,
+        pages=[
+            PlanPage(index=i, url=storage.presign_get(k)) for i, k in enumerate(src.page_keys or [])
+        ]
+        if src
+        else [],
+        chosen_page=src.chosen_page if src else None,
+        job_status=job.status if job else None,
+        job_message=JOB_MESSAGES.get(job.status) if job else None,
+        underlay_url=storage.presign_get(src.underlay_key) if src and src.underlay_key else None,
+        has_apartment=latest_apartment(db, p.id) is not None,
+        measurer_request=measurer is not None,
+    )
+
+
+@router.get("/projects/{project_id}/plan", response_model=PlanOut, responses=ERR)
+def get_plan(project_id: uuid.UUID, user: CurrentUser, db: DB) -> PlanOut:
+    return _plan_out(db, owned_project(db, user, project_id))
+
+
+@router.post("/projects/{project_id}/plan/from-template", response_model=PlanOut, responses=ERR)
+def from_template(
+    project_id: uuid.UUID, body: FromTemplateIn, user: CurrentUser, db: DB
+) -> PlanOut:
+    p = owned_project(db, user, project_id)
+    ensure_not_ordered(p)
+    t = db.get(ZhkTemplate, body.template_id)
+    if t is None or not t.published:
+        raise not_found("Планировка не найдена")
+    model = ApartmentModel.model_validate(t.model)
+    model.meta.source = "template"
+    model.meta.template_id = str(t.id)
+    db.add(PlanSource(project_id=p.id, kind="template", template_id=t.id))
+    _new_apartment(db, p, model)
+    db.commit()
+    return _plan_out(db, p)
+
+
+@router.post("/projects/{project_id}/plan/manual", response_model=PlanOut, responses=ERR)
+def manual(project_id: uuid.UUID, body: ManualIn, user: CurrentUser, db: DB) -> PlanOut:
+    p = owned_project(db, user, project_id)
+    ensure_not_ordered(p)
+    meta = Meta(source="manual")
+    src = _latest_source(db, p)
+    if body.use_underlay and src and src.underlay_key:
+        meta = Meta(source="upload", underlay=Underlay(key=src.underlay_key))
+    else:
+        db.add(PlanSource(project_id=p.id, kind="manual"))
+    _new_apartment(db, p, ApartmentModel(meta=meta), author="client")
+    db.commit()
+    return _plan_out(db, p)
+
+
+@router.post(
+    "/projects/{project_id}/measurer-request",
+    status_code=201,
+    response_model=PlanOut,
+    responses=ERR,
+)
+def measurer_request(project_id: uuid.UUID, body: MeasurerIn, user: CurrentUser, db: DB) -> PlanOut:
+    p = owned_project(db, user, project_id)
+    ensure_not_ordered(p)
+    db.add(
+        MeasurerRequest(
+            project_id=p.id,
+            user_id=user.id,
+            phone=body.phone.strip(),
+            address=body.address.strip(),
+            preferred_time=body.preferred_time,
+            comment=body.comment,
+        )
+    )
+    db.add(PlanSource(project_id=p.id, kind="measurer_request"))
+    if p.status == S.draft:
+        p.status = S.plan_pending
+    db.commit()
+    return _plan_out(db, p)
+
+
+@router.get("/templates", response_model=list[TemplateOut])
+def list_templates(
+    user: CurrentUser,
+    db: DB,
+    city: str | None = None,
+    q: str | None = None,
+    rooms: int | None = None,
+    area_min: float | None = None,
+    area_max: float | None = None,
+) -> list[ZhkTemplate]:
+    del user
+    stmt = select(ZhkTemplate).where(ZhkTemplate.published.is_(True))
+    if city:
+        stmt = stmt.where(ZhkTemplate.city == city)
+    if rooms is not None:
+        stmt = stmt.where(
+            ZhkTemplate.rooms_count == rooms if rooms < 4 else ZhkTemplate.rooms_count >= 4
+        )
+    if area_min is not None:
+        stmt = stmt.where(ZhkTemplate.area_m2 >= area_min)
+    if area_max is not None:
+        stmt = stmt.where(ZhkTemplate.area_m2 <= area_max)
+    rows = list(db.scalars(stmt.order_by(ZhkTemplate.rooms_count, ZhkTemplate.area_m2).limit(100)))
+    if q:
+        ql = q.lower()
+        rows = [
+            r for r in rows if ql in f"{r.developer} {r.complex_name} {r.building or ''}".lower()
+        ]
+    return rows
+
+
+@router.get("/templates/{template_id}", response_model=TemplateOut, responses=ERR)
+def get_template(template_id: uuid.UUID, user: CurrentUser, db: DB) -> ZhkTemplate:
+    del user
+    t = db.get(ZhkTemplate, template_id)
+    if t is None or not t.published:
+        raise not_found("Планировка не найдена")
+    return t

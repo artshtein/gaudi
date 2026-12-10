@@ -1,0 +1,269 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { toast } from "sonner"
+
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { NativeSelect } from "@/components/ui/native-select"
+import { errorMessage } from "@/lib/http"
+import { cn } from "@/lib/utils"
+
+import {
+  FIXED_LABELS,
+  ROOM_LABELS,
+  WALL_KIND_LABELS,
+  centroid,
+  nextId,
+  pointInPolygon,
+  recompute,
+  type FixedType,
+  type WallKind,
+} from "../geometry"
+import { detectRooms } from "../model/hooks"
+import { useEditor, type Tool } from "../model/store"
+import { EditorCanvas } from "./editor-canvas"
+import { PropertiesPanel } from "./properties-panel"
+
+const TOOLS: { id: Tool; label: string; key: string; desktopOnly?: boolean }[] = [
+  { id: "select", label: "Выбор", key: "V" },
+  { id: "wall", label: "Стена", key: "W", desktopOnly: true },
+  { id: "door", label: "Дверь", key: "D", desktopOnly: true },
+  { id: "window", label: "Окно", key: "O", desktopOnly: true },
+  { id: "fixed", label: "Стояк, щит…", key: "F", desktopOnly: true },
+]
+
+export function PlanEditor({
+  projectId,
+  underlayUrl,
+  readOnly,
+  footer,
+}: {
+  projectId: string
+  underlayUrl?: string | null
+  readOnly?: boolean
+  footer?: React.ReactNode
+}) {
+  const tool = useEditor((s) => s.tool)
+  const issues = useEditor((s) => s.issues)
+  const dirty = useEditor((s) => s.dirty)
+  const conflict = useEditor((s) => s.conflict)
+  const past = useEditor((s) => s.past.length)
+  const future = useEditor((s) => s.future.length)
+  const wallKind = useEditor((s) => s.wallKind)
+  const fixedType = useEditor((s) => s.fixedType)
+  const [focus, setFocus] = useState<{ id: string; at: number } | null>(null)
+  const [findingRooms, setFindingRooms] = useState(false)
+  const st = useEditor.getState()
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA" || readOnly)
+        return
+      const s = useEditor.getState()
+      const mod = e.ctrlKey || e.metaKey
+      if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault()
+        if (e.shiftKey) s.redo()
+        else s.undo()
+        return
+      }
+      if (e.key === "Escape") return s.drawFrom ? s.setDrawFrom(null) : s.setTool("select")
+      if ((e.key === "Delete" || e.key === "Backspace") && s.selection && s.model) {
+        const sel = s.selection
+        const m = s.model
+        if (sel.kind === "wall")
+          s.apply(
+            recompute({
+              ...m,
+              walls: m.walls.filter((w) => w.id !== sel.id),
+              openings: m.openings.filter((o) => o.wall_id !== sel.id),
+            }),
+          )
+        else {
+          const key = sel.kind === "opening" ? "openings" : sel.kind === "room" ? "rooms" : "fixed"
+          s.apply({ ...m, [key]: (m[key] as { id: string }[]).filter((x) => x.id !== sel.id) })
+        }
+        s.select(null)
+        return
+      }
+      const hit = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase())
+      if (hit && !mod) s.setTool(hit.id)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [readOnly])
+
+  const findRooms = async () => {
+    const m = useEditor.getState().model
+    if (!m) return
+    setFindingRooms(true)
+    try {
+      const polys = await detectRooms(projectId, m)
+      if (!polys.length) return toast("Замкнутых контуров не нашли: проверьте, что стены соединены")
+      const rooms = polys.map((polygon, i) => {
+        const c = centroid(polygon)
+        const old = m.rooms.find((r) => pointInPolygon(c, r.polygon))
+        const id =
+          old?.id ??
+          nextId("r", [...m.rooms, ...polys.slice(0, i).map((_, k) => ({ id: `r_new${k}` }))])
+        return {
+          id,
+          number: String(i + 1).padStart(2, "0"),
+          name: old?.name ?? ROOM_LABELS.other,
+          type: old?.type ?? ("other" as const),
+          polygon,
+          area_m2: null,
+          wet: false,
+          confidence: null,
+        }
+      })
+      useEditor.getState().apply(recompute({ ...m, rooms }))
+      toast.success(`Помещений: ${rooms.length}. Укажите тип у новых`)
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setFindingRooms(false)
+    }
+  }
+
+  const errors = issues.filter((i) => i.level === "error")
+  const warnings = issues.filter((i) => i.level === "warning")
+
+  return (
+    <div className="flex flex-col gap-3">
+      {conflict && (
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            План изменился в другом окне или его поправил инженер.
+            <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+              Загрузить свежую версию
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Инструменты">
+          {TOOLS.map((t) => (
+            <Button
+              key={t.id}
+              size="sm"
+              variant={tool === t.id ? "default" : "outline"}
+              className={cn(t.desktopOnly && "hidden md:inline-flex")}
+              onClick={() => st.setTool(t.id)}
+              title={`${t.label} (${t.key})`}
+            >
+              {t.label}
+            </Button>
+          ))}
+          {tool === "wall" && (
+            <NativeSelect
+              aria-label="Тип новой стены"
+              className="hidden w-40 md:block"
+              value={wallKind}
+              onChange={(e) => st.set({ wallKind: e.target.value as WallKind })}
+            >
+              {Object.entries(WALL_KIND_LABELS).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+          {tool === "fixed" && (
+            <NativeSelect
+              aria-label="Что поставить"
+              className="hidden w-48 md:block"
+              value={fixedType}
+              onChange={(e) => st.set({ fixedType: e.target.value as FixedType })}
+            >
+              {Object.entries(FIXED_LABELS).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+          <span className="mx-1 hidden h-6 w-px bg-border md:block" />
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!past}
+            onClick={() => st.undo()}
+            title="Отменить (Ctrl+Z)"
+          >
+            Отменить
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!future}
+            onClick={() => st.redo()}
+            title="Повторить (Ctrl+Shift+Z)"
+          >
+            Повторить
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="hidden md:inline-flex"
+            disabled={findingRooms}
+            onClick={findRooms}
+          >
+            {findingRooms ? "Ищем…" : "Найти помещения"}
+          </Button>
+          <span className="ml-auto text-xs text-muted-foreground" aria-live="polite">
+            {dirty ? "Есть несохранённые изменения" : "Сохранено"}
+          </span>
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground md:hidden">
+        На телефоне можно поправить размеры и типы помещений. Рисовать стены удобнее на компьютере.
+      </p>
+      <div className="grid gap-3 lg:grid-cols-[1fr_280px]">
+        <div className="h-[60vh] min-h-[360px] overflow-hidden rounded-lg border">
+          <EditorCanvas underlayUrl={underlayUrl} readOnly={readOnly} focus={focus} />
+        </div>
+        <aside className="space-y-4">
+          <PropertiesPanel readOnly={readOnly} />
+          {(errors.length > 0 || warnings.length > 0) && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-medium">Проверьте эти места</h3>
+              <ul className="space-y-1 text-sm" data-testid="issues">
+                {[...errors, ...warnings].map((i, k) => (
+                  <li key={k}>
+                    <button
+                      type="button"
+                      className={cn(
+                        "text-left hover:underline",
+                        i.level === "error" ? "text-destructive" : "text-amber-700",
+                      )}
+                      onClick={() => {
+                        if (!i.element_id) return
+                        const m = useEditor.getState().model
+                        const kind = m?.walls.some((w) => w.id === i.element_id)
+                          ? "wall"
+                          : m?.openings.some((o) => o.id === i.element_id)
+                            ? "opening"
+                            : m?.rooms.some((r) => r.id === i.element_id)
+                              ? "room"
+                              : "fixed"
+                        st.select({ kind, id: i.element_id })
+                        setFocus({ id: i.element_id, at: Date.now() })
+                      }}
+                    >
+                      {i.level === "error" ? "Ошибка: " : "Проверьте: "}
+                      {i.message}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {footer}
+        </aside>
+      </div>
+    </div>
+  )
+}

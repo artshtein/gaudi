@@ -1,25 +1,27 @@
 "use client"
 
+import Link from "next/link"
 import { use } from "react"
 
-import { Badge } from "@/components/ui/badge"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { track } from "@/features/projects/model/hooks"
 
-// Шаг 1 «План» (SPEC 5.3). Этап 0: только выбор способа, сами сценарии появятся на этапах 1-2.
 const METHODS = [
   {
     id: "upload",
+    href: "upload",
     title: "Загрузить план",
-    text: "PDF от застройщика, скан или фото. Распознаем стены, окна и двери.",
+    text: "PDF от застройщика, скан или фото. Подойдёт план из ДДУ, с сайта застройщика или Циана.",
   },
   {
     id: "template",
+    href: "templates",
     title: "Найти мой ЖК",
-    text: "Готовые планы популярных новостроек Москвы и Петербурга.",
+    text: "Готовые планировки новостроек Москвы и Петербурга.",
   },
   {
     id: "no_plan",
+    href: "no-plan",
     title: "Плана нет",
     text: "Подскажем, как обмерить квартиру самому, или пришлём обмерщика.",
   },
@@ -32,22 +34,19 @@ export default function PlanMethodPage({ params }: { params: Promise<{ id: strin
       <h2 className="text-xl font-medium">Как добавим план квартиры?</h2>
       <div className="grid gap-4 sm:grid-cols-3">
         {METHODS.map((m) => (
-          <Card
+          <Link
             key={m.id}
-            role="button"
-            tabIndex={0}
-            aria-disabled="true"
-            className="cursor-not-allowed opacity-80"
+            href={`/app/p/${id}/plan/${m.href}`}
             onClick={() => track("plan_method_selected", { method: m.id }, id)}
+            className="rounded-xl focus-visible:outline-2"
           >
-            <CardHeader>
-              <CardTitle>{m.title}</CardTitle>
-              <CardDescription>{m.text}</CardDescription>
-              <Badge variant="outline" className="w-fit">
-                Скоро
-              </Badge>
-            </CardHeader>
-          </Card>
+            <Card className="h-full transition-colors hover:bg-muted/50">
+              <CardHeader>
+                <CardTitle>{m.title}</CardTitle>
+                <CardDescription>{m.text}</CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
         ))}
       </div>
     </section>

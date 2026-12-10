@@ -1,8 +1,8 @@
 # Прогресс
-Обновлено: 2026-12-10, Claude
+Обновлено: 2026-12-10 22:25, Claude
 
 ## Текущая задача
-Этап 0 из docs/SPEC.md раздел 11: каркас, где регистрация → пустой проект работает локально и в CI.
+Полный путь клиента (SPEC этапы 1-5) до кнопки «Создать PDF» в ветке `feat/cjm`. Этап 1-2 (план и редактор) готов, дальше анкета.
 
 ## Сделано
 - Документы: docs/SPEC.md v1.1, docs/BRIEF.md (91 вопрос), docs/EXAMPLES.md (обезличенный разбор 6 проектов), docs/research/designer_process.md, ADR 0001
@@ -12,9 +12,18 @@
 - e2e Playwright: сквозной путь на компьютере и телефоне, зелёный
 - docker-compose: postgres, redis, s3 (SeaweedFS), api, worker, web; проверено `make up`
 - CI: .github/workflows/ci.yml (api на Postgres, web, e2e), первый прогон зелёный. Репозиторий https://github.com/artshtein/gaudi (приватный)
+- Этап 1-2, план квартиры:
+  - модель ApartmentModel v1, геометрия, валидатор, построитель шаблонов (apps/api/app/domain/apartment/), 5 демо-планировок (packages/templates/demo.yaml)
+  - API: загрузка presigned POST в S3 + commit (PDF-страницы, подложка), шаблоны, ручной план, заявка на обмерщика, GET/PUT/validate/detect-rooms/confirm квартиры (routers/plan.py, routers/apartment.py), миграция 0002 со всеми таблицами CJM
+  - Web: выбор способа, загрузка с прогрессом и выбором страницы, ожидание распознавания, поиск шаблонов с превью, «плана нет» (инструкция обмера + заявка), SVG-редактор (features/editor: стены, проёмы, стояки, цепочки размеров, узлы, undo/redo, автосохранение 5 с, 409, проверки, «Найти помещения», масштаб по стене, подложка)
+  - Тесты: pytest 45, vitest 11 (площади TS сверяются с Python по packages/apartment-schema/fixtures), e2e plan.spec.ts
+  - docker: packages в образ api через additional_contexts, S3_PUBLIC_ENDPOINT
 
 ## Дальше
-- [ ] Этап 1: packages/apartment-schema (JSON Schema из SPEC 4.2), валидация на shapely, SVG-редактор с размерами по скиллу gaudi-drawing
+- [ ] Этап 3: packages/brief/brief.yaml (91 вопрос), JSONLogic на Python и TS, API анкеты, рендерер по типам
+- [ ] Этап 4: проверка реалистичности, ТЗ, 30 концепций, подбор
+- [ ] Этап 5: финиш, заказ (OrderPackage), экран ожидания, админка (очередь планов, шаблоны, заказы, обмерщики), сквозной e2e, PR
+- [ ] Распознавание планов (сейчас все загрузки уходят инженеру, needs_operator)
 - [ ] Обезличенные рендеры эталонных листов в docs/examples/ (нужны скиллу gaudi-drawing и субагенту drawing-reviewer)
 - [ ] Восстановление пароля (P1, нужен почтовый провайдер)
 
@@ -25,3 +34,6 @@
 - minio/minio не скачивается с Docker Hub, локальный S3 на SeaweedFS
 - Next.js rewrites не ставит X-Forwarded-For: в docker все входы идут с IP контейнера web. До запуска нужен nginx с X-Real-IP (ADR 0001)
 - alembic.ini: `prepend_sys_path = .`, иначе env.py не видит пакет app
+- Площади округляются «половина вверх» и на бэке (round_area), и на фронте: банковский round() в Python расходился с Math.round на 0,01 м²
+- Новая версия квартиры создаётся после подтверждения или при смене автора клиент ↔ инженер, иначе правка пишется в ту же версию (base_version защищает от гонок)
+- Миграция 0002 сгенерирована по локальному Postgres; если модели меняются до мержа, откатить до 0001, удалить 0002 и сгенерировать заново с `--rev-id 0002`

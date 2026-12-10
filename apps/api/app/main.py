@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -5,11 +6,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
+from app.core import storage
 from app.core.config import get_settings
 from app.core.errors import ApiError, api_error_handler
 from app.core.ratelimit import LoginLimiter, MemoryBackend, RedisBackend
-from app.routers import auth, consents, events, projects
+from app.db.base import get_db
+from app.routers import apartment, auth, consents, events, plan, projects
+from app.services.seed import seed_all
 
+log = logging.getLogger(__name__)
 API_PREFIX = "/api/v1"
 CSRF_HEADER = "x-gaudi-csrf"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -26,6 +31,17 @@ async def lifespan(app: FastAPI):
     app.state.limiter = LoginLimiter(
         backend, s.login_ip_limit_per_minute, s.login_email_max_failures, s.login_email_lock_seconds
     )
+    if s.s3_endpoint:
+        try:
+            storage.ensure_bucket()
+        except Exception as e:  # хранилище может подняться позже API
+            log.warning("S3 недоступно при старте: %s", e)
+    if s.seed_on_startup:
+        db = next(get_db())
+        try:
+            seed_all(db)
+        finally:
+            db.close()
     yield
 
 
@@ -65,7 +81,14 @@ def create_app() -> FastAPI:
         allow_headers=["content-type", CSRF_HEADER],
     )
 
-    for r in (auth.router, consents.router, projects.router, events.router):
+    for r in (
+        auth.router,
+        consents.router,
+        projects.router,
+        events.router,
+        plan.router,
+        apartment.router,
+    ):
         app.include_router(r, prefix=API_PREFIX)
 
     @app.get(f"{API_PREFIX}/health", tags=["meta"])

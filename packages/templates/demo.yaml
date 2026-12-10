@@ -1,0 +1,133 @@
+# Демо-планировки для показа пути клиента. Не реальные ЖК: в каталоге помечены «Демо».
+# Реальные планировки заводит оператор через админку (SPEC 5.3, 5.9).
+# Координаты прямоугольников по осям стен, мм. Y вниз, окна обычно на стороне N.
+templates:
+  - slug: demo-studio-27
+    city: spb
+    developer: Демо-планировка
+    complex_name: Студия 28 м²
+    rooms_count: 1
+    spine_y: 3800
+    rooms:
+      - {id: r1, type: kitchen_living, name: Комната-кухня, x0: 0, y0: 0, x1: 6000, y1: 3800}
+      - {id: r2, type: bathroom_combined, x0: 0, y0: 3800, x1: 2200, y1: 5400}
+      - {id: r3, type: hallway, x0: 2200, y0: 3800, x1: 6000, y1: 5400}
+    openings:
+      - {type: window, room: r1, side: N, width: 1500, shift: -1200}
+      - {type: window, room: r1, side: N, width: 1200, shift: 1500}
+      - {type: door, between: [r3, r2], width: 700}
+      - {type: door, room: r3, side: S, width: 900, shift: 600}
+    fixed:
+      - {type: riser_sewer, room: r2, corner: NE, w: 200, d: 200}
+      - {type: riser_water, room: r2, corner: NW, w: 150, d: 150}
+      - {type: vent_shaft, room: r1, corner: SE, w: 400, d: 300}
+      - {type: electric_panel, room: r3, corner: SE, w: 400, d: 150}
+
+  - slug: demo-1k-38
+    city: moscow
+    developer: Демо-планировка
+    complex_name: Однокомнатная 38 м²
+    rooms_count: 1
+    spine_y: 3900
+    rooms:
+      - {id: r1, type: living, name: Комната, x0: 0, y0: 0, x1: 3800, y1: 3900}
+      - {id: r2, type: kitchen, x0: 3800, y0: 0, x1: 7200, y1: 3900}
+      - {id: r3, type: bathroom_combined, x0: 0, y0: 3900, x1: 2200, y1: 6100}
+      - {id: r4, type: hallway, x0: 2200, y0: 3900, x1: 7200, y1: 6100}
+    openings:
+      - {type: window, room: r1, side: N, width: 1500}
+      - {type: window, room: r2, side: N, width: 1300}
+      - {type: door, between: [r4, r1], width: 800}
+      - {type: door, between: [r4, r2], width: 800}
+      - {type: door, between: [r4, r3], width: 700}
+      - {type: door, room: r4, side: S, width: 900, shift: 1200}
+    fixed:
+      - {type: riser_sewer, room: r3, corner: NE, w: 200, d: 200}
+      - {type: riser_water, room: r3, corner: NW, w: 150, d: 150}
+      - {type: vent_shaft, room: r2, corner: SE, w: 400, d: 300}
+      - {type: electric_panel, room: r4, corner: SE, w: 400, d: 150}
+
+  - slug: demo-euro2-44
+    city: spb
+    developer: Демо-планировка
+    complex_name: Евродвушка 45 м²
+    rooms_count: 2
+    spine_y: 4000
+    rooms:
+      - {id: r1, type: bedroom, x0: 0, y0: 0, x1: 3300, y1: 4000}
+      - {id: r2, type: kitchen_living, x0: 3300, y0: 0, x1: 8400, y1: 4000}
+      - {id: r3, type: bathroom_combined, x0: 0, y0: 4000, x1: 2300, y1: 6200}
+      - {id: r4, type: hallway, x0: 2300, y0: 4000, x1: 6600, y1: 6200}
+      - {id: r5, type: storage, x0: 6600, y0: 4000, x1: 8400, y1: 6200}
+    openings:
+      - {type: window, room: r1, side: N, width: 1500}
+      - {type: window, room: r2, side: N, width: 1800, shift: -900}
+      - {type: door, between: [r4, r1], width: 800}
+      - {type: door, between: [r4, r2], width: 900}
+      - {type: door, between: [r4, r3], width: 700}
+      - {type: door, between: [r4, r5], width: 700}
+      - {type: door, room: r4, side: S, width: 900}
+    fixed:
+      - {type: riser_sewer, room: r3, corner: NE, w: 200, d: 200}
+      - {type: riser_water, room: r3, corner: NW, w: 150, d: 150}
+      - {type: vent_shaft, room: r2, corner: SE, w: 400, d: 300}
+      - {type: electric_panel, room: r4, corner: SW, w: 400, d: 150}
+
+  - slug: demo-2k-54
+    city: spb
+    developer: Демо-планировка
+    complex_name: Двухкомнатная 56 м²
+    rooms_count: 2
+    spine_y: 4000
+    rooms:
+      - {id: r1, type: bedroom, x0: 0, y0: 0, x1: 3400, y1: 4000}
+      - {id: r2, type: living, x0: 3400, y0: 0, x1: 6800, y1: 4000}
+      - {id: r3, type: kitchen, x0: 6800, y0: 0, x1: 9600, y1: 4000}
+      - {id: r4, type: bathroom_combined, x0: 0, y0: 4000, x1: 2400, y1: 6600}
+      - {id: r5, type: hallway, x0: 2400, y0: 4000, x1: 7800, y1: 6600}
+      - {id: r6, type: storage, x0: 7800, y0: 4000, x1: 9600, y1: 6600}
+    openings:
+      - {type: window, room: r1, side: N, width: 1500}
+      - {type: window, room: r2, side: N, width: 1800}
+      - {type: window, room: r3, side: N, width: 1300}
+      - {type: door, between: [r5, r1], width: 800}
+      - {type: door, between: [r5, r2], width: 800}
+      - {type: door, between: [r5, r3], width: 800}
+      - {type: door, between: [r5, r4], width: 700}
+      - {type: door, between: [r5, r6], width: 700}
+      - {type: door, room: r5, side: S, width: 900}
+    fixed:
+      - {type: riser_sewer, room: r4, corner: NE, w: 200, d: 200}
+      - {type: riser_water, room: r4, corner: NW, w: 150, d: 150}
+      - {type: vent_shaft, room: r3, corner: SW, w: 400, d: 300}
+      - {type: electric_panel, room: r5, corner: SW, w: 400, d: 150}
+
+  - slug: demo-3k-68
+    city: moscow
+    developer: Демо-планировка
+    complex_name: Трёхкомнатная 67 м²
+    rooms_count: 3
+    spine_y: 4000
+    rooms:
+      - {id: r1, type: kids, x0: 0, y0: 0, x1: 3200, y1: 4000}
+      - {id: r2, type: bedroom, x0: 3200, y0: 0, x1: 6600, y1: 4000}
+      - {id: r3, type: living, x0: 6600, y0: 0, x1: 10800, y1: 4000}
+      - {id: r4, type: bathroom_combined, x0: 0, y0: 4000, x1: 2200, y1: 7000}
+      - {id: r5, type: hallway, name: Прихожая-коридор, x0: 2200, y0: 4000, x1: 7800, y1: 7000}
+      - {id: r6, type: kitchen, x0: 7800, y0: 4000, x1: 10800, y1: 7000}
+    openings:
+      - {type: window, room: r1, side: N, width: 1500}
+      - {type: window, room: r2, side: N, width: 1500}
+      - {type: window, room: r3, side: N, width: 2100}
+      - {type: window, room: r6, side: E, width: 1400}
+      - {type: door, between: [r5, r1], width: 800}
+      - {type: door, between: [r5, r2], width: 800}
+      - {type: door, between: [r5, r3], width: 900}
+      - {type: door, between: [r5, r4], width: 700}
+      - {type: door, between: [r5, r6], width: 800}
+      - {type: door, room: r5, side: S, width: 900}
+    fixed:
+      - {type: riser_sewer, room: r4, corner: NE, w: 200, d: 200}
+      - {type: riser_water, room: r4, corner: NW, w: 150, d: 150}
+      - {type: vent_shaft, room: r6, corner: SW, w: 400, d: 300}
+      - {type: electric_panel, room: r5, corner: SE, w: 400, d: 150}

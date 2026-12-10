@@ -98,3 +98,111 @@ class EventIn(BaseModel):
     name: str = Field(max_length=60)
     project_id: uuid.UUID | None = None
     props: dict[str, Any] = Field(default_factory=dict)
+
+
+# plan & apartment
+from app.domain.apartment.model import ApartmentModel  # noqa: E402
+
+
+class IssueOut(BaseModel):
+    level: Literal["error", "warning"]
+    code: str
+    message: str
+    element_id: str | None = None
+
+
+class ApartmentOut(BaseModel):
+    version: int
+    status: Literal["draft", "confirmed"]
+    author: str
+    model: ApartmentModel
+    issues: list[IssueOut]
+    total_area_m2: float
+    underlay_url: str | None = None
+
+
+class ApartmentSave(BaseModel):
+    model: ApartmentModel
+    base_version: int
+
+
+class ApartmentCheck(BaseModel):
+    model: ApartmentModel
+
+
+class ApartmentCheckOut(BaseModel):
+    model: ApartmentModel
+    issues: list[IssueOut]
+    total_area_m2: float
+
+
+class DetectedRooms(BaseModel):
+    polygons: list[list[dict[str, int]]]
+
+
+class ConfirmIn(BaseModel):
+    base_version: int
+
+
+class UploadUrlIn(BaseModel):
+    filename: str = Field(max_length=200)
+    content_type: str
+    size: int = Field(gt=0)
+
+
+class UploadUrlOut(BaseModel):
+    url: str
+    fields: dict[str, str]
+    file_key: str
+
+
+class CommitIn(BaseModel):
+    file_key: str
+    page: int | None = Field(default=None, ge=0)
+
+
+class PlanPage(BaseModel):
+    index: int
+    url: str
+
+
+class PlanOut(BaseModel):
+    kind: str | None
+    pages: list[PlanPage]
+    chosen_page: int | None
+    job_status: str | None
+    job_message: str | None
+    underlay_url: str | None
+    has_apartment: bool
+    measurer_request: bool
+
+
+class PageIn(BaseModel):
+    page: int = Field(ge=0)
+
+
+class FromTemplateIn(BaseModel):
+    template_id: uuid.UUID
+
+
+class ManualIn(BaseModel):
+    use_underlay: bool = False
+
+
+class MeasurerIn(BaseModel):
+    phone: str = Field(min_length=6, max_length=40)
+    address: str = Field(min_length=3, max_length=300)
+    preferred_time: str | None = Field(default=None, max_length=120)
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+class TemplateOut(BaseModel):
+    id: uuid.UUID
+    city: City
+    developer: str
+    complex_name: str
+    building: str | None
+    rooms_count: int
+    area_m2: float
+    is_demo: bool
+    model: ApartmentModel
