@@ -112,13 +112,18 @@ export function apply(rule: unknown, data: Data): unknown {
 
 const ans = (answers: Answers, id: string) => (answers[id] === AUTO ? undefined : answers[id])
 
-export function defaultRooms(answers: Answers, kidsCount: number): Record<string, string> {
+export function defaultRooms(
+  answers: Answers,
+  kidsCount: number,
+  plan: PlanVars,
+): Record<string, string> {
   const wfh = ans(answers, "q_wfh")
   const needs = (ans(answers, "q_wfh_needs") as string[] | undefined) ?? []
   const overnight = ans(answers, "q_guests_overnight")
   const hobbies = (ans(answers, "q_hobbies") as string[] | undefined) ?? []
   return {
-    bedroom_parents: "room",
+    // в студии жилых комнат нет: спальня по умолчанию зоной
+    bedroom_parents: plan.rooms_count === 0 ? "zone" : "room",
     kids: kidsCount ? "room" : "none",
     office: wfh == null || wfh === "none" ? "none" : needs.includes("quiet_door") ? "room" : "zone",
     wardrobe: "none",
@@ -150,7 +155,7 @@ export function derived(answers: Answers, plan: PlanVars): Derived {
   const pets = (ans(answers, "q_pets") as string[] | undefined) ?? []
   const kidsCount = kids.length
   const rooms: Record<string, string> = {
-    ...defaultRooms(answers, kidsCount),
+    ...defaultRooms(answers, kidsCount, plan),
     ...((ans(answers, "q_rooms") as Record<string, string> | undefined) ?? {}),
   }
   if (!kidsCount) rooms.kids = "none"

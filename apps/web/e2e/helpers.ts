@@ -33,3 +33,32 @@ export async function confirmTemplatePlan(page: Page, projectId: string, name = 
   })
   expect(r.status()).toBe(200)
 }
+
+/** Семья из приёмки SPEC 5.6: 2 взрослых + 3 детей (4, 9, 15), анкета заполнена через API. */
+export const BIG_FAMILY = {
+  q_finish_state: "white_box",
+  q_people: [
+    { role: "adult", age: 40 },
+    { role: "adult", age: 38 },
+    { role: "child", age: 4, gender: "m" },
+    { role: "child", age: 9, gender: "f" },
+    { role: "child", age: 15, gender: "m" },
+  ],
+  q_kids_rooms: "separate",
+  q_kitchen_type: "separate",
+  q_style_like: ["scandi"],
+  q_tier: "mid",
+  q_budget_furniture: "1_2m",
+  q_budget_finish: "unknown",
+}
+
+export async function completeBrief(
+  page: Page,
+  projectId: string,
+  answers: Record<string, unknown> = BIG_FAMILY,
+) {
+  const h = { "x-gaudi-csrf": "1" }
+  await page.request.patch(`/api/v1/projects/${projectId}/brief`, { headers: h, data: { answers } })
+  const r = await page.request.post(`/api/v1/projects/${projectId}/brief/complete`, { headers: h })
+  expect(r.status()).toBe(200)
+}

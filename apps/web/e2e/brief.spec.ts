@@ -57,7 +57,8 @@ test("анкета: от первого блока до ТЗ", async ({ page }) 
   await expect(page).toHaveURL(new RegExp(`/app/p/${projectId}/tz`))
 
   const res = await page.request.get(`/api/v1/projects/${projectId}`)
-  expect((await res.json()).status).toBe("brief_done")
+  // экран ТЗ открывается сразу и переводит проект в tz_review
+  expect(["brief_done", "tz_review"]).toContain((await res.json()).status)
   const brief = await (await page.request.get(`/api/v1/projects/${projectId}/brief`)).json()
   expect(brief.answers.q_people).toHaveLength(3)
   expect(brief.answers.q_pets).toEqual(["cat"])

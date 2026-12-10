@@ -43,7 +43,7 @@
       "has_cat": false,
       "has_dog": false,
       "rooms": {
-        "bedroom_parents": "room",
+        "bedroom_parents": "zone",
         "kids": "none",
         "office": "none",
         "wardrobe": "none",
@@ -52,7 +52,7 @@
         "guest": "none",
         "sport": "none"
       },
-      "rooms_needed": 1
+      "rooms_needed": 0
     },
     "visible": [
       "q_finish_state",
@@ -69,7 +69,6 @@
       "q_rooms",
       "q_kitchen_type",
       "q_priority_rooms",
-      "q_partitions",
       "q_style_like",
       "q_style_dislike",
       "q_style_pick",

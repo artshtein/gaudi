@@ -11,7 +11,7 @@ from app.core.config import get_settings
 from app.core.errors import ApiError, api_error_handler
 from app.core.ratelimit import LoginLimiter, MemoryBackend, RedisBackend
 from app.db.base import get_db
-from app.routers import apartment, auth, brief, consents, events, plan, projects
+from app.routers import apartment, auth, brief, concepts, consents, events, plan, projects, tz
 from app.services.seed import seed_all
 
 log = logging.getLogger(__name__)
@@ -89,6 +89,8 @@ def create_app() -> FastAPI:
         plan.router,
         apartment.router,
         brief.router,
+        tz.router,
+        concepts.router,
     ):
         app.include_router(r, prefix=API_PREFIX)
 

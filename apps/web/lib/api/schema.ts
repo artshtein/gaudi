@@ -442,6 +442,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/tz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tz */
+        get: operations["get_tz"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/tz/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Conflict */
+        post: operations["resolve_conflict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/tz/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Tz */
+        post: operations["confirm_tz"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/concepts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Concepts */
+        get: operations["get_concepts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/concepts/more": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** More Concepts */
+        post: operations["more_concepts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/concepts/select": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Select Concept */
+        post: operations["select_concept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -588,6 +690,26 @@ export interface components {
             /** Completed At */
             completed_at: string | null;
         };
+        /** Callout */
+        Callout: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Label */
+            label: string;
+        };
+        /** Collage */
+        Collage: {
+            /** Room */
+            room: string;
+            /** Title */
+            title: string;
+            /** Image */
+            image: string | null;
+            /** Callouts */
+            callouts: components["schemas"]["Callout"][];
+        };
         /** CommitIn */
         CommitIn: {
             /** File Key */
@@ -595,10 +717,96 @@ export interface components {
             /** Page */
             page?: number | null;
         };
+        /** ConceptMaterials */
+        ConceptMaterials: {
+            /** Floor */
+            floor: string;
+            /** Walls */
+            walls: string;
+            /** Kitchen Fronts */
+            kitchen_fronts: string;
+            /** Backsplash */
+            backsplash: string;
+            /** Bath Tile */
+            bath_tile: string;
+            /** Textile */
+            textile: string;
+            /** Metal */
+            metal: string;
+        };
+        /** ConceptOut */
+        ConceptOut: {
+            /** Slug */
+            slug: string;
+            /** Style */
+            style: string;
+            /** Name */
+            name: string;
+            /** Tone */
+            tone: string;
+            /** Detail */
+            detail: number;
+            /** Accents */
+            accents: string;
+            /** Tiers */
+            tiers: string[];
+            /** Mood */
+            mood: string[];
+            /** Material Tags */
+            material_tags: string[];
+            /** Palette */
+            palette: components["schemas"]["PaletteColor"][];
+            materials: components["schemas"]["ConceptMaterials"];
+            /** Description */
+            description: string;
+            /** Collages */
+            collages: components["schemas"]["Collage"][];
+            /** Why */
+            why: string[];
+        };
+        /** ConceptsOut */
+        ConceptsOut: {
+            /** Round */
+            round: number;
+            /** Rounds Left */
+            rounds_left: number;
+            /** Offered */
+            offered: components["schemas"]["ConceptOut"][];
+            /** Chosen Slug */
+            chosen_slug: string | null;
+            chosen: components["schemas"]["ConceptOut"] | null;
+        };
         /** ConfirmIn */
         ConfirmIn: {
             /** Base Version */
             base_version: number;
+        };
+        /** ConflictOption */
+        ConflictOption: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /** ConflictOut */
+        ConflictOut: {
+            /** Id */
+            id: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "conflict" | "warning";
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /** Why */
+            why: string;
+            /** Options */
+            options: components["schemas"]["ConflictOption"][];
+            /** Chosen */
+            chosen: string | null;
         };
         /** ConsentOut */
         ConsentOut: {
@@ -819,6 +1027,15 @@ export interface components {
             /** Page */
             page: number;
         };
+        /** PaletteColor */
+        PaletteColor: {
+            /** Hex */
+            hex: string;
+            /** Name */
+            name: string;
+            /** Code */
+            code: string;
+        };
         /** PlanOut */
         PlanOut: {
             /** Kind */
@@ -922,6 +1139,13 @@ export interface components {
             /** Consent Version */
             consent_version: string;
         };
+        /** ResolveIn */
+        ResolveIn: {
+            /** Conflict Id */
+            conflict_id: string;
+            /** Option Id */
+            option_id: string;
+        };
         /** Room */
         Room: {
             /** Id */
@@ -952,6 +1176,11 @@ export interface components {
             wet?: boolean;
             /** Confidence */
             confidence?: number | null;
+        };
+        /** SelectConceptIn */
+        SelectConceptIn: {
+            /** Slug */
+            slug: string;
         };
         /** Size */
         Size: {
@@ -1004,6 +1233,32 @@ export interface components {
             /** Is Demo */
             is_demo: boolean;
             model: components["schemas"]["ApartmentModel"];
+        };
+        /** TzOut */
+        TzOut: {
+            /** Profile Version */
+            profile_version: number;
+            /** Conflicts */
+            conflicts: components["schemas"]["ConflictOut"][];
+            /** Sections */
+            sections: components["schemas"]["TzSection"][];
+            /** Tz Text */
+            tz_text: string;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Unresolved */
+            unresolved: string[];
+        };
+        /** TzSection */
+        TzSection: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Edit Block */
+            edit_block: string | null;
+            /** Items */
+            items: string[];
         };
         /**
          * Underlay
@@ -2549,6 +2804,320 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BriefCompleteOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_tz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TzOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolve_conflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TzOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_tz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TzOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_concepts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConceptsOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    more_concepts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConceptsOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    select_concept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectConceptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConceptsOut"];
                 };
             };
             /** @description Not Found */

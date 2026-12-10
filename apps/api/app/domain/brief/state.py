@@ -38,13 +38,14 @@ def _ans(answers: dict[str, Any], qid: str) -> Any:
     return None if v == AUTO else v
 
 
-def default_rooms(answers: dict[str, Any], kids_count: int) -> dict[str, str]:
+def default_rooms(answers: dict[str, Any], kids_count: int, plan: dict[str, Any]) -> dict[str, str]:
     wfh = _ans(answers, "q_wfh")
     needs = _ans(answers, "q_wfh_needs") or []
     overnight = _ans(answers, "q_guests_overnight")
     hobbies = _ans(answers, "q_hobbies") or []
     return {
-        "bedroom_parents": "room",
+        # в студии жилых комнат нет: спальня по умолчанию зоной
+        "bedroom_parents": "zone" if plan.get("rooms_count") == 0 else "room",
         "kids": "room" if kids_count else "none",
         "office": "none"
         if wfh in (None, "none")
@@ -65,7 +66,7 @@ def derived(answers: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
     ages = [p["age"] for p in kids if isinstance(p.get("age"), int)]
     pets = _ans(answers, "q_pets") or []
     kids_count = len(kids)
-    rooms = {**default_rooms(answers, kids_count), **(_ans(answers, "q_rooms") or {})}
+    rooms = {**default_rooms(answers, kids_count, plan), **(_ans(answers, "q_rooms") or {})}
     if not kids_count:
         rooms["kids"] = "none"
     kids_rooms = _ans(answers, "q_kids_rooms")

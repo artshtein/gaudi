@@ -140,6 +140,8 @@ def complete_brief(project_id: uuid.UUID, user: CurrentUser, db: DB) -> BriefCom
             version=(prev.version + 1) if prev else 1,
             apartment_version=apt_version,
             profile=normalize(answers, plan),
+            # решения конфликтов переносим: если конфликт остался, выбор клиента сохранится
+            resolutions=dict(prev.resolutions or {}) if prev else {},
         )
     )
     if idx(p.status) >= idx(S.plan_confirmed):

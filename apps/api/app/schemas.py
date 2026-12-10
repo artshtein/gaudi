@@ -229,3 +229,99 @@ class BriefStateOut(BaseModel):
 class BriefCompleteOut(BaseModel):
     status: str
     next_route: str
+
+
+# ТЗ
+class ConflictOption(BaseModel):
+    id: str
+    label: str
+
+
+class ConflictOut(BaseModel):
+    id: str
+    level: Literal["conflict", "warning"]
+    title: str
+    text: str
+    why: str
+    options: list[ConflictOption]
+    chosen: str | None
+
+
+class TzSection(BaseModel):
+    id: str
+    title: str
+    edit_block: str | None
+    items: list[str]
+
+
+class TzOut(BaseModel):
+    profile_version: int
+    conflicts: list[ConflictOut]
+    sections: list[TzSection]
+    tz_text: str
+    confirmed: bool
+    unresolved: list[str]
+
+
+class ResolveIn(BaseModel):
+    conflict_id: str = Field(max_length=60)
+    option_id: str = Field(max_length=60)
+
+
+# концепции
+class PaletteColor(BaseModel):
+    hex: str
+    name: str
+    code: str
+
+
+class Callout(BaseModel):
+    x: float
+    y: float
+    label: str
+
+
+class Collage(BaseModel):
+    room: str
+    title: str
+    image: str | None
+    callouts: list[Callout]
+
+
+class ConceptMaterials(BaseModel):
+    floor: str
+    walls: str
+    kitchen_fronts: str
+    backsplash: str
+    bath_tile: str
+    textile: str
+    metal: str
+
+
+class ConceptOut(BaseModel):
+    slug: str
+    style: str
+    name: str
+    tone: str
+    detail: int
+    accents: str
+    tiers: list[str]
+    mood: list[str]
+    material_tags: list[str]
+    palette: list[PaletteColor]
+    materials: ConceptMaterials
+    description: str
+    collages: list[Collage]
+    why: list[str]
+
+
+class ConceptsOut(BaseModel):
+    round: int
+    rounds_left: int
+    offered: list[ConceptOut]
+    chosen_slug: str | None
+    chosen: ConceptOut | None
+
+
+class SelectConceptIn(BaseModel):
+    slug: str = Field(max_length=80)

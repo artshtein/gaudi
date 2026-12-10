@@ -2299,6 +2299,500 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/tz": {
+      "get": {
+        "tags": [
+          "tz"
+        ],
+        "summary": "Get Tz",
+        "operationId": "get_tz",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TzOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/tz/resolve": {
+      "post": {
+        "tags": [
+          "tz"
+        ],
+        "summary": "Resolve Conflict",
+        "operationId": "resolve_conflict",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TzOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/tz/confirm": {
+      "post": {
+        "tags": [
+          "tz"
+        ],
+        "summary": "Confirm Tz",
+        "operationId": "confirm_tz",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TzOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/concepts": {
+      "get": {
+        "tags": [
+          "concepts"
+        ],
+        "summary": "Get Concepts",
+        "operationId": "get_concepts",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/concepts/more": {
+      "post": {
+        "tags": [
+          "concepts"
+        ],
+        "summary": "More Concepts",
+        "operationId": "more_concepts",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/concepts/select": {
+      "post": {
+        "tags": [
+          "concepts"
+        ],
+        "summary": "Select Concept",
+        "operationId": "select_concept",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectConceptIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -2605,6 +3099,67 @@
         ],
         "title": "BriefStateOut"
       },
+      "Callout": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "label"
+        ],
+        "title": "Callout"
+      },
+      "Collage": {
+        "properties": {
+          "room": {
+            "type": "string",
+            "title": "Room"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "callouts": {
+            "items": {
+              "$ref": "#/components/schemas/Callout"
+            },
+            "type": "array",
+            "title": "Callouts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room",
+          "title",
+          "image",
+          "callouts"
+        ],
+        "title": "Collage"
+      },
       "CommitIn": {
         "properties": {
           "file_key": {
@@ -2630,6 +3185,193 @@
         ],
         "title": "CommitIn"
       },
+      "ConceptMaterials": {
+        "properties": {
+          "floor": {
+            "type": "string",
+            "title": "Floor"
+          },
+          "walls": {
+            "type": "string",
+            "title": "Walls"
+          },
+          "kitchen_fronts": {
+            "type": "string",
+            "title": "Kitchen Fronts"
+          },
+          "backsplash": {
+            "type": "string",
+            "title": "Backsplash"
+          },
+          "bath_tile": {
+            "type": "string",
+            "title": "Bath Tile"
+          },
+          "textile": {
+            "type": "string",
+            "title": "Textile"
+          },
+          "metal": {
+            "type": "string",
+            "title": "Metal"
+          }
+        },
+        "type": "object",
+        "required": [
+          "floor",
+          "walls",
+          "kitchen_fronts",
+          "backsplash",
+          "bath_tile",
+          "textile",
+          "metal"
+        ],
+        "title": "ConceptMaterials"
+      },
+      "ConceptOut": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "style": {
+            "type": "string",
+            "title": "Style"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tone": {
+            "type": "string",
+            "title": "Tone"
+          },
+          "detail": {
+            "type": "integer",
+            "title": "Detail"
+          },
+          "accents": {
+            "type": "string",
+            "title": "Accents"
+          },
+          "tiers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tiers"
+          },
+          "mood": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mood"
+          },
+          "material_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Material Tags"
+          },
+          "palette": {
+            "items": {
+              "$ref": "#/components/schemas/PaletteColor"
+            },
+            "type": "array",
+            "title": "Palette"
+          },
+          "materials": {
+            "$ref": "#/components/schemas/ConceptMaterials"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "collages": {
+            "items": {
+              "$ref": "#/components/schemas/Collage"
+            },
+            "type": "array",
+            "title": "Collages"
+          },
+          "why": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Why"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slug",
+          "style",
+          "name",
+          "tone",
+          "detail",
+          "accents",
+          "tiers",
+          "mood",
+          "material_tags",
+          "palette",
+          "materials",
+          "description",
+          "collages",
+          "why"
+        ],
+        "title": "ConceptOut"
+      },
+      "ConceptsOut": {
+        "properties": {
+          "round": {
+            "type": "integer",
+            "title": "Round"
+          },
+          "rounds_left": {
+            "type": "integer",
+            "title": "Rounds Left"
+          },
+          "offered": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptOut"
+            },
+            "type": "array",
+            "title": "Offered"
+          },
+          "chosen_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen Slug"
+          },
+          "chosen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConceptOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "round",
+          "rounds_left",
+          "offered",
+          "chosen_slug",
+          "chosen"
+        ],
+        "title": "ConceptsOut"
+      },
       "ConfirmIn": {
         "properties": {
           "base_version": {
@@ -2642,6 +3384,81 @@
           "base_version"
         ],
         "title": "ConfirmIn"
+      },
+      "ConflictOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "ConflictOption"
+      },
+      "ConflictOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "conflict",
+              "warning"
+            ],
+            "title": "Level"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ConflictOption"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "chosen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "level",
+          "title",
+          "text",
+          "why",
+          "options",
+          "chosen"
+        ],
+        "title": "ConflictOut"
       },
       "ConsentOut": {
         "properties": {
@@ -3209,6 +4026,29 @@
         ],
         "title": "PageIn"
       },
+      "PaletteColor": {
+        "properties": {
+          "hex": {
+            "type": "string",
+            "title": "Hex"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hex",
+          "name",
+          "code"
+        ],
+        "title": "PaletteColor"
+      },
       "PlanOut": {
         "properties": {
           "kind": {
@@ -3516,6 +4356,26 @@
         ],
         "title": "RegisterIn"
       },
+      "ResolveIn": {
+        "properties": {
+          "conflict_id": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Conflict Id"
+          },
+          "option_id": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Option Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conflict_id",
+          "option_id"
+        ],
+        "title": "ResolveIn"
+      },
       "Room": {
         "properties": {
           "id": {
@@ -3609,6 +4469,20 @@
           "polygon"
         ],
         "title": "Room"
+      },
+      "SelectConceptIn": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Slug"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slug"
+        ],
+        "title": "SelectConceptIn"
       },
       "Size": {
         "properties": {
@@ -3730,6 +4604,91 @@
           "model"
         ],
         "title": "TemplateOut"
+      },
+      "TzOut": {
+        "properties": {
+          "profile_version": {
+            "type": "integer",
+            "title": "Profile Version"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ConflictOut"
+            },
+            "type": "array",
+            "title": "Conflicts"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/TzSection"
+            },
+            "type": "array",
+            "title": "Sections"
+          },
+          "tz_text": {
+            "type": "string",
+            "title": "Tz Text"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed"
+          },
+          "unresolved": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unresolved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile_version",
+          "conflicts",
+          "sections",
+          "tz_text",
+          "confirmed",
+          "unresolved"
+        ],
+        "title": "TzOut"
+      },
+      "TzSection": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "edit_block": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Block"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "edit_block",
+          "items"
+        ],
+        "title": "TzSection"
       },
       "Underlay": {
         "properties": {

@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.db.models import Concept, ZhkTemplate
 from app.domain.apartment.builder import build
 from app.domain.apartment.geometry import total_area_m2
+from app.domain.concepts import with_collages
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ def seed_concepts(db: Session) -> int:
             row = Concept(slug=c["slug"])
             db.add(row)
         row.style = c["style"]
-        row.data = c
+        row.data = with_collages(c)
         row.active = True
     for row in db.scalars(select(Concept).where(Concept.slug.not_in(slugs))):
         row.active = False
