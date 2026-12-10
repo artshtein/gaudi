@@ -11,10 +11,9 @@
 - Web (apps/web): лендинг-заглушка, регистрация, вход, мои проекты (4 состояния, ?state= в dev), новый проект, /app/p/[id] → текущий шаг, шаг «План» (выбор способа, пока «Скоро»); генерация типов из OpenAPI
 - e2e Playwright: сквозной путь на компьютере и телефоне, зелёный
 - docker-compose: postgres, redis, s3 (SeaweedFS), api, worker, web; проверено `make up`
-- CI: .github/workflows/ci.yml (api на Postgres, web, e2e)
+- CI: .github/workflows/ci.yml (api на Postgres, web, e2e), первый прогон зелёный. Репозиторий https://github.com/artshtein/gaudi (приватный)
 
 ## Дальше
-- [ ] Первый прогон CI на GitHub, поправить, если упадёт
 - [ ] Этап 1: packages/apartment-schema (JSON Schema из SPEC 4.2), валидация на shapely, SVG-редактор с размерами по скиллу gaudi-drawing
 - [ ] Обезличенные рендеры эталонных листов в docs/examples/ (нужны скиллу gaudi-drawing и субагенту drawing-reviewer)
 - [ ] Восстановление пароля (P1, нужен почтовый провайдер)
