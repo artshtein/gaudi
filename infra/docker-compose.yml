@@ -1,0 +1,63 @@
+name: gaudi
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gaudi
+      POSTGRES_PASSWORD: gaudi
+      POSTGRES_DB: gaudi
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gaudi"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  # S3 для локальной разработки. В проде Yandex Object Storage (тот же протокол S3).
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports: ["8333:8333"]
+    volumes:
+      - s3data:/data
+      - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+
+  api:
+    build: ../apps/api
+    environment: &api-env
+      DATABASE_URL: postgresql+psycopg://gaudi:gaudi@postgres:5432/gaudi
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT: http://s3:8333
+      S3_ACCESS_KEY: gaudi
+      S3_SECRET_KEY: gaudi-secret
+      S3_BUCKET: gaudi
+      JWT_SECRET: local-dev-secret-local-dev-secret-local
+      COOKIE_SECURE: "false"
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  worker:
+    build: ../apps/api
+    command: ["python", "-m", "app.workers.worker"]
+    environment: *api-env
+    depends_on: [redis, postgres]
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  s3data:

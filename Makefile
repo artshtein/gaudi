@@ -1,0 +1,65 @@
+SHELL := /bin/bash
+COMPOSE := docker compose -f infra/docker-compose.yml
+API := cd apps/api &&
+WEB := cd apps/web &&
+
+.PHONY: help install up down logs dev-api dev-web gen check check-api check-web test-api e2e migrate migration recog-eval
+
+help:
+	@echo "install   поставить зависимости (uv + pnpm)"
+	@echo "up        поднять всё в docker: postgres, redis, s3, api, worker, web"
+	@echo "down      остановить docker"
+	@echo "dev-api   API локально с автоперезапуском (нужен postgres: make up или свой)"
+	@echo "dev-web   фронт локально"
+	@echo "gen       OpenAPI → TS-типы фронта"
+	@echo "check     линт + типы + тесты бэка и фронта"
+	@echo "e2e       Playwright: сквозной путь клиента"
+	@echo "migrate   применить миграции"
+
+install:
+	$(API) uv sync
+	pnpm install
+	$(WEB) pnpm exec playwright install chromium
+
+up:
+	$(COMPOSE) up -d --build
+
+down:
+	$(COMPOSE) down
+
+logs:
+	$(COMPOSE) logs -f api web worker
+
+dev-api:
+	$(API) uv run alembic upgrade head && uv run uvicorn app.main:app --reload --port 8000
+
+dev-web:
+	$(WEB) pnpm dev
+
+gen:
+	$(API) uv run python scripts/export_openapi.py
+	$(WEB) pnpm gen:api
+
+check: check-api check-web
+
+check-api:
+	$(API) uv run ruff format --check . && uv run ruff check . && uv run mypy app && uv run pytest
+
+check-web:
+	$(WEB) pnpm lint && pnpm typecheck
+
+test-api:
+	$(API) uv run pytest
+
+e2e:
+	$(WEB) pnpm e2e
+
+migrate:
+	$(API) uv run alembic upgrade head
+
+migration:
+	@test -n "$(m)" || (echo 'укажи описание: make migration m="add apartments"' && exit 1)
+	$(API) uv run alembic revision --autogenerate -m "$(m)"
+
+recog-eval:
+	@echo "Распознавание появится на этапе 6 (docs/SPEC.md, раздел 6)" && exit 1

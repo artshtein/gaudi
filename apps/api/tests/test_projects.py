@@ -1,0 +1,64 @@
+import uuid
+
+import pytest
+
+from tests.conftest import API, register
+
+
+def test_create_default_and_list(client):
+    register(client)
+    r = client.post(f"{API}/projects", json={"city": "spb"})
+    assert r.status_code == 201
+    p = r.json()
+    assert p["title"] == "Моя квартира"
+    assert p["status"] == "draft"
+    assert p["step"] == {"index": 1, "total": 5, "key": "plan", "label": "План", "route": "plan"}
+    assert [x["id"] for x in client.get(f"{API}/projects").json()] == [p["id"]]
+
+
+def test_patch_and_archive(client):
+    register(client)
+    pid = client.post(
+        f"{API}/projects", json={"city": "moscow", "address": " ул. Тестовая "}
+    ).json()["id"]
+    r = client.patch(f"{API}/projects/{pid}", json={"title": "Двушка", "address": ""})
+    assert r.status_code == 200
+    assert r.json()["title"] == "Двушка"
+    assert r.json()["address"] is None
+    assert client.delete(f"{API}/projects/{pid}").status_code == 204
+    assert client.get(f"{API}/projects/{pid}").status_code == 404
+    assert client.get(f"{API}/projects").json() == []
+
+
+def test_invalid_city(client):
+    register(client)
+    assert client.post(f"{API}/projects", json={"city": "kazan"}).status_code == 422
+
+
+def test_requires_auth(client):
+    assert client.get(f"{API}/projects").status_code == 401
+    assert client.post(f"{API}/projects", json={"city": "spb"}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "method,path,body",
+    [
+        ("get", "", None),
+        ("patch", "", {"title": "чужое"}),
+        ("delete", "", None),
+    ],
+)
+def test_stranger_gets_404(make_client, method, path, body):
+    owner, stranger = make_client(), make_client()
+    register(owner, email="owner@example.com")
+    register(stranger, email="stranger@example.com")
+    pid = owner.post(f"{API}/projects", json={"city": "spb"}).json()["id"]
+    kwargs = {"json": body} if body is not None else {}
+    r = getattr(stranger, method)(f"{API}/projects/{pid}{path}", **kwargs)
+    assert r.status_code == 404
+    assert owner.get(f"{API}/projects/{pid}").json()["title"] == "Моя квартира"
+
+
+def test_unknown_project_404(client):
+    register(client)
+    assert client.get(f"{API}/projects/{uuid.uuid4()}").status_code == 404

@@ -1,0 +1,7 @@
+**/node_modules
+**/.next
+apps/api
+docs
+.git
+**/playwright-report
+**/test-results

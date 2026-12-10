@@ -1,0 +1,12 @@
+{
+  "name": "gaudi",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev:web": "pnpm --filter web dev",
+    "gen": "pnpm --filter web gen:api",
+    "check:web": "pnpm --filter web check",
+    "e2e": "pnpm --filter web e2e"
+  }
+}

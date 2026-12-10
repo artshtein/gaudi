@@ -1,0 +1,4 @@
+lib/api
+.next
+playwright-report
+test-results

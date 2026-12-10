@@ -1,0 +1,35 @@
+# deps / build
+node_modules/
+.next/
+out/
+dist/
+.turbo/
+*.tsbuildinfo
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+playwright-report/
+test-results/
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# local data
+infra/data/
+*.log
+.DS_Store
+
+# personal data guard: real example projects never go to git
+/examples-private/
+*.pdf
+!packages/**/fixtures/anonymized/**/*.pdf
+!apps/api/tests/recognition/dataset/**/*.pdf
+apps/api/tests/.test.sqlite3
+apps/api/e2e.sqlite3

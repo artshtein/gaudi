@@ -1,0 +1,78 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+
+from app.core.config import get_settings
+from app.core.errors import ApiError, api_error_handler
+from app.core.ratelimit import LoginLimiter, MemoryBackend, RedisBackend
+from app.routers import auth, consents, events, projects
+
+API_PREFIX = "/api/v1"
+CSRF_HEADER = "x-gaudi-csrf"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def _operation_id(route: APIRoute) -> str:
+    return route.name
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    s = get_settings()
+    backend = RedisBackend(s.redis_url) if s.redis_url else MemoryBackend()
+    app.state.limiter = LoginLimiter(
+        backend, s.login_ip_limit_per_minute, s.login_email_max_failures, s.login_email_lock_seconds
+    )
+    yield
+
+
+def create_app() -> FastAPI:
+    s = get_settings()
+    app = FastAPI(
+        title="gAudI API",
+        version="0.1.0",
+        openapi_url=f"{API_PREFIX}/openapi.json",
+        docs_url=f"{API_PREFIX}/docs",
+        generate_unique_id_function=_operation_id,
+        lifespan=lifespan,
+    )
+    app.add_exception_handler(ApiError, api_error_handler)
+
+    @app.middleware("http")
+    async def csrf_guard(request: Request, call_next):
+        # Изменяющие запросы обязаны нести заголовок, который нельзя поставить из чужой формы.
+        if (
+            request.method not in SAFE_METHODS
+            and request.url.path.startswith(API_PREFIX)
+            and request.headers.get(CSRF_HEADER) != "1"
+        ):
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "error": {"code": "csrf", "message": "Запрос отклонён. Обновите страницу"}
+                },
+            )
+        return await call_next(request)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=s.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["content-type", CSRF_HEADER],
+    )
+
+    for r in (auth.router, consents.router, projects.router, events.router):
+        app.include_router(r, prefix=API_PREFIX)
+
+    @app.get(f"{API_PREFIX}/health", tags=["meta"])
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()
