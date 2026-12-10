@@ -43,3 +43,27 @@ for t in specs["templates"]:
         json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     )
 print(f"Фикстуры геометрии → {fixtures}")
+
+# Анкета: развёрнутый конфиг и эталон логики для фронта (features/brief/logic.test.ts)
+from app.domain.brief.config import load_config  # noqa: E402
+from app.domain.brief.state import derived, visible_questions  # noqa: E402
+
+brief_dir = Path(__file__).parents[3] / "packages/brief"
+(brief_dir / "brief.json").write_text(
+    json.dumps(load_config(), ensure_ascii=False, indent=2) + "\n"
+)
+families = yaml.safe_load((brief_dir / "fixtures/families.yaml").read_text())["families"]
+expected = [
+    {
+        "id": f["id"],
+        "plan": f["plan"],
+        "answers": f["answers"],
+        "derived": derived(f["answers"], f["plan"]),
+        "visible": visible_questions(f["answers"], f["plan"]),
+    }
+    for f in families
+]
+(brief_dir / "fixtures/families.expected.json").write_text(
+    json.dumps(expected, ensure_ascii=False, indent=2) + "\n"
+)
+print(f"Анкета → {brief_dir}")

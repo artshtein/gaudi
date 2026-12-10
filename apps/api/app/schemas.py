@@ -11,6 +11,7 @@ City = Literal["moscow", "spb", "other"]
 class ErrorBody(BaseModel):
     code: str
     message: str
+    details: dict[str, Any] | None = None
 
 
 class ErrorResponse(BaseModel):
@@ -206,3 +207,25 @@ class TemplateOut(BaseModel):
     area_m2: float
     is_demo: bool
     model: ApartmentModel
+
+
+# анкета
+class BriefPatch(BaseModel):
+    answers: dict[str, Any] = Field(max_length=120)
+
+
+class BriefStateOut(BaseModel):
+    config_version: int
+    answers: dict[str, Any]
+    plan: dict[str, Any]
+    derived: dict[str, Any]
+    total: int
+    answered: int
+    visible: list[str]
+    required_missing: list[str]
+    completed_at: datetime | None
+
+
+class BriefCompleteOut(BaseModel):
+    status: str
+    next_route: str

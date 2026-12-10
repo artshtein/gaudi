@@ -15,3 +15,21 @@ export async function signUpWithProject(page: Page, city: "spb" | "moscow" = "sp
   const project = await p.json()
   return { email, projectId: project.id as string }
 }
+
+/** План из демо-шаблона, подтверждённый через API: для тестов следующих шагов. */
+export async function confirmTemplatePlan(page: Page, projectId: string, name = "Двухкомнатная") {
+  const h = { "x-gaudi-csrf": "1" }
+  const list = await (
+    await page.request.get(`/api/v1/templates?q=${encodeURIComponent(name)}`)
+  ).json()
+  await page.request.post(`/api/v1/projects/${projectId}/plan/from-template`, {
+    headers: h,
+    data: { template_id: list[0].id },
+  })
+  const a = await (await page.request.get(`/api/v1/projects/${projectId}/apartment`)).json()
+  const r = await page.request.post(`/api/v1/projects/${projectId}/apartment/confirm`, {
+    headers: h,
+    data: { base_version: a.version },
+  })
+  expect(r.status()).toBe(200)
+}

@@ -19,6 +19,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    public details?: Record<string, unknown>,
   ) {
     super(message)
   }
@@ -27,8 +28,14 @@ export class ApiError extends Error {
 type Result<T> = { data?: T; error?: unknown; response: Response }
 
 function toApiError(status: number, body: unknown): ApiError {
-  const b = body as { error?: { code?: string; message?: string }; detail?: unknown } | undefined
-  if (b?.error?.message) return new ApiError(status, b.error.code ?? "error", b.error.message)
+  const b = body as
+    | {
+        error?: { code?: string; message?: string; details?: Record<string, unknown> }
+        detail?: unknown
+      }
+    | undefined
+  if (b?.error?.message)
+    return new ApiError(status, b.error.code ?? "error", b.error.message, b.error.details)
   if (status === 422) return new ApiError(status, "validation", validationMessage(b?.detail))
   if (status >= 500)
     return new ApiError(status, "server", "Сервер не отвечает. Попробуйте ещё раз через минуту")
