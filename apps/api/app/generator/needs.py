@@ -489,7 +489,13 @@ def items_for(
                 items.append(free_zone(ids, rid, "sport", "living", int(mw), int(md)))
             elif fn == "entry":
                 w = int(rule("needs", f"hallway_width.{hall}"))
-                items.append(wardrobe(ids, rid, w, "entry", "depth_narrow", "hallway.front_clear"))
+                # в прихожей купе: проход перед ним hallway.front_clear, распашному нужно больше (H4)
+                hall_w = wardrobe(ids, rid, w, "entry", "depth_narrow", "hallway.front_clear")
+                hall_w.type = "wardrobe_sliding"
+                hall_w.parts = [
+                    Part("wardrobe_sliding", p.x, p.y, p.w, p.d, p.h) for p in hall_w.parts
+                ]
+                items.append(hall_w)
                 if "seat" in profile.get("spaces", {}).get("hall_extra", []):
                     bw, bd, bh = size("hallway_bench")
                     items.append(

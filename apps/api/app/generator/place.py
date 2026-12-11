@@ -19,10 +19,9 @@ from math import sqrt
 from typing import Any
 
 from ortools.sat.python import cp_model
-from shapely.geometry import Polygon, box
-from shapely.ops import unary_union
 
 from app.generator.analyze import LOW_OBSTACLES, RoomPlan
+from app.generator.checks import unreachable
 from app.generator.geom import OPPOSITE, SIDES, Rect, Side, local_to_world, side_length
 from app.generator.needs import SLEEP_CAPACITY, FixedOption, ItemSpec, Part
 from app.generator.rules import rule
@@ -415,24 +414,12 @@ def reachable(plan: RoomPlan, v: Variant, passage: int) -> list[str]:
 
     Возвращает id предметов, к которым не пройти (пусто, если всё в порядке).
     """
-    room = box(plan.rect.x0, plan.rect.y0, plan.rect.x1, plan.rect.y1)
-    solid = [box(r.x0, r.y0, r.x1, r.y1) for p in v.placements for _, r in p.parts]
-    solid += [box(r.x0, r.y0, r.x1, r.y1) for r in plan.obstacles]
-    free = room.difference(unary_union(solid)) if solid else room
-    r = passage / 2 - 1
-    walk = free.buffer(-r, join_style="mitre").buffer(r, join_style="mitre")
-    comps: list[Polygon] = list(getattr(walk, "geoms", [walk])) if not walk.is_empty else []
-    doors = [box(z.x0, z.y0, z.x1, z.y1) for z in plan.door_zones]
-    if not doors:
-        return []
-    main = [c for c in comps if any(c.intersects(d) for d in doors)]
-    if not main:
-        return [p.item_id for p in v.placements] or ["door"]
-    bad = ["doors"] if len(main) > 1 else []  # двери в разных несвязанных частях
-    hub = unary_union(main)
-    for p in v.placements:
-        if p.clears and not any(box(c.x0, c.y0, c.x1, c.y1).intersects(hub) for c in p.clears):
-            bad.append(p.item_id)
+    bodies = [r for p in v.placements for _, r in p.parts]
+    targets = {p.item_id: p.clears for p in v.placements}
+    bad = unreachable(plan, bodies, targets, passage)
+    if bad and bad[0] == "doors" and len(bad) == len(targets) + 1 and plan.door_zones:
+        # проход не дошёл ни до одной двери: виноваты все
+        return bad[1:] or ["door"]
     return bad
 
 
