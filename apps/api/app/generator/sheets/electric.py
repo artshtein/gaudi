@@ -4,11 +4,12 @@
 """
 
 from collections import Counter
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 
 import pymupdf
+from shapely.geometry.base import BaseGeometry
 
-from app.generator.analyze import analyze
+from app.generator.analyze import RoomPlan, analyze
 from app.generator.context import Context
 from app.generator.drawing.layout import overlaps, text_box
 from app.generator.drawing.pdf import place
@@ -222,33 +223,9 @@ def render_sockets(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list
             continue
         d.add(*socket_items(s, mt, scale))
         cands.append(label_spots(mt, socket_label(s), scale))
-        # привязка к ближайшему углу вдоль стены
-        L = side_length(plan.rect, mt.side)
-        corner_t = 0 if mt.t <= L - mt.t else L
-        if abs(mt.t - corner_t) >= 150:
-            dims.append((mt, side_point(plan.rect, mt.side, corner_t)))
-    labels = _place_padded(cands, scale)
-    lim = 0.3 * scale * scale
-    boxes = [text_box(t, scale) for t in labels]
-    for mt, corner in dims:
-        choice: tuple[list[Item], Text] | None = None
-        for row in (0.9, 2.8, 4.7):  # ряды размерных линий от стены, мм на бумаге
-            off = row * scale
-            a = (round(corner[0] + mt.n[0] * off), round(corner[1] + mt.n[1] * off))
-            b = (round(mt.at[0] + mt.n[0] * off), round(mt.at[1] + mt.n[1] * off))
-            its, ts = _dim(a, b, scale)
-            for t in ts:
-                box = text_box(t, scale)
-                if not any(box.intersects(x) and box.intersection(x).area > lim for x in boxes):
-                    choice = (its, t)
-                    break
-            if choice:
-                break
-        if choice is None:
-            continue  # места под размер нет: высота и стена есть в ведомости
-        d.add(*choice[0])
-        boxes.append(text_box(choice[1], scale))
-        labels.append(choice[1])
+        dims += corner_of(plan, mt)
+    labels = place_padded(cands, scale)
+    d.add(*corner_dims(dims, labels, scale))
     d.add(*labels)
     place(page, d, lay.field, scale)
     soft = [
@@ -284,12 +261,65 @@ def render_sockets(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list
     return soft
 
 
-def _place_padded(cands: list[list[Text]], scale: int, pad_mm: float = 0.8) -> list[Text]:
-    """Как place_labels, но подписи держат зазор pad_mm: вплотную они читаются слитно."""
+def corner_of(plan: RoomPlan, mt: Mount) -> list[tuple[Mount, tuple[int, int]]]:
+    """Привязка к ближайшему углу вдоль стены; у самого угла (до 150 мм) не нужна."""
+    L = side_length(plan.rect, mt.side)
+    corner_t = 0 if mt.t <= L - mt.t else L
+    if abs(mt.t - corner_t) < 150:
+        return []
+    return [(mt, side_point(plan.rect, mt.side, corner_t))]
+
+
+def corner_dims(
+    dims: list[tuple[Mount, tuple[int, int]]],
+    labels: list[Text],
+    scale: int,
+    avoid: Sequence[BaseGeometry] = (),
+) -> list[Item]:
+    """Размерные линии от угла до знака в одном из трёх рядов от стены, где подпись размера
+    не налезает на другие. Если места нет, размер пропускается. Подписи размеров дописываются
+    в labels."""
+    out: list[Item] = []
+    lim = 0.3 * scale * scale
+    boxes = [text_box(t, scale) for t in labels] + list(avoid)
+    for mt, corner in dims:
+        choice: tuple[list[Item], Text] | None = None
+        for row in (0.9, 2.8, 4.7):  # ряды размерных линий от стены, мм на бумаге
+            off = row * scale
+            a = (round(corner[0] + mt.n[0] * off), round(corner[1] + mt.n[1] * off))
+            b = (round(mt.at[0] + mt.n[0] * off), round(mt.at[1] + mt.n[1] * off))
+            its, ts = _dim(a, b, scale)
+            for t in ts:
+                box = text_box(t, scale)
+                if not any(box.intersects(x) and box.intersection(x).area > lim for x in boxes):
+                    choice = (its, t)
+                    break
+            if choice:
+                break
+        if choice is None:
+            continue
+        out += choice[0]
+        boxes.append(text_box(choice[1], scale))
+        labels.append(choice[1])
+    return out
+
+
+def place_padded(
+    cands: list[list[Text]],
+    scale: int,
+    pad_mm: float = 0.8,
+    avoid: Sequence[BaseGeometry] = (),
+    inside: Sequence[BaseGeometry | None] = (),
+) -> list[Text]:
+    """Как place_labels, но подписи держат зазор pad_mm: вплотную они читаются слитно.
+    avoid: знаки, на которые подписи не ложатся; inside[i]: где должна стоять i-я подпись."""
     pad = pad_mm * scale
-    boxes: list = []
+    boxes: list = [a.buffer(pad / 2) for a in avoid]
     out: list[Text] = []
-    for cs in cands:
+    for i, cs in enumerate(cands):
+        area = inside[i] if i < len(inside) else None
+        if area is not None:
+            cs = [c for c in cs if area.contains(text_box(c, scale))] or cs
         choice = cs[0]
         for c in cs:
             b = text_box(c, scale).buffer(pad)

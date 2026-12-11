@@ -73,3 +73,22 @@ styles:                 # stroke и fill: цвет или null; width: толщ�
   link_3: { stroke: "#9333ea", width: 0.25, fill: null, dash: [1.2, 0.8] }
   link_4: { stroke: "#ea580c", width: 0.25, fill: null, dash: [1.2, 0.8] }
   link_5: { stroke: "#0891b2", width: 0.25, fill: null, dash: [1.2, 0.8] }
+  # листы 12-16
+  pl_cold: { stroke: "#000000", width: 0.18, fill: "#2563eb" }
+  pl_hot: { stroke: "#000000", width: 0.18, fill: "#dc2626" }
+  pl_sewer: { stroke: "#000000", width: 0.18, fill: "#6b7280" }
+  pl_link: { stroke: "#6b7280", width: 0.18, fill: "#ffffff", dash: [0.8, 0.5] }
+  warm: { stroke: "#ea580c", width: 0.25, fill: "#fed7aa", dash: [1.5, 0.8] }
+  threshold: { stroke: "#000000", width: 0.8, fill: null }
+  skirting: { stroke: "#7c3aed", width: 0.6, fill: null }
+  arrow: { stroke: "#000000", width: 0.25, fill: "#000000" }
+  niche: { stroke: "#0f766e", width: 0.35, fill: null, dash: [2, 1] }
+  floor_0: { stroke: null, width: 0, fill: "#f3e3c3" }
+  floor_1: { stroke: null, width: 0, fill: "#d9e2ea" }
+  floor_2: { stroke: null, width: 0, fill: "#dce9d5" }
+  floor_3: { stroke: null, width: 0, fill: "#ead8e6" }
+  floor_4: { stroke: null, width: 0, fill: "#f2d7c9" }
+  floor_5: { stroke: null, width: 0, fill: "#e4e4e4" }
+  ceil_stretch: { stroke: null, width: 0, fill: "#e0f2fe" }
+  ceil_paint: { stroke: null, width: 0, fill: "#ffffff" }
+  ceil_gkl: { stroke: null, width: 0, fill: "#e7e5e4" }

@@ -163,7 +163,7 @@ def _towel_rails(
         wet = [f for f in design.furniture if f.room_id == rid and f.type in ("bath", "shower")]
         if not wet:
             continue
-        spans = free_spans(plan, design.furniture, h)
+        spans = free_spans(plan, design.furniture, 0)  # стена без мебели до пола
         target = footprint(wet[0]).center
         best: tuple[int, Side, int] | None = None
         for side, sp in spans.items():

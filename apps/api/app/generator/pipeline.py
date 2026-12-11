@@ -17,11 +17,13 @@ from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_des
 from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
 from app.generator.sheets import electric as electric_sheets
 from app.generator.sheets import (
+    engineering,
     furniture,
     furniture_dims,
     measure,
     sheet_list,
     sockets_table,
+    surfaces,
     title,
     zones,
 )
@@ -34,6 +36,11 @@ RENDERED = {
     "5",
     "6",
     "7",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
     "17",
     "18",
     "19",
@@ -103,7 +110,8 @@ def generate(
     soft += furniture.render(doc, ctx, meta(6, furniture.TITLE, scale))
     soft += furniture_dims.render(doc, ctx, meta(7, furniture_dims.TITLE, scale))
     numbers = {s["number"] for s in pages}
-    for n, (sheet_title, render) in electric_sheets.RENDER.items():
+    sheets = {**engineering.RENDER, **surfaces.RENDER, **electric_sheets.RENDER}
+    for n, (sheet_title, render) in sheets.items():
         if n in numbers:
             soft += render(doc, ctx, meta(int(n), sheet_title, scale))
     if "20" in numbers:

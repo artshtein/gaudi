@@ -24,7 +24,7 @@ from app.generator.design import (
     Socket,
     WarmFloor,
 )
-from app.generator.geom import SIDES, Rect, local_to_world, side_length, world_to_local
+from app.generator.geom import SIDES, Rect, Side, side_length, world_to_local
 from app.generator.plan.measure import room_inner
 from app.generator.rules import rule
 from app.generator.sockets import BATH_ROOMS, HALL_ROOMS, _Room
@@ -253,44 +253,13 @@ def _thermostat(
     return None
 
 
-def skirting(m: ApartmentModel, plans: dict[str, RoomPlan], design: DesignModel) -> list[Skirting]:
-    h = _r("skirting.h")
-    tile_rooms = {f.room_id for f in design.floors if f.material == TILE and f.zone == "room"}
-    out: list[Skirting] = []
-    for rid, plan in plans.items():
-        t = plan.room.type
-        if not plan.is_rect or t in BATH_ROOMS or t in NO_FLOOR:
-            continue
-        kind = "из керамогранита" if rid in tile_rooms else "МДФ под покраску"
-        for side in SIDES:
-            if side not in plan.wall_ids:
-                continue
-            L = side_length(plan.rect, side)
-            spans = [(0, L)]
-            for g in plan.gaps:
-                if g.side == side and g.kind in ("door", "arch", "balcony_door"):
-                    spans = cut(spans, g.t0, g.t1)
-            for f in design.furniture:
-                if f.room_id != rid or not (f.type in BUILT_IN or f.type.startswith("kitchen_")):
-                    continue
-                t0, t1, d0, _ = world_to_local(plan.rect, side, footprint(f))
-                if d0 <= NEAR_WALL:
-                    spans = cut(spans, t0, t1)
-            length = sum(b - a for a, b in spans)
-            if length > 0:
-                out.append(Skirting(wall_id=plan.wall_ids[side], type=kind, h=h, room_id=rid,
-                                    length_mm=length))  # fmt: skip
-    return out
-
-
-def skirting_spans(plan: RoomPlan, design: DesignModel) -> dict[str, list[Rect]]:
-    """Отрезки плинтуса по сторонам для листа 15 (полосы шириной 1 мм у стены)."""
-    out: dict[str, list[Rect]] = {}
+def skirting_spans(plan: RoomPlan, design: DesignModel) -> dict[Side, list[tuple[int, int]]]:
+    """Участки плинтуса [t0, t1] по сторонам: грань стены минус двери, арки и шкафы у стены."""
+    out: dict[Side, list[tuple[int, int]]] = {}
     for side in SIDES:
         if side not in plan.wall_ids:
             continue
-        L = side_length(plan.rect, side)
-        spans = [(0, L)]
+        spans = [(0, side_length(plan.rect, side))]
         for g in plan.gaps:
             if g.side == side and g.kind in ("door", "arch", "balcony_door"):
                 spans = cut(spans, g.t0, g.t1)
@@ -302,7 +271,29 @@ def skirting_spans(plan: RoomPlan, design: DesignModel) -> dict[str, list[Rect]]
             t0, t1, d0, _ = world_to_local(plan.rect, side, footprint(f))
             if d0 <= NEAR_WALL:
                 spans = cut(spans, t0, t1)
-        out[side] = [local_to_world(plan.rect, side, a, b, 0, 1) for a, b in spans]
+        if spans:
+            out[side] = spans
+    return out
+
+
+def has_skirting(plan: RoomPlan) -> bool:
+    t = plan.room.type
+    return plan.is_rect and t not in BATH_ROOMS and t not in NO_FLOOR
+
+
+def skirting(m: ApartmentModel, plans: dict[str, RoomPlan], design: DesignModel) -> list[Skirting]:
+    h = _r("skirting.h")
+    tile_rooms = {f.room_id for f in design.floors if f.material == TILE and f.zone == "room"}
+    out: list[Skirting] = []
+    for rid, plan in plans.items():
+        if not has_skirting(plan):
+            continue
+        kind = "из керамогранита" if rid in tile_rooms else "МДФ под покраску"
+        for side, spans in skirting_spans(plan, design).items():
+            length = sum(b - a for a, b in spans)
+            if length > 0:
+                out.append(Skirting(wall_id=plan.wall_ids[side], type=kind, h=h, room_id=rid,
+                                    length_mm=length))  # fmt: skip
     return out
 
 
