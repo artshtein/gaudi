@@ -88,7 +88,7 @@ class Kitchen(_M):
 SocketPurpose = Literal[
     "bedside", "desk", "tv", "kitchen_counter", "appliance", "general", "window", "router",
     "vacuum", "washer", "boiler", "ac", "lan", "tv_antenna", "mirror", "hood", "hair_dryer",
-    "heater",
+    "heater", "thermostat",
 ]  # fmt: skip
 
 
@@ -149,19 +149,33 @@ class Floor(_M):
     direction_deg: Literal[0, 90] = 0
     warm: bool = False
     threshold: str | None = None
+    zone: Literal["room", "kitchen_work", "wet"] = "room"
+    polygon: list[Point] = Field(default=[], description="пусто: всё помещение")
+    area_m2: float = Field(default=0, ge=0)
+
+
+class WarmFloor(_M):
+    room_id: str
+    polygon: list[Point]
+    area_m2: float = Field(ge=0)
+    thermostat_socket_id: str | None = None
 
 
 class Ceiling(_M):
     room_id: str
     type: Literal["paint", "stretch", "gkl"]
-    level_mm: int = Field(gt=0)
+    level_mm: int = Field(gt=0, description="отметка от чистого пола")
     cove: bool = False
+    curtain_niche: bool = False
+    area_m2: float = Field(default=0, ge=0)
 
 
 class Skirting(_M):
     wall_id: str
     type: str
     h: int = Field(gt=0)
+    room_id: str = ""
+    length_mm: int = Field(default=0, ge=0)
 
 
 class Color(_M):
@@ -178,14 +192,26 @@ class WallFinish(_M):
     tile_h: int | None = None
 
 
+class Outlet(_M):
+    kind: Literal["cold", "hot", "sewer"]
+    h: int = Field(ge=0, description="от чистого пола до оси, мм")
+    d_mm: int = Field(default=20, gt=0)
+
+
 class Plumbing(_M):
     id: str
     fixture: Literal[
-        "sink", "toilet", "shower", "bath", "washer", "dishwasher", "kitchen_sink", "boiler"
-    ]
+        "sink", "toilet", "shower", "bath", "washer", "dishwasher", "kitchen_sink", "boiler",
+        "bidet", "towel_rail",
+    ]  # fmt: skip
     position: Point
     riser_id: str | None = None
-    outlet_h: int = Field(ge=0)
+    outlet_h: int = Field(ge=0, description="высота канализации или, без неё, воды")
+    room_id: str = ""
+    wall_id: str | None = None
+    offset: int = Field(default=0, ge=0)
+    outlets: list[Outlet] = []
+    why: str = ""
 
 
 class Note(_M):
@@ -221,6 +247,7 @@ class DesignModel(_M):
     skirting: list[Skirting] = []
     walls_finish: list[WallFinish] = []
     plumbing: list[Plumbing] = []
+    warm_floors: list[WarmFloor] = []
     notes: list[Note] = []
     site_checks: list[str] = []
     designer_todo: list[str] = []

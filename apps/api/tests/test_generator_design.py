@@ -44,3 +44,37 @@ def test_rotation_only_right_angles() -> None:
                 "size": {"w": 2000, "d": 900, "h": 800},
             }
         )
+
+
+def test_g4_fields_validate() -> None:
+    """Сантехника, полы, тёплый пол, плинтусы, потолки (план G4, задача 1)."""
+    from app.generator.design import (
+        Ceiling,
+        Floor,
+        Outlet,
+        Plumbing,
+        Point,
+        Skirting,
+        WarmFloor,
+        empty_design,
+    )
+
+    d = empty_design("o", 1, 1, "c")
+    d.plumbing.append(
+        Plumbing(
+            id="pl1",
+            fixture="toilet",
+            position=Point(x=0, y=0),
+            outlet_h=230,
+            room_id="r1",
+            wall_id="w1",
+            offset=400,
+            outlets=[Outlet(kind="sewer", h=230, d_mm=110), Outlet(kind="cold", h=1000)],
+        )
+    )
+    d.floors.append(Floor(room_id="r1", material="плитка", area_m2=3.5, zone="wet"))
+    d.warm_floors.append(WarmFloor(room_id="r1", polygon=[Point(x=0, y=0)], area_m2=1.2))
+    d.skirting.append(Skirting(wall_id="w1", type="МДФ", h=80, room_id="r1", length_mm=2400))
+    d.ceilings.append(Ceiling(room_id="r1", type="stretch", level_mm=2590, curtain_niche=True))
+    again = type(d).model_validate_json(d.model_dump_json())
+    assert again == d

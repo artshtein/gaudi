@@ -17,6 +17,7 @@
           "type": "string"
         },
         "level_mm": {
+          "description": "отметка от чистого пола",
           "exclusiveMinimum": 0,
           "title": "Level Mm",
           "type": "integer"
@@ -25,6 +26,17 @@
           "default": false,
           "title": "Cove",
           "type": "boolean"
+        },
+        "curtain_niche": {
+          "default": false,
+          "title": "Curtain Niche",
+          "type": "boolean"
+        },
+        "area_m2": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Area M2",
+          "type": "number"
         }
       },
       "required": [
@@ -137,6 +149,31 @@
           ],
           "default": null,
           "title": "Threshold"
+        },
+        "zone": {
+          "default": "room",
+          "enum": [
+            "room",
+            "kitchen_work",
+            "wet"
+          ],
+          "title": "Zone",
+          "type": "string"
+        },
+        "polygon": {
+          "default": [],
+          "description": "пусто: всё помещение",
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "title": "Polygon",
+          "type": "array"
+        },
+        "area_m2": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Area M2",
+          "type": "number"
         }
       },
       "required": [
@@ -480,6 +517,38 @@
       "title": "Note",
       "type": "object"
     },
+    "Outlet": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "cold",
+            "hot",
+            "sewer"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "h": {
+          "description": "от чистого пола до оси, мм",
+          "minimum": 0,
+          "title": "H",
+          "type": "integer"
+        },
+        "d_mm": {
+          "default": 20,
+          "exclusiveMinimum": 0,
+          "title": "D Mm",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "h"
+      ],
+      "title": "Outlet",
+      "type": "object"
+    },
     "Partition": {
       "additionalProperties": false,
       "properties": {
@@ -533,7 +602,9 @@
             "washer",
             "dishwasher",
             "kitchen_sink",
-            "boiler"
+            "boiler",
+            "bidet",
+            "towel_rail"
           ],
           "title": "Fixture",
           "type": "string"
@@ -554,9 +625,46 @@
           "title": "Riser Id"
         },
         "outlet_h": {
+          "description": "высота канализации или, без неё, воды",
           "minimum": 0,
           "title": "Outlet H",
           "type": "integer"
+        },
+        "room_id": {
+          "default": "",
+          "title": "Room Id",
+          "type": "string"
+        },
+        "wall_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wall Id"
+        },
+        "offset": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "outlets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Outlet"
+          },
+          "title": "Outlets",
+          "type": "array"
+        },
+        "why": {
+          "default": "",
+          "title": "Why",
+          "type": "string"
         }
       },
       "required": [
@@ -629,6 +737,17 @@
           "exclusiveMinimum": 0,
           "title": "H",
           "type": "integer"
+        },
+        "room_id": {
+          "default": "",
+          "title": "Room Id",
+          "type": "string"
+        },
+        "length_mm": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Length Mm",
+          "type": "integer"
         }
       },
       "required": [
@@ -700,7 +819,8 @@
             "mirror",
             "hood",
             "hair_dryer",
-            "heater"
+            "heater",
+            "thermostat"
           ],
           "title": "Purpose",
           "type": "string"
@@ -869,6 +989,46 @@
       "title": "WallFinish",
       "type": "object"
     },
+    "WarmFloor": {
+      "additionalProperties": false,
+      "properties": {
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "polygon": {
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "title": "Polygon",
+          "type": "array"
+        },
+        "area_m2": {
+          "minimum": 0,
+          "title": "Area M2",
+          "type": "number"
+        },
+        "thermostat_socket_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Thermostat Socket Id"
+        }
+      },
+      "required": [
+        "room_id",
+        "polygon",
+        "area_m2"
+      ],
+      "title": "WarmFloor",
+      "type": "object"
+    },
     "Zone": {
       "additionalProperties": false,
       "properties": {
@@ -1025,6 +1185,14 @@
         "$ref": "#/$defs/Plumbing"
       },
       "title": "Plumbing",
+      "type": "array"
+    },
+    "warm_floors": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/WarmFloor"
+      },
+      "title": "Warm Floors",
       "type": "array"
     },
     "notes": {
