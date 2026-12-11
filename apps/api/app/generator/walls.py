@@ -79,7 +79,7 @@ def face_point(m: ApartmentModel, wall_id: str, offset: int, room_id: str) -> tu
     return round(x + nx * h * s), round(y + ny * h * s)
 
 
-def _cut(spans: list[Span], a: int, b: int) -> list[Span]:
+def cut(spans: list[Span], a: int, b: int) -> list[Span]:
     out: list[Span] = []
     for s0, s1 in spans:
         if b <= s0 or a >= s1:
@@ -113,19 +113,19 @@ def free_spans(
         spans: list[Span] = [(corner, L - corner)] if 2 * corner < L else []
         for g in plan.gaps:
             if g.side == side:
-                spans = _cut(spans, g.t0 - corner, g.t1 + corner)
+                spans = cut(spans, g.t0 - corner, g.t1 + corner)
         for r, kind in zip(plan.obstacles, plan.obstacle_kinds, strict=True):
             if kind in LOW_OBSTACLES and h >= LOW_OBSTACLE_H:
                 continue
             t0, t1, d0, _ = world_to_local(room, side, r)
             if d0 <= NEAR_WALL:
-                spans = _cut(spans, t0 - corner, t1 + corner)
+                spans = cut(spans, t0 - corner, t1 + corner)
         for f in own:
             if f.size.h + above <= h or (f.type in OPEN_BELOW and h < f.size.h):
                 continue
             t0, t1, d0, _ = world_to_local(room, side, footprint(f))
             if d0 <= NEAR_WALL:
-                spans = _cut(spans, t0, t1)
+                spans = cut(spans, t0, t1)
         out[side] = [s for s in spans if s[1] > s[0]]
     return out
 
