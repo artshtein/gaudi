@@ -284,7 +284,7 @@ def _kitchen(design: DesignModel, plans: dict[str, RoomPlan]) -> list[Violation]
 def hard(design: DesignModel, plans: dict[str, RoomPlan], ctx: Any) -> list[Violation]:
     """Все жёсткие проверки G2. Порядок: по помещениям, затем кухня и перегородки."""
     profile = ctx.profile
-    names = {**{t: t for t in {f.type for f in design.furniture}}, **_names()}
+    labels = {**{t: t for t in {f.type for f in design.furniture}}, **names()}
     out: list[Violation] = []
     by_room: dict[str, list[Furniture]] = {}
     for f in design.furniture:
@@ -303,7 +303,7 @@ def hard(design: DesignModel, plans: dict[str, RoomPlan], ctx: Any) -> list[Viol
                 )
             )
             continue
-        out += _room(plan, items, profile, names)
+        out += _room(plan, items, profile, labels)
     out += _kitchen(design, plans)
     # H11: перегородки только с разрешения клиента
     allowed = profile.get("spaces", {}).get("partitions_allowed") == "yes"
@@ -312,7 +312,7 @@ def hard(design: DesignModel, plans: dict[str, RoomPlan], ctx: Any) -> list[Viol
     return out
 
 
-def _names() -> dict[str, str]:
+def names() -> dict[str, str]:
     return {
         "bed_double": "двуспальная кровать",
         "bed_single": "кровать",

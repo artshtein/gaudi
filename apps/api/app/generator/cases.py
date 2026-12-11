@@ -89,3 +89,21 @@ def build_case(template_slug: str, family_id: str) -> dict[str, Any]:
         "concept": concept,
         "client": {"user_id": "case", "city": "spb"},
     }
+
+
+def review_sample() -> tuple[Any, list[Any]]:
+    """Спальня demo-2k-54 и её варианты расстановки: эталон для фикстуры ревью (make llm-record)."""
+    from app.generator.analyze import analyze
+    from app.generator.context import make_context
+    from app.generator.design import empty_design
+    from app.generator.needs import items_for, room_passage
+    from app.generator.place import place_room
+    from app.generator.zoning import options
+
+    pkg = build_case("demo-2k-54", "couple_euro2")
+    ctx = make_context(pkg, empty_design("case", 1, 1, ""))
+    plans = analyze(ctx.model)
+    items = items_for(ctx, plans, options(ctx, plans)[0])
+    plan = next(p for p in plans.values() if p.room.type == "bedroom")
+    variants = place_room(plan, items[plan.room.id], room_passage(plan, ctx.profile), 8, 5, 42)
+    return plan, variants

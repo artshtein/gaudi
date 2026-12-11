@@ -1,4 +1,4 @@
-"""Проверка связи с DeepSeek и запись фикстуры replay (make llm-record).
+"""Проверка связи с DeepSeek и запись фикстур replay (make llm-record): смоук и ревью расстановки.
 
 Нужен DEEPSEEK_API_KEY в apps/api/.env. Данные вымышленные, без ПДн.
 """
@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 from pydantic import BaseModel
 
 from app.core.config import get_settings
+from app.generator import review
+from app.generator.cases import review_sample
 from app.llm.client import LlmClient
 
 
@@ -42,7 +44,13 @@ def main() -> int:
         WallPick,
     )
     print(ans, f"токенов {c.used_tokens}")
-    return 0 if ans and ans.wall in {"w_left", "w_window", "w_door"} else 1
+    if not ans or ans.wall not in {"w_left", "w_window", "w_door"}:
+        return 1
+    # фикстура ревью расстановки: спальня demo-2k-54, только геометрия
+    plan, variants = review_sample()
+    idx, why = review.pick(plan, variants, c)
+    print(f"ревью: вариант {idx}: {why}", f"токенов {c.used_tokens}")
+    return 0 if why else 1
 
 
 if __name__ == "__main__":

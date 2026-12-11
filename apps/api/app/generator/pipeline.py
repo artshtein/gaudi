@@ -1,6 +1,7 @@
-"""Генерация проекта из заказа (docs/GENERATOR.md 3). G0: титул и ведомость чертежей.
+"""Генерация проекта из заказа (docs/GENERATOR.md 3).
 
-Шаги 1-11 пайплайна появятся на этапах G1-G6; каждый добавляет данные в DesignModel и свои листы.
+G0: титул и ведомость, G1: обмерный план, G2: зонирование и расстановка (шаги 1-5).
+Шаги 6-11 появятся на этапах G3-G6; каждый добавляет данные в DesignModel и свои листы.
 """
 
 import time
@@ -10,6 +11,7 @@ from typing import Any
 import pymupdf
 
 from app.domain.sheets import sheets_for
+from app.generator import checks, furnish
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
 from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
@@ -49,6 +51,10 @@ def generate(
         concept_slug=str((package.get("concept") or {}).get("slug", "")),
     )
     ctx = make_context(package, design)
+    furnished = furnish.run(ctx, llm)
+    found = checks.hard(design, furnished.plans, ctx)
+    hard = [v for v in found if not v.todo] + furnished.missing
+    design.designer_todo += [v.text for v in found if v.todo]
     plan = sheet_plan(ctx)
     pages = [s for s in plan if s["rendered"]]
 
@@ -61,7 +67,7 @@ def generate(
     title.render(doc, ctx, meta(1, title.TITLE))
     sheet_list.render(doc, ctx, meta(2, sheet_list.TITLE), plan)
     scale = measure.scale_for(ctx, field_rect())
-    soft = measure.render(doc, ctx, meta(3, measure.TITLE, scale))
+    soft = furnished.soft + measure.render(doc, ctx, meta(3, measure.TITLE, scale))
     doc.subset_fonts()
     pdf = doc.tobytes(garbage=3, deflate=True)
     doc.close()
@@ -75,7 +81,11 @@ def generate(
         "sheets": [
             {"number": s["number"], "title": s["title"], "rendered": s["rendered"]} for s in plan
         ],
-        "hard_violations": [],
+        "hard_violations": [
+            {"code": v.code, "room_id": v.room_id, "text": v.text, "items": list(v.item_ids)}
+            for v in hard
+        ],
+        "reviewed_rooms": furnished.reviewed,
         "soft": soft,
         "designer_todo": design.designer_todo,
         "llm": design.generator.llm.model_dump(),

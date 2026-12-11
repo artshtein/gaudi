@@ -854,7 +854,9 @@
             "kids_play",
             "storage",
             "kitchen_work",
-            "entry"
+            "entry",
+            "bath",
+            "laundry"
           ],
           "title": "Kind",
           "type": "string"

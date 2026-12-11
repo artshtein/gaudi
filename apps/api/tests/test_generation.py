@@ -27,11 +27,14 @@ def test_generate_all_cases(template: str, family: str) -> None:
     text = doc[0].get_text()
     assert "Дизайн-проект" in text and "Лист 1 из 3" in text and "0F0E0D0C" in text
     assert pkg["concept"]["name"] in text
-    assert r.report["hard_violations"] == []
+    hard = [v for v in r.report["hard_violations"] if v["code"] != "NEED"]
+    assert hard == [], hard  # H1-H6, H9, H11; NEED: обязательное не поместилось
     assert r.design.order_id.startswith("0f0e0d0c")
     sheets = {s["number"]: s["rendered"] for s in r.report["sheets"]}
     assert sheets["1"] and sheets["2"] and sheets["3"] and not sheets["31"]
-    assert r.report["soft"] == []
+    assert not [n for n in r.report["soft"] if n.startswith("Лист 3")]
+    assert r.design.furniture, "мебель расставлена"
+    assert r.report["ms"] < 40_000
     plan = doc[2].get_text()
     assert "Обмерный план" in plan and "Экспликация помещений" in plan and "1:50" in plan
     model = pkg["apartment"]["model"]

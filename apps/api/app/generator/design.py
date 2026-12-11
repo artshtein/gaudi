@@ -30,7 +30,16 @@ class Zone(_M):
     id: str
     room_id: str
     kind: Literal[
-        "sleep", "living", "dining", "work", "kids_play", "storage", "kitchen_work", "entry"
+        "sleep",
+        "living",
+        "dining",
+        "work",
+        "kids_play",
+        "storage",
+        "kitchen_work",
+        "entry",
+        "bath",
+        "laundry",
     ]
     polygon: list[Point] = Field(min_length=3)
     why: str = ""

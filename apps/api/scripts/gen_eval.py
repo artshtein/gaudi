@@ -38,26 +38,32 @@ def main() -> int:
             r = generate(build_case(template, family), LlmClient(s), order_id=name)
         except Exception as e:
             failed += 1
-            rows.append(f"| {name} | ошибка | | | {type(e).__name__}: {e} |")
+            rows.append(f"| {name} | ошибка | | | | {type(e).__name__}: {e} |")
             print(f"✗ {name}: {e}")
             continue
         ms = int((time.monotonic() - t0) * 1000)
         (OUT / f"{name}.pdf").write_bytes(r.pdf)
         (OUT / f"{name}.png").write_bytes(preview_png(r.pdf, dpi=60)[0])
-        hard = len(r.report["hard_violations"])
-        failed += hard > 0
+        found = r.report["hard_violations"]
+        hard = [v for v in found if v["code"] != "NEED"]
+        need = [v["text"] for v in found if v["code"] == "NEED"]
+        failed += bool(hard)
         rows.append(
-            f"| {name} | {r.report['pages']} | {ms} | {hard} | "
+            f"| {name} | {r.report['pages']} | {ms} | {len(hard)} | {'; '.join(need)} | "
             f"{len(r.report['soft'])} замечаний, LLM {r.report['llm']['tokens']} ток. |"
         )
-        print(f"{'✗' if hard else '✓'} {name}: {r.report['pages']} л., {ms} мс")
+        mark = "✗" if hard else "✓"
+        print(f"{mark} {name}: {r.report['pages']} л., {ms} мс, не поместилось {len(need)}")
+        for v in hard:
+            print(f"    {v['code']} {v['text']}")
     report = [
         "# gen-eval",
         "",
-        f"Случаев {len(rows)}, с ошибками или жёсткими нарушениями {failed}.",
+        f"Случаев {len(rows)}, с ошибками или нарушениями H1-H11 {failed}.",
+        "Обязательное, что не поместилось (NEED), считается отдельно: решает дизайнер.",
         "",
-        "| Случай | Листов | мс | Жёстких нарушений | Прочее |",
-        "|---|---|---|---|---|",
+        "| Случай | Листов | мс | Нарушений H | Не поместилось | Прочее |",
+        "|---|---|---|---|---|---|",
         *rows,
         "",
     ]
