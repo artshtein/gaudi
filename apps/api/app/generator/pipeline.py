@@ -11,10 +11,11 @@ from typing import Any
 import pymupdf
 
 from app.domain.sheets import sheets_for, sheets_total
-from app.generator import checks, electric, finish, furnish, plumbing
+from app.generator import checks, electric, elevations, finish, furnish, plumbing
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
 from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
+from app.generator.drawing.style import PT_PER_MM
 from app.generator.sheets import electric as electric_sheets
 from app.generator.sheets import (
     engineering,
@@ -82,6 +83,11 @@ def generate(
     electric_notes = electric.run(ctx, furnished)
     design.plumbing = plumbing.place(ctx.model, furnished.plans, design, ctx.profile)
     finish_notes = finish.run(ctx, furnished.plans)
+    fr = field_rect()
+    design.elevations, elevation_todo = elevations.run(
+        ctx.model, furnished.plans, design, (fr.width / PT_PER_MM, fr.height / PT_PER_MM)
+    )
+    design.designer_todo += elevation_todo
     found = checks.hard(design, furnished.plans, ctx)
     hard = [v for v in found if not v.todo] + furnished.missing
     design.designer_todo += [v.text for v in found if v.todo]
