@@ -41,6 +41,8 @@ services:
       S3_PUBLIC_ENDPOINT: http://localhost:8333
       # dev и e2e: прогоны подряд с одного IP упираются в 10 входов в минуту. В проде значение по умолчанию
       LOGIN_IP_LIMIT_PER_MINUTE: 1000
+      # dev и e2e: этот email при регистрации получает роль operator (в production не действует)
+      DEV_STAFF_EMAILS: '["operator@example.com"]'
       S3_ACCESS_KEY: gaudi
       S3_SECRET_KEY: gaudi-secret
       S3_BUCKET: gaudi

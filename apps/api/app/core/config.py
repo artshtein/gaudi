@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     login_email_max_failures: int = 5
     login_email_lock_seconds: int = 15 * 60
 
+    # только dev и e2e: эти email при регистрации получают роль operator. В production не действует,
+    # потому что email при регистрации не подтверждается. В проде роль выдаёт `python -m app.cli`
+    dev_staff_emails: list[str] = []
+
 
 @lru_cache
 def get_settings() -> Settings:

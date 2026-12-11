@@ -205,6 +205,7 @@ def _plan_out(db: DB, p: Project) -> PlanOut:
         .limit(1)
     )
     measurer = db.scalar(select(MeasurerRequest.id).where(MeasurerRequest.project_id == p.id))
+    apt = latest_apartment(db, p.id)
     return PlanOut(
         kind=src.kind if src else None,
         pages=[
@@ -216,7 +217,9 @@ def _plan_out(db: DB, p: Project) -> PlanOut:
         job_status=job.status if job else None,
         job_message=JOB_MESSAGES.get(job.status) if job else None,
         underlay_url=storage.presign_get(src.underlay_key) if src and src.underlay_key else None,
-        has_apartment=latest_apartment(db, p.id) is not None,
+        # пока план у инженера, клиенту его не показываем: он увидит готовый после «Готово»
+        has_apartment=apt is not None
+        and not (job is not None and job.status == "needs_operator" and apt.author == "operator"),
         measurer_request=measurer is not None,
     )
 

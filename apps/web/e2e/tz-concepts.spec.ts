@@ -28,7 +28,10 @@ test("ТЗ с конфликтом и выбор концепции", async ({ p
   // остальные несовпадения: решит дизайнер
   for (const card of await page.locator("[data-conflict]").all()) {
     const picked = await card.locator('[aria-checked="true"]').count()
-    if (!picked) await card.getByRole("radio").last().click()
+    if (!picked) {
+      await card.getByRole("radio").last().click()
+      await expect(card.getByRole("radio").last()).toHaveAttribute("aria-checked", "true")
+    }
   }
   await expect(confirm).toBeEnabled()
   await expect(page.getByRole("link", { name: "Изменить: Кухня" })).toHaveAttribute(

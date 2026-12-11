@@ -1,0 +1,144 @@
+"use client"
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+
+import { api, call, type Schemas } from "@/lib/http"
+
+export const ORDER_STATUS: Record<string, string> = {
+  queued: "В очереди",
+  in_work: "В работе",
+  done: "Готов",
+  cancelled: "Отменён",
+}
+export const MEASURER_STATUS: Record<string, string> = {
+  new: "Новая",
+  contacted: "Связались",
+  done: "Обмер сделан",
+  cancelled: "Отменена",
+}
+export const CITY: Record<string, string> = {
+  moscow: "Москва",
+  spb: "Санкт-Петербург",
+  other: "Другой",
+}
+
+export function usePlanJobs(status: "needs_operator" | "done" | "all") {
+  return useQuery({
+    queryKey: ["admin", "plan-jobs", status],
+    queryFn: () =>
+      call(() => api.GET("/api/v1/admin/plan-jobs", { params: { query: { status } } })),
+    refetchInterval: 30_000,
+  })
+}
+
+/** «Взять в работу» идемпотентно, поэтому вызываем как запрос при открытии задачи. */
+export function useTakeJob(jobId: string) {
+  return useQuery({
+    queryKey: ["admin", "take", jobId],
+    queryFn: () =>
+      call(() =>
+        api.POST("/api/v1/admin/plan-jobs/{job_id}/take", { params: { path: { job_id: jobId } } }),
+      ),
+    refetchOnWindowFocus: false,
+    retry: false,
+  })
+}
+
+export function useJobDone() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (jobId: string) =>
+      call(() =>
+        api.POST("/api/v1/admin/plan-jobs/{job_id}/done", { params: { path: { job_id: jobId } } }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "plan-jobs"] }),
+  })
+}
+
+export function useAdminTemplates() {
+  return useQuery({
+    queryKey: ["admin", "templates"],
+    queryFn: () => call(() => api.GET("/api/v1/admin/templates")),
+  })
+}
+
+export function useCreateTemplate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Schemas["AdminTemplateIn"]) =>
+      call(() => api.POST("/api/v1/admin/templates", { body })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "templates"] }),
+  })
+}
+
+export function usePatchTemplate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...body }: Schemas["AdminTemplatePatch"] & { id: string }) =>
+      call(() =>
+        api.PATCH("/api/v1/admin/templates/{template_id}", {
+          params: { path: { template_id: id } },
+          body,
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "templates"] }),
+  })
+}
+
+export function useAdminOrders(status: string) {
+  return useQuery({
+    queryKey: ["admin", "orders", status],
+    queryFn: () =>
+      call(() =>
+        api.GET("/api/v1/admin/orders", { params: { query: { status: status || undefined } } }),
+      ),
+  })
+}
+
+export function usePatchOrder() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      call(() =>
+        api.PATCH("/api/v1/admin/orders/{order_id}", {
+          params: { path: { order_id: id } },
+          body: { status },
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "orders"] }),
+  })
+}
+
+export function useMeasurers(status: string) {
+  return useQuery({
+    queryKey: ["admin", "measurers", status],
+    queryFn: () =>
+      call(() =>
+        api.GET("/api/v1/admin/measurer-requests", {
+          params: { query: { status: status || undefined } },
+        }),
+      ),
+  })
+}
+
+export function usePatchMeasurer() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      call(() =>
+        api.PATCH("/api/v1/admin/measurer-requests/{request_id}", {
+          params: { path: { request_id: id } },
+          body: { status },
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "measurers"] }),
+  })
+}
+
+export const fmtDate = (s: string) =>
+  new Date(s).toLocaleString("ru-RU", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  })

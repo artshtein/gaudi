@@ -38,8 +38,10 @@ export function PlanEditor({
   underlayUrl,
   readOnly,
   footer,
+  operator = false,
 }: {
   projectId: string
+  operator?: boolean
   underlayUrl?: string | null
   readOnly?: boolean
   footer?: React.ReactNode
@@ -100,7 +102,7 @@ export function PlanEditor({
     if (!m) return
     setFindingRooms(true)
     try {
-      const polys = await detectRooms(projectId, m)
+      const polys = await detectRooms(projectId, m, operator)
       if (!polys.length) return toast("Замкнутых контуров не нашли: проверьте, что стены соединены")
       const rooms = polys.map((polygon, i) => {
         const c = centroid(polygon)

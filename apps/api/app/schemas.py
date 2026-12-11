@@ -325,3 +325,107 @@ class ConceptsOut(BaseModel):
 
 class SelectConceptIn(BaseModel):
     slug: str = Field(max_length=80)
+
+
+# итог и заказ
+class SheetOut(BaseModel):
+    number: str
+    title: str
+    scale: str | None
+    stage: Literal["base", "tech"]
+
+
+class Highlight(BaseModel):
+    title: str
+    items: list[str]
+
+
+class OrderOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    created_at: datetime
+
+
+class FinishOut(BaseModel):
+    apartment: ApartmentModel
+    total_area_m2: float
+    highlights: list[Highlight]
+    concept: ConceptOut
+    sheets: list[SheetOut]
+    sheets_total: int
+    sheet_format: str
+    order: OrderOut | None
+
+
+# админка
+class AdminPlanJobOut(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    project_title: str
+    city: str
+    status: str
+    created_at: datetime
+    has_apartment: bool
+
+
+class AdminTemplateOut(BaseModel):
+    id: uuid.UUID
+    slug: str
+    city: City
+    developer: str
+    complex_name: str
+    building: str | None
+    series: str | None
+    rooms_count: int
+    area_m2: float
+    is_demo: bool
+    published: bool
+    created_at: datetime
+
+
+class AdminTemplateIn(BaseModel):
+    source_project_id: uuid.UUID
+    city: City
+    developer: str = Field(min_length=1, max_length=120)
+    complex_name: str = Field(min_length=1, max_length=120)
+    building: str | None = Field(default=None, max_length=60)
+    series: str | None = Field(default=None, max_length=60)
+    published: bool = False
+
+
+class AdminTemplatePatch(BaseModel):
+    source_project_id: uuid.UUID | None = None
+    city: City | None = None
+    developer: str | None = Field(default=None, min_length=1, max_length=120)
+    complex_name: str | None = Field(default=None, min_length=1, max_length=120)
+    building: str | None = Field(default=None, max_length=60)
+    series: str | None = Field(default=None, max_length=60)
+    published: bool | None = None
+
+
+class AdminOrderOut(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    project_title: str
+    city: str
+    status: str
+    created_at: datetime
+    concept_name: str | None
+    total_area_m2: float
+
+
+class AdminMeasurerOut(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    project_title: str
+    city: str
+    phone: str
+    address: str
+    preferred_time: str | None
+    comment: str | None
+    status: str
+    created_at: datetime
+
+
+class StatusIn(BaseModel):
+    status: str = Field(max_length=20)
