@@ -53,7 +53,7 @@
   - тесты: pytest 91, vitest 28, e2e 20 (full-journey.spec.ts: весь путь до заказа и заказ в админке; admin.spec.ts: доступ, очередь планов, шаблоны, обмерщики)
 
 ## Дальше
-- [ ] G2 по плану docs/plans/2026-12-11-generator-g2.md: 7 задач, начать с задачи 1 (geom.py, analyze.py). OR-Tools 9.15 уже в зависимостях
+- [ ] G2 по плану docs/plans/2026-12-11-generator-g2.md: задача 1 готова (geom.py, analyze.py), дальше задача 2 (needs.py, zoning.py). OR-Tools 9.15 уже в зависимостях
 - [ ] Влад: оценить лист 3 на out/gen-eval (make gen-eval), чек-лист правил
 - [ ] Фронтендеру: экран «Проект заказа» в админке на новых эндпоинтах (статус генерации, ссылка на PDF, «Перегенерировать»), завести issue с меткой frontend-needs
 - [ ] Влад: чек-лист правил docs/generator/rules-checklist.md, эталон оформления листа, расстояния от стояка (GENERATOR §11)

@@ -2,6 +2,7 @@
 # Источники: docs/research/designer_process.md, раздел 4.
 
 passage:
+  door_margin: { value: 50, unit: мм, source: "нужно подтверждение Влада", note: "запас у откосов двери под наличник и выключатель" }
   min: { value: 600, unit: мм, source: "https://t-j.ru/design-checklist/" }
   target: { value: 800, unit: мм, source: "https://t-j.ru/design-checklist/", note: "комфортно 700-900" }
   elderly: { value: 1000, unit: мм, source: "https://fb.ru/article/259037/planirovka-spalni-obustraivaem-komnatu-dlya-sna-pravilno" }
@@ -44,6 +45,7 @@ riser:
   dishwasher_max: { value: 2000, unit: мм, source: "нужно подтверждение Влада" }
 
 window:
+  front_clear: { value: 500, unit: мм, source: "нужно подтверждение Влада", note: "полоса перед окном, куда не ставим мебель выше furniture_max_h" }
   furniture_max_h: { value: 900, unit: мм, source: "https://t-j.ru/design-checklist/", note: "мебель не мешает открыванию окна" }
 
 solver:

@@ -16,11 +16,13 @@ templates:
       - {type: window, room: r1, side: N, width: 1500, shift: -1200}
       - {type: window, room: r1, side: N, width: 1200, shift: 1500}
       - {type: door, between: [r3, r2], width: 700}
+      - {type: door, between: [r3, r1], width: 800}
       - {type: door, room: r3, side: S, width: 900, shift: 600}
     fixed:
       - {type: riser_sewer, room: r2, corner: NE, w: 200, d: 200}
       - {type: riser_water, room: r2, corner: NW, w: 150, d: 150}
       - {type: vent_shaft, room: r1, corner: SE, w: 400, d: 300}
+      - {type: riser_sewer, room: r1, corner: SW, w: 200, d: 200}
       - {type: electric_panel, room: r3, corner: SE, w: 400, d: 150}
 
   - slug: demo-1k-38
@@ -45,6 +47,7 @@ templates:
       - {type: riser_sewer, room: r3, corner: NE, w: 200, d: 200}
       - {type: riser_water, room: r3, corner: NW, w: 150, d: 150}
       - {type: vent_shaft, room: r2, corner: SE, w: 400, d: 300}
+      - {type: riser_sewer, room: r2, corner: NE, w: 200, d: 200}
       - {type: electric_panel, room: r4, corner: SE, w: 400, d: 150}
 
   - slug: demo-euro2-44
@@ -71,6 +74,7 @@ templates:
       - {type: riser_sewer, room: r3, corner: NE, w: 200, d: 200}
       - {type: riser_water, room: r3, corner: NW, w: 150, d: 150}
       - {type: vent_shaft, room: r2, corner: SE, w: 400, d: 300}
+      - {type: riser_sewer, room: r2, corner: NE, w: 200, d: 200}
       - {type: electric_panel, room: r4, corner: SW, w: 400, d: 150}
 
   - slug: demo-2k-54
@@ -100,6 +104,7 @@ templates:
       - {type: riser_sewer, room: r4, corner: NE, w: 200, d: 200}
       - {type: riser_water, room: r4, corner: NW, w: 150, d: 150}
       - {type: vent_shaft, room: r3, corner: SW, w: 400, d: 300}
+      - {type: riser_sewer, room: r3, corner: NE, w: 200, d: 200}
       - {type: electric_panel, room: r5, corner: SW, w: 400, d: 150}
 
   - slug: demo-3k-68
@@ -130,4 +135,5 @@ templates:
       - {type: riser_sewer, room: r4, corner: NE, w: 200, d: 200}
       - {type: riser_water, room: r4, corner: NW, w: 150, d: 150}
       - {type: vent_shaft, room: r6, corner: SW, w: 400, d: 300}
+      - {type: riser_sewer, room: r6, corner: SE, w: 200, d: 200}
       - {type: electric_panel, room: r5, corner: SE, w: 400, d: 150}
