@@ -39,8 +39,8 @@ WeasyPrint заменён на PyMuPDF: WeasyPrint требует системн
 
 **Интерфейс:** `DesignModel` (Pydantic, `extra="forbid"`) с полями из GENERATOR 2.1; `GeneratorInfo(version, seed, llm: LlmUsage)`; `GENERATOR_VERSION = "0.1.0"`; `empty_design(order_id: str, apartment_version: int, profile_version: int, concept_slug: str) -> DesignModel`.
 
-- [ ] Тесты: `empty_design(...)` валиден и сериализуется туда-обратно; `Furniture(position={"x": 1.5, ...})` отклоняется (только int); лишнее поле отклоняется.
-- [ ] Реализация, экспорт схемы в `export_openapi.py`, `make gen`.
+- [x] Тесты: `empty_design(...)` валиден и сериализуется туда-обратно; `Furniture(position={"x": 1.5, ...})` отклоняется (только int); лишнее поле отклоняется.
+- [x] Реализация, экспорт схемы в `export_openapi.py`, `make gen`.
 
 ### Задача 2: правила с источниками
 
@@ -48,9 +48,9 @@ WeasyPrint заменён на PyMuPDF: WeasyPrint требует системн
 
 **Интерфейс:** формат листа `{key: {value, unit, source, note?}}`, группы вложенные. `load_rules(name: str) -> dict`, `rule(name: str, path: str) -> Any` (путь через точку, `KeyError` с понятным текстом).
 
-- [ ] Тесты: у каждого листа есть непустой `source`; `rule("electric", "socket.default_h") == 300`; неизвестный путь даёт `KeyError`.
-- [ ] Числа из GENERATOR 3.2 и designer_process.md (разделы 3, 4); значения, которые подтверждает Влад, с `source: "нужно подтверждение Влада"`.
-- [ ] Чек-лист для Влада: таблица «правило, значение, источник, согласен / поправка».
+- [x] Тесты: у каждого листа есть непустой `source`; `rule("electric", "socket.default_h") == 300`; неизвестный путь даёт `KeyError`.
+- [x] Числа из GENERATOR 3.2 и designer_process.md (разделы 3, 4); значения, которые подтверждает Влад, с `source: "нужно подтверждение Влада"`.
+- [x] Чек-лист для Влада: таблица «правило, значение, источник, согласен / поправка».
 
 ### Задача 3: таблицы designs, generation_jobs, llm_calls
 
@@ -58,7 +58,7 @@ WeasyPrint заменён на PyMuPDF: WeasyPrint требует системн
 
 **Интерфейс:** `Design(id, order_id→orders, version:int, model:JSON, author:'generator'|'designer', pdf_key:str|None, report:JSON, status:'review'|'approved', created_at)`, уникальность (order_id, version); `GenerationJob(id, order_id, status:'queued'|'running'|'done'|'failed', error:Text|None, design_id|None, llm_tokens:int, started_at, finished_at, created_at)`; `LlmCall(id, key:str(64) unique, task:str, model:str, request:JSON, response:JSON|None, tokens:int, ms:int, ok:bool, created_at)`.
 
-- [ ] Модели, миграция, `make check` на SQLite и `TEST_DATABASE_URL` на Postgres.
+- [x] Модели, миграция, `make check` на SQLite и `TEST_DATABASE_URL` на Postgres.
 
 ### Задача 4: клиент LLM
 
@@ -72,8 +72,8 @@ WeasyPrint заменён на PyMuPDF: WeasyPrint требует системн
 - `key = sha256(model + system + json(user, sort_keys))`.
 - `LlmStore` протокол `get(key) -> dict|None`, `put(...)`; реализация на `LlmCall` в `app/llm/store.py`.
 
-- [ ] Тесты: `scrub` убирает email и телефон РФ (тестовые значения собираются в тесте из частей); `llm_payload` не содержит `client.user_id`, `brief_answers_raw`, `underlay`, строк с `@`; httpx `MockTransport`: ответ валиден → объект; не JSON → один повтор → `None`; таймаут → `None`; бюджет исчерпан → `None` без запроса; повторный запрос берётся из store без HTTP; replay читает фикстуру.
-- [ ] `make llm-record` гоняет `scripts/llm_smoke.py` с настоящим ключом и пишет одну фикстуру (проверка связи).
+- [x] Тесты: `scrub` убирает email и телефон РФ (тестовые значения собираются в тесте из частей); `llm_payload` не содержит `client.user_id`, `brief_answers_raw`, `underlay`, строк с `@`; httpx `MockTransport`: ответ валиден → объект; не JSON → один повтор → `None`; таймаут → `None`; бюджет исчерпан → `None` без запроса; повторный запрос берётся из store без HTTP; replay читает фикстуру.
+- [x] `make llm-record` гоняет `scripts/llm_smoke.py` с настоящим ключом и пишет одну фикстуру (проверка связи).
 
 ### Задача 5: оформление листа и PDF
 
@@ -85,8 +85,8 @@ WeasyPrint заменён на PyMuPDF: WeasyPrint требует системн
 - `pdf.py`: `place(page, d: Drawing, area: Rect, scale: int)` рисует векторно шрифтом PT Sans; `pick_scale(bbox_mm, area_mm) -> int` из (50, 75, 100).
 - `sheet.py`: `SheetMeta(number:int, total:int, title:str, scale:int|None, project_code:str, concept:str, date:str)`; `new_sheet(doc, meta) -> (page, field: Rect)` рамка по ГОСТ 21.101 (поля 20/5/5/5 мм), штамп 185×55 мм справа снизу через `insert_htmlbox` с архивом шрифтов; `preview_png(pdf: bytes, dpi=150) -> list[bytes]`.
 
-- [ ] Тесты: страница A3 альбомная (1190,55 × 841,89 pt ±1); в шрифтах страницы есть PT Sans; текст штампа содержит «Лист 1 из 1» и название; `pick_scale` для квартиры 12×9 м даёт 50; SVG содержит `<polyline` и текст; длинное название не обрезается молча (htmlbox вернул spare ≥ 0, иначе уменьшаем шрифт).
-- [ ] Посмотреть PNG-превью глазами.
+- [x] Тесты: страница A3 альбомная (1190,55 × 841,89 pt ±1); в шрифтах страницы есть PT Sans; текст штампа содержит «Лист 1 из 1» и название; `pick_scale` для квартиры 12×9 м даёт 50; SVG содержит `<polyline` и текст; длинное название не обрезается молча (htmlbox вернул spare ≥ 0, иначе уменьшаем шрифт).
+- [x] Посмотреть PNG-превью глазами.
 
 ### Задача 6: пайплайн, воркер, админка
 
@@ -97,8 +97,8 @@ WeasyPrint заменён на PyMuPDF: WeasyPrint требует системн
 - `services/generation.py`: `enqueue(db, order) -> GenerationJob` (Redis есть → RQ `generation`, нет → синхронно в тестах только при `GENERATION_INLINE=1`); `run(job_id: str)` грузит заказ, генерирует, кладёт PDF в S3 `designs/{order_id}/v{n}.pdf`, пишет `Design` и статус job.
 - Админка: `GET /admin/orders/{id}/design` → последняя версия (`DesignOut`: version, status, report, pdf_url presigned, job статус/ошибка); `POST /admin/orders/{id}/regenerate` → новый job.
 
-- [ ] Тесты: `generate()` на кейсе demo-2k-54 × family_with_kids даёт PDF из 2 страниц и `design.order_id`; `run()` с moto S3 создаёт Design v1, повтор v2; ошибка S3 → job `failed` с текстом; создание заказа ставит job; клиент на `/admin/orders/{id}/design` получает 403; несуществующий заказ 404.
-- [ ] `make gen` (новые эндпоинты в OpenAPI для фронтендера).
+- [x] Тесты: `generate()` на кейсе demo-2k-54 × family_with_kids даёт PDF из 2 страниц и `design.order_id`; `run()` с moto S3 создаёт Design v1, повтор v2; ошибка S3 → job `failed` с текстом; создание заказа ставит job; клиент на `/admin/orders/{id}/design` получает 403; несуществующий заказ 404.
+- [x] `make gen` (новые эндпоинты в OpenAPI для фронтендера).
 
 ### Задача 7: тестовые случаи и make gen-eval
 
@@ -106,8 +106,8 @@ WeasyPrint заменён на PyMuPDF: WeasyPrint требует системн
 
 **Интерфейс:** `case_ids() -> list[tuple[str, str]]` (5 шаблонов × 5 семей); `build_case(template_slug, family_id) -> dict` OrderPackage без БД: `build(template)` → `plan_vars` → `normalize` → `check` → `tz.build` → лучшая концепция по `rank`.
 
-- [ ] Тест: `build_case` для всех 25 даёт пакет, который проходит `generate()` (проверка в `test_generation.py`, параметризованно, с `LLM_PROVIDER=none`).
-- [ ] `make gen-eval` пишет `out/gen-eval/<case>.pdf`, PNG первой страницы и `report.md` (время, листы, нарушения).
+- [x] Тест: `build_case` для всех 25 даёт пакет, который проходит `generate()` (проверка в `test_generation.py`, параметризованно, с `LLM_PROVIDER=none`).
+- [x] `make gen-eval` пишет `out/gen-eval/<case>.pdf`, PNG первой страницы и `report.md` (время, листы, нарушения).
 
 ### Задача 8: снята
 
@@ -115,4 +115,4 @@ WeasyPrint заменён на PyMuPDF: WeasyPrint требует системн
 
 ### Финал
 
-- [ ] `make check`, `make e2e`, PROGRESS.md, коммит в `feat/generator`, push, черновой PR.
+- [x] `make check`, `make e2e`, PROGRESS.md, коммит в `feat/generator`, push, черновой PR.

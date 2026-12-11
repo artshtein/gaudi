@@ -2,13 +2,22 @@
 Обновлено: 2026-12-11, Claude
 
 ## Текущая задача
-Генератор дизайн-проекта в ветке `feat/generator`, параллельно с фронтендером (он работает в main через свои ветки). Спека: docs/GENERATOR.md. Сейчас этап G0, каркас.
+Генератор дизайн-проекта в ветке `feat/generator`, параллельно с фронтендером (он работает в main через свои ветки). Спека: docs/GENERATOR.md, план G0: docs/plans/2026-12-11-generator-g0.md. G0 готов, дальше G1 (обмерный план).
 
 ## Сделано
 - MVP-путь клиента (этапы 1-5) смёржен в main, PR #1
 - Спека генератора v1: docs/GENERATOR.md (DesignModel, пайплайн из 12 шагов, CP-SAT, правила электрики, проверки H1-H11, DeepSeek под капотом, делегирование картинок ChatGPT через Codex, этапы G0-G7, что нужно от Влада); ссылка из SPEC 13
 - Настройки LLM: app/core/config.py, .env.example, infra/docker-compose.yml (ключ из infra/.env, не в git); pre-commit ловит ключи API и .env-файлы (scripts/hooks/check-pii.sh)
 - Скиллы gaudi-generator и gaudi-delegation, строки в AGENTS.md
+- G0 генератора готов: заказ → очередь RQ `generation` → воркер → Design v1 + PDF A3 в S3 (проверено в docker через e2e)
+  - DesignModel v1: app/generator/design.py, packages/design-schema
+  - правила с источниками: packages/rules/*.yaml, app/generator/rules.py; чек-лист для Влада docs/generator/rules-checklist.md (78 правил, 27 ждут подтверждения)
+  - таблицы designs, generation_jobs, llm_calls (миграция 0003)
+  - DeepSeek: app/llm (client, payload без ПДн, кеш в llm_calls, replay-фикстуры), make llm-record
+  - лист: packages/drawing (style.yaml, PT Sans), app/generator/drawing (примитивы → PDF и SVG, рамка, штамп, таблицы)
+  - листы 1 (титул) и 2 (ведомость чертежей с примечанием): app/generator/sheets
+  - админка API: GET /admin/orders/{id}/design, POST /admin/orders/{id}/regenerate (экран делает фронтендер)
+  - 25 тестовых случаев: app/generator/cases.py, make gen-eval → out/gen-eval
 - Документы: docs/SPEC.md v1.1, docs/BRIEF.md (91 вопрос), docs/EXAMPLES.md (обезличенный разбор 6 проектов), docs/research/designer_process.md, ADR 0001
 - Агенты: AGENTS.md (+ CLAUDE.md), apps/web/AGENTS.md, apps/api/AGENTS.md, 7 скиллов .claude/skills/gaudi-*, 3 субагента .claude/agents, хуки .claude/settings.json + scripts/hooks
 - API (apps/api): регистрация с согласием 152-ФЗ, вход, refresh с ротацией, выход, /me, лимиты входа, CSRF-заголовок, проекты (CRUD, 404 для чужих, шаг из статуса), события воронки; миграция 0001; 27 тестов (SQLite и Postgres)
@@ -42,7 +51,8 @@
   - тесты: pytest 91, vitest 28, e2e 20 (full-journey.spec.ts: весь путь до заказа и заказ в админке; admin.spec.ts: доступ, очередь планов, шаблоны, обмерщики)
 
 ## Дальше
-- [ ] G0: packages/design-schema (DesignModel v1), миграция designs/generation_jobs/llm_calls, app/llm (клиент DeepSeek, кеш, replay, llm_payload без ПДн), packages/rules, packages/drawing (стиль, шрифты PT Sans, рамка, штамп), PDF через PyMuPDF, make gen-eval
+- [ ] G1: лист 3, обмерный план 1:50 (стены с заливкой, проёмы, двери с дугой, цепочки размеров, метки помещений, стояки и щиток, экспликация, условные обозначения); скилл gaudi-drawing
+- [ ] Фронтендеру: экран «Проект заказа» в админке на новых эндпоинтах (статус генерации, ссылка на PDF, «Перегенерировать»), завести issue с меткой frontend-needs
 - [ ] Влад: чек-лист правил docs/generator/rules-checklist.md, эталон оформления листа, расстояния от стояка (GENERATOR §11)
 - [ ] Артём добавляет фронтендера в репозиторий (Settings → Collaborators, роль Write)
 - [ ] Письма «Заказ принят» клиенту и команде (P1, нужен почтовый провайдер)
@@ -53,6 +63,10 @@
 - [ ] Восстановление пароля (P1, нужен почтовый провайдер)
 
 ## Решения и грабли
+- PDF собирает PyMuPDF, не WeasyPrint: тому нужен системный pango. Текст в SVG MuPDF рисует шрифтом Times, поэтому чертёж идёт своими примитивами прямо в PDF. Штамп через insert_htmlbox разъезжается на объединённых ячейках, рисуем сеткой с подгонкой шрифта
+- httpx нужен в рантайме (клиент LLM), а стоял только в dev: тесты не ловили, упал образ api. Проверять docker после новых импортов
+- В apps/api/.env лежит настоящий ключ DeepSeek: conftest ставит LLM_PROVIDER=none, тесты в сеть не ходят
+- Подбор концепции в тестовых случаях у всех семей даёт scandi-warm: в families.yaml нет ответов про стиль. Для G6 дописать стиль в фикстуры
 - Генератор первым, распознавание позже: на пилоте планы обводит инженер в админке (решение Артёма 11.12). Каталог мебели в v1 заглушка
 - DeepSeek (OpenAI-совместимый API): модели deepseek-flash и deepseek-v4-pro, обе рассуждают перед ответом (1-2 тыс. токенов на короткий вопрос), JSON-режим работает. Ключ в infra/.env и apps/api/.env
 - Картинки сайта и библиотеки делает фронтендер (решение 11.12). Если картинка понадобится функционалу: `codex exec` + встроенный image_gen через вход ChatGPT, ~1 мин на картинку

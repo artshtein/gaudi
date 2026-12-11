@@ -24,4 +24,10 @@ description: Генератор дизайн-проекта gAudI: DesignModel, 
 
 ## Тестовые случаи
 
-5 демо-планировок (`packages/templates/demo.yaml`) × 5 семей (`packages/brief/fixtures/families.yaml`) = 25 случаев. Команда прогона всех случаев с отчётом по нарушениям и времени: `make gen-eval` (появится на этапе G0).
+5 демо-планировок (`packages/templates/demo.yaml`) × 5 семей (`packages/brief/fixtures/families.yaml`) = 25 случаев. Пакет случая без базы: `app/generator/cases.py` (`build_case`). Прогон всех случаев с отчётом: `make gen-eval` (PDF и PNG в `out/gen-eval/`, с DeepSeek: `make gen-eval ARGS=--llm`).
+
+## Как устроено
+
+- `pipeline.generate(package, llm)` → DesignModel + PDF + отчёт. Новый лист: модуль в `app/generator/sheets/`, номер в `RENDERED`, вызов в `generate`.
+- Лист: `drawing/sheet.new_sheet` даёт рамку, штамп и области `field`, `side`; чертёж строится из `drawing/primitives` и ставится `drawing/pdf.place` в масштабе `pick_scale`; таблицы `drawing/text.table`.
+- Воркер: `services/generation.run(job_id)`, очередь `generation`; каждая генерация даёт новую версию `Design`.

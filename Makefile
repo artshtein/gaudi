@@ -69,3 +69,6 @@ recog-eval:
 
 llm-record:
 	$(API) uv run python scripts/llm_smoke.py
+
+gen-eval:
+	$(API) uv run python scripts/gen_eval.py $(ARGS)
