@@ -467,16 +467,20 @@ def _solver(limit_s: float, seed: int, wall_s: float) -> cp_model.CpSolver:
 
 def _hint_core(
     mod: _Model, plan: RoomPlan, items: list[ItemSpec], limit_s: float, seed: int
-) -> None:
+) -> Variant | None:
     """Сначала расставляем только главное (кровати, гарнитур, сантехнику) и подсказываем это
-    полной задаче: у неё сразу есть допустимое решение, дальше она только улучшает."""
+    полной задаче: у неё сразу есть допустимое решение, дальше она только улучшает.
+    Возвращает эту расстановку как запасной вариант (остальное в dropped)."""
     core = [it for it in items if _weight_name(it) == "required_core"]
     if not core or len(core) == len(items):
-        return
+        return None
     small = _Model(plan, core)
-    solver = _solver(limit_s, seed, limit_s)
+    solver = _solver(limit_s, seed, limit_s * 4)
     if solver.solve(small.m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return
+        return None
+    fallback = _extract(small, solver)
+    rest = {it.alt_group or it.id for it in items if it not in core}
+    fallback.dropped += sorted(rest - set(fallback.dropped))
     for item_id, alts in mod.alts.items():
         src = small.alts.get(item_id) or []
         for k, a in enumerate(alts):
@@ -490,17 +494,19 @@ def _hint_core(
             if a.xy is not None and b.xy is not None:
                 mod.m.add_hint(a.xy[0], solver.value(b.xy[0]))
                 mod.m.add_hint(a.xy[1], solver.value(b.xy[1]))
+    return fallback
 
 
 def place_room(
     plan: RoomPlan, items: list[ItemSpec], passage: int, k: int, time_limit_s: float, seed: int
 ) -> list[Variant]:
-    """До k различных вариантов расстановки, лучшие первыми. Пусто, если ставить нечего."""
+    """До k различных вариантов расстановки, лучшие первыми. Пусто, только если ставить нечего:
+    иначе хотя бы один вариант, пусть с выпавшими предметами."""
     if not items:
         return []
     deadline = time.monotonic() + time_limit_s
     mod = _Model(plan, items)
-    _hint_core(mod, plan, items, time_limit_s * 0.15, seed)
+    fallback = _hint_core(mod, plan, items, time_limit_s * 0.15, seed)
     out: list[Variant] = []
     failed: list[Variant] = []
     first = time_limit_s * 0.4  # первое полное решение самое трудное, остальные ищутся от него
@@ -509,9 +515,9 @@ def place_room(
     while len(out) < k and tries < k + H2_RETRIES:
         tries += 1
         left = deadline - time.monotonic()
-        if left <= 0 and out:
+        if left <= 0 and tries > 1:
             break
-        solver = _solver(first if tries == 1 else per_solve, seed, left if out else time_limit_s)
+        solver = _solver(first if tries == 1 else per_solve, seed, max(left, 0.5))
         status = solver.solve(mod.m)
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             break
@@ -525,5 +531,13 @@ def place_room(
             out.append(v)
         _cut(mod, solver)
     out.sort(key=lambda v: -v.score)
-    # без прохода ни одного: отдаём лучший, нарушение H2 покажет проверка
-    return out or sorted(failed, key=lambda v: -v.score)[:1]
+    if out:
+        return out
+    # полная задача не решилась в срок (медленная машина): отдаём расстановку главного
+    if fallback is not None and not reachable(plan, fallback, passage):
+        return [fallback]
+    if failed:
+        # без прохода ни одного: отдаём лучший, нарушение H2 покажет проверка
+        return sorted(failed, key=lambda v: -v.score)[:1]
+    # не нашлось ничего: пустая комната, всё в dropped, проверка покажет нехватку
+    return [Variant([], 0.0, {}, sorted({it.alt_group or it.id for it in items}))]

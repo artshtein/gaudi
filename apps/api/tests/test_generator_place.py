@@ -153,3 +153,19 @@ def test_whole_flat_respects_rules_and_time(slug: str) -> None:
         placed = {p.item_id for p in vs[0].placements}
         if "kitchen" in o.rooms[rid]:
             assert f"{rid}-kitchen-1" in placed, "гарнитур выпал"
+
+
+def test_always_returns_variant_even_without_time() -> None:
+    """Медленная машина: решатель не успел, но вариант есть, а невставшее в dropped."""
+    ctx, plans = setup("demo-studio-27", "family_2kids_cat")
+    o = options(ctx, plans)[0]
+    items = items_for(ctx, plans, o)
+    rid = next(r for r, fs in o.rooms.items() if "kitchen" in fs)
+    plan = plans[rid]
+    its = [kitchen_item(plan, kitchen_options(plan, ctx.profile)), *items[rid]]
+    vs = place_room(plan, its, room_passage(plan, ctx.profile), 8, 0.05, 42)
+    assert len(vs) == 1
+    placed = {p.item_id for p in vs[0].placements}
+    groups = {it.alt_group or it.id for it in its if it.id in placed}
+    assert groups | set(vs[0].dropped) >= {it.alt_group or it.id for it in its}
+    check(plan, its, vs[0])
