@@ -95,3 +95,25 @@ def fixed_rect(f: Fixed) -> Rect:
     w, d = (f.size.w, f.size.d) if f.rotation % 180 == 0 else (f.size.d, f.size.w)
     cx, cy = f.position.x, f.position.y
     return Rect(cx - w // 2, cy - d // 2, cx - w // 2 + w, cy - d // 2 + d)
+
+
+def world_to_local(room: Rect, side: Side, r: Rect) -> tuple[int, int, int, int]:
+    """Обратное к local_to_world: (t0, t1, d0, d1) прямоугольника r относительно стороны."""
+    if side == "N":
+        return r.x0 - room.x0, r.x1 - room.x0, r.y0 - room.y0, r.y1 - room.y0
+    if side == "E":
+        return r.y0 - room.y0, r.y1 - room.y0, room.x1 - r.x1, room.x1 - r.x0
+    if side == "S":
+        return room.x1 - r.x1, room.x1 - r.x0, room.y1 - r.y1, room.y1 - r.y0
+    return room.y1 - r.y1, room.y1 - r.y0, r.x0 - room.x0, r.x1 - room.x0
+
+
+def side_point(room: Rect, side: Side, t: int) -> tuple[int, int]:
+    """Точка на грани стороны в t от её начала."""
+    if side == "N":
+        return room.x0 + t, room.y0
+    if side == "E":
+        return room.x1, room.y0 + t
+    if side == "S":
+        return room.x1 - t, room.y1
+    return room.x0, room.y1 - t

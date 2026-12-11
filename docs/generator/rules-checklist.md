@@ -18,6 +18,14 @@
 | `electric.socket.from_corner_min` | 100 мм | от угла, наличника, откоса | [ссылка](https://t-j.ru/guide/socket/) | |
 | `electric.socket.from_water_min` | 600 мм | от ванны, душа, смесителя; СП 256.1325800.2016 по iEK | [ссылка](https://t-j.ru/guide/socket/) | |
 | `electric.socket.from_sink_kitchen_min` | 300 мм |  | [ссылка](https://t-j.ru/kukhonnaia-matematika/) | |
+| `electric.socket.above_furniture_min` | 50 мм | от верха мебели до центра блока; ниже точка считается закрытой | нужно подтверждение Влада | |
+| `electric.socket.washer_h` | 1100 мм | над стиральной машиной, не за ней | нужно подтверждение Влада | |
+| `electric.socket.hair_dryer_h` | 1100 мм | у зеркала, вне 600 мм от воды | нужно подтверждение Влада | |
+| `electric.socket.mirror_out_h` | 1600 мм | вывод под зеркало с подсветкой | docs/EXAMPLES.md (Пример A л.18, Пример C л.14) | |
+| `electric.socket.ac_h` | 2200 мм | вывод внутреннего блока кондиционера | docs/EXAMPLES.md (Пример A л.18, Пример C л.14) | |
+| `electric.socket.router_h` | 2300 мм | Wi-Fi роутер | docs/EXAMPLES.md (Пример A л.18, Пример C л.14) | |
+| `electric.socket.vacuum_h` | 300 мм | база робота-пылесоса | docs/EXAMPLES.md (Пример A л.18, Пример C л.14) | |
+| `electric.socket.hood_h` | 2200 мм | вывод под вытяжку | docs/EXAMPLES.md (Пример A л.18, Пример C л.14) | |
 | `electric.socket.from_gas_pipe_min` | 500 мм | другой гид Т-Ж даёт 400; берём больше | [ссылка](https://t-j.ru/kukhonnaia-matematika/) | |
 | `electric.count.room_per_perimeter_m` | 3 м | не меньше одной розетки на 3 м периметра | [ссылка](https://t-j.ru/guide/socket/) | |
 | `electric.count.corridor_per_area_m2` | 10 м² |  | [ссылка](https://t-j.ru/guide/socket/) | |
@@ -30,6 +38,8 @@
 | `electric.switch.from_casing_min` | 100 мм |  | [ссылка](https://t-j.ru/guide/socket/) | |
 | `electric.switch.max_keys` | 2 шт | трёхклавишных нет | [ссылка](https://t-j.ru/design-checklist/) | |
 | `electric.switch.from_water_min` | 600 мм |  | [ссылка](https://realty.rbc.ru/news/641036e59a794772d22de18f) | |
+| `electric.switch.bed_h` | 700 мм | у кровати, над тумбой | нужно подтверждение Влада | |
+| `electric.switch.casing_w` | 70 мм | ширина наличника, выключатель ставится за ним | нужно подтверждение Влада | |
 | `electric.switch.pass_corridor_min_len` | 4000 мм | длиннее этого коридор получает проходные | нужно подтверждение Влада | |
 | `electric.safety.rcd_wet_ma` | 30 мА | ванная, санузел, кухня, стиральная машина | [ссылка](https://t-j.ru/guide/socket/) | |
 | `electric.safety.ip_wet` | IP44 |  | [ссылка](https://t-j.ru/guide/socket/) | |
@@ -39,6 +49,8 @@
 | `electric.light.min_scenarios_per_room` | 2 шт |  | [ссылка](https://skillbox.ru/media/design/sdelat-i-pozhalet-realnye-oshibki-v-dizayne-interera/) | |
 | `electric.light.pendant_above_counter_min` | 750 мм |  | [ссылка](https://t-j.ru/kukhonnaia-matematika/) | |
 | `electric.light.spot_from_wall` | 500 мм | 450-600 в узкой кухне | [ссылка](https://t-j.ru/kukhonnaia-matematika/) | |
+| `electric.light.bra_h` | 1600 мм | бра у кровати | docs/EXAMPLES.md (Пример A л.18, Пример C л.14) | |
+| `electric.light.counter_strip_h` | 2500 мм | кухонная подсветка под верхними шкафами | docs/EXAMPLES.md (Пример A л.18, Пример C л.14) | |
 | `electric.light.lux_living` | 150 лк | сверить с редакцией 2016 | СП 52.13330.2011, прил. К, п. 79 | |
 | `electric.light.lux_kitchen` | 150 лк |  | СП 52.13330.2011, прил. К, п. 80 | |
 | `electric.light.lux_corridor_bath` | 50 лк |  | СП 52.13330.2011, прил. К, п. 81 | |
@@ -159,6 +171,7 @@
 | `needs.zoning.weights.work` | 30 балл |  | docs/DECISIONS.md D-020 | |
 | `needs.zoning.weights.guest` | 20 балл |  | docs/DECISIONS.md D-020 | |
 | `needs.zoning.close_ratio` | 0.9 доля | если второй вариант не хуже 90% лучшего, выбирает DeepSeek | docs/plans/2026-12-11-generator-g2.md | |
+| `needs.zoning.retry_options` | 3 шт | сколько вариантов зонирования пробовать, если обязательная мебель не помещается | docs/DECISIONS.md D-037 | |
 | `needs.kitchen_modules.sink` | 600 мм |  | нужно подтверждение Влада | |
 | `needs.kitchen_modules.hob` | 600 мм | induction4, gas; духовка под варочной | нужно подтверждение Влада | |
 | `needs.kitchen_modules.hob_small` | 450 мм | induction2 | нужно подтверждение Влада | |

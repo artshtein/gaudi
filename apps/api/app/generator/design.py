@@ -87,7 +87,8 @@ class Kitchen(_M):
 
 SocketPurpose = Literal[
     "bedside", "desk", "tv", "kitchen_counter", "appliance", "general", "window", "router",
-    "vacuum", "washer", "boiler", "ac", "lan", "tv_antenna",
+    "vacuum", "washer", "boiler", "ac", "lan", "tv_antenna", "mirror", "hood", "hair_dryer",
+    "heater",
 ]  # fmt: skip
 
 
@@ -120,8 +121,12 @@ class Light(_M):
     room_id: str
     kind: Literal["ceiling", "spot", "pendant", "track", "wall", "led_strip", "floor"]
     position: Point
+    h: int | None = Field(
+        default=None, ge=0, description="высота бра и подсветки; у потолочных None"
+    )
     scenario: Literal["general", "work", "local", "evening"] = "general"
     cct_k: int = Field(default=3000, ge=2200, le=6500)
+    group: str | None = None
 
 
 class Group(_M):

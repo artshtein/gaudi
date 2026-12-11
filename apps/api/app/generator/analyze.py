@@ -55,7 +55,7 @@ def _is_rect(poly: Polygon) -> bool:
     return len(s.exterior.coords) == 5 and s.area >= 0.999 * s.envelope.area
 
 
-def _side_of(rect: Rect, w: Wall, tol: int = 30) -> Side | None:
+def side_of(rect: Rect, w: Wall, tol: int = 30) -> Side | None:
     """Сторона помещения, к которой стена прилегает своей гранью."""
     ux, uy = wall_dir(w)
     h = w.thickness / 2
@@ -123,7 +123,7 @@ def analyze(m: ApartmentModel) -> dict[str, RoomPlan]:
 
         best: dict[Side, tuple[int, str]] = {}
         for w in m.walls:
-            side = _side_of(rect, w)
+            side = side_of(rect, w)
             if side is None:
                 continue
             t0, t1 = _span(rect, side, (w.start.x, w.start.y), (w.end.x, w.end.y))
@@ -133,7 +133,7 @@ def analyze(m: ApartmentModel) -> dict[str, RoomPlan]:
 
         for o in m.openings:
             ow = walls.get(o.wall_id)
-            side = _side_of(rect, ow) if ow else None
+            side = side_of(rect, ow) if ow else None
             if ow is None or side is None:
                 continue
             w = ow

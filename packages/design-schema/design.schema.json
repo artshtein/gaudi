@@ -380,6 +380,20 @@
         "position": {
           "$ref": "#/$defs/Point"
         },
+        "h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "высота бра и подсветки; у потолочных None",
+          "title": "H"
+        },
         "scenario": {
           "default": "general",
           "enum": [
@@ -397,6 +411,18 @@
           "minimum": 2200,
           "title": "Cct K",
           "type": "integer"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
         }
       },
       "required": [
@@ -665,7 +691,11 @@
             "boiler",
             "ac",
             "lan",
-            "tv_antenna"
+            "tv_antenna",
+            "mirror",
+            "hood",
+            "hair_dryer",
+            "heater"
           ],
           "title": "Purpose",
           "type": "string"

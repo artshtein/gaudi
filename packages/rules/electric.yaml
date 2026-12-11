@@ -14,6 +14,14 @@ socket:
   from_corner_min: { value: 100, unit: мм, source: "https://t-j.ru/guide/socket/", note: "от угла, наличника, откоса" }
   from_water_min: { value: 600, unit: мм, source: "https://t-j.ru/guide/socket/", note: "от ванны, душа, смесителя; СП 256.1325800.2016 по iEK" }
   from_sink_kitchen_min: { value: 300, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
+  above_furniture_min: { value: 50, unit: мм, source: "нужно подтверждение Влада", note: "от верха мебели до центра блока; ниже точка считается закрытой" }
+  washer_h: { value: 1100, unit: мм, source: "нужно подтверждение Влада", note: "над стиральной машиной, не за ней" }
+  hair_dryer_h: { value: 1100, unit: мм, source: "нужно подтверждение Влада", note: "у зеркала, вне 600 мм от воды" }
+  mirror_out_h: { value: 1600, unit: мм, source: "docs/EXAMPLES.md (Пример A л.18, Пример C л.14)", note: "вывод под зеркало с подсветкой" }
+  ac_h: { value: 2200, unit: мм, source: "docs/EXAMPLES.md (Пример A л.18, Пример C л.14)", note: "вывод внутреннего блока кондиционера" }
+  router_h: { value: 2300, unit: мм, source: "docs/EXAMPLES.md (Пример A л.18, Пример C л.14)", note: "Wi-Fi роутер" }
+  vacuum_h: { value: 300, unit: мм, source: "docs/EXAMPLES.md (Пример A л.18, Пример C л.14)", note: "база робота-пылесоса" }
+  hood_h: { value: 2200, unit: мм, source: "docs/EXAMPLES.md (Пример A л.18, Пример C л.14)", note: "вывод под вытяжку" }
   from_gas_pipe_min: { value: 500, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "другой гид Т-Ж даёт 400; берём больше" }
 
 count:
@@ -30,6 +38,8 @@ switch:
   from_casing_min: { value: 100, unit: мм, source: "https://t-j.ru/guide/socket/" }
   max_keys: { value: 2, unit: шт, source: "https://t-j.ru/design-checklist/", note: "трёхклавишных нет" }
   from_water_min: { value: 600, unit: мм, source: "https://realty.rbc.ru/news/641036e59a794772d22de18f" }
+  bed_h: { value: 700, unit: мм, source: "нужно подтверждение Влада", note: "у кровати, над тумбой" }
+  casing_w: { value: 70, unit: мм, source: "нужно подтверждение Влада", note: "ширина наличника, выключатель ставится за ним" }
   pass_corridor_min_len: { value: 4000, unit: мм, source: "нужно подтверждение Влада", note: "длиннее этого коридор получает проходные" }
 
 safety:
@@ -43,6 +53,8 @@ light:
   min_scenarios_per_room: { value: 2, unit: шт, source: "https://skillbox.ru/media/design/sdelat-i-pozhalet-realnye-oshibki-v-dizayne-interera/" }
   pendant_above_counter_min: { value: 750, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
   spot_from_wall: { value: 500, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "450-600 в узкой кухне" }
+  bra_h: { value: 1600, unit: мм, source: "docs/EXAMPLES.md (Пример A л.18, Пример C л.14)", note: "бра у кровати" }
+  counter_strip_h: { value: 2500, unit: мм, source: "docs/EXAMPLES.md (Пример A л.18, Пример C л.14)", note: "кухонная подсветка под верхними шкафами" }
   lux_living: { value: 150, unit: лк, source: "СП 52.13330.2011, прил. К, п. 79", note: "сверить с редакцией 2016" }
   lux_kitchen: { value: 150, unit: лк, source: "СП 52.13330.2011, прил. К, п. 80" }
   lux_corridor_bath: { value: 50, unit: лк, source: "СП 52.13330.2011, прил. К, п. 81" }
