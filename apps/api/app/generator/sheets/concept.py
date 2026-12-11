@@ -22,12 +22,13 @@ from app.generator.drawing.primitives import Drawing, Poly
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM, rgb
 from app.generator.drawing.text import fit_text, table
-from app.generator.elevations import View, side_order, view, wall_number
+from app.generator.elevations import Box, View, side_order, view, wall_number
 from app.generator.finish import NO_FLOOR, TILE
 from app.generator.geom import side_length, side_point
 from app.generator.plan.electric import ALONG, INWARD
 from app.generator.plan.measure import room_inner
 from app.generator.sheets.furniture import side_text
+from app.generator.sheets.zones import renamed
 from app.generator.sockets import BATH_ROOMS
 
 MOOD = "Мудборд концепции: палитра и материалы"
@@ -264,6 +265,11 @@ def _fill(kind: str, ctx: Context, pal: list[str]) -> str:
     return _wood(ctx)
 
 
+def _top(covers: list[Box], x: int, floor: int) -> int:
+    """Верх самого высокого предмета или проёма над точкой x стены."""
+    return max([b.y1 for b in covers if b.x0 <= x <= b.x1] + [floor])
+
+
 def _callouts(ctx: Context, v: View, floor_text: str) -> list[tuple[tuple[int, int], str]]:
     """Точки на стене (мм модели: x вдоль стены, h от пола) и подписи материалов."""
     mats = ctx.concept.get("materials") or {}
@@ -278,9 +284,14 @@ def _callouts(ctx: Context, v: View, floor_text: str) -> list[tuple[tuple[int, i
         text = w.material if w else str(mats.get("walls", ""))
         if w and w.color and w.color.code:
             text += f", {w.color.code}"
-        if z.kind == "main":  # точка в свободном от мебели месте стены
-            top = max([b.y1 for b in v.furniture if b.x0 < (z.x0 + z.x1) / 2 < b.x1] + [z.y0])
-            out.append((((z.x0 + z.x1) // 2, (top + z.y1) // 2), text))
+        if z.kind == "main":  # точка там, где над мебелью и проёмами больше всего стены
+            covers = [*v.furniture, *v.openings, *(o for o in v.zones if o.kind != "main")]
+            mid = (z.x0 + z.x1) // 2
+            spots = [
+                (_top(covers, x, z.y0), abs(x - mid), x) for x in range(z.x0 + 100, z.x1 - 99, 50)
+            ]
+            x = min(spots)[2] if spots else mid
+            out.append(((x, (_top(covers, x, z.y0) + z.y1) // 2), text))
         else:
             out.append((((z.x0 + z.x1) // 2, (z.y0 + z.y1) // 2), text))
     out.append(((v.length // 5, -FLOOR_H // 2), f"пол: {floor_text}"))
@@ -443,7 +454,8 @@ def render_collage(doc: pymupdf.Document, ctx: Context, meta: SheetMeta, room_id
     )
     tiled = any(fl.material in TILE for fl in floors) if floors else False
     f = lay.field
-    head = f"{plan.room.name}, стена {wall_number(plan, v.side)}"
+    name = next(r.name for r in renamed(ctx).rooms if r.id == room_id)
+    head = f"{name}, стена {wall_number(plan, v.side)}"
     fit_text(
         page, pymupdf.Rect(f.x0 + 6 * MM, f.y0 + 2 * MM, f.x1, f.y0 + 9 * MM), head, 10, bold=True
     )

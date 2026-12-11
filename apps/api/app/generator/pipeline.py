@@ -134,7 +134,7 @@ def generate(
     if "8" in numbers and (no_pictures := concept.render_mood(doc, ctx, meta(8, concept.MOOD))):
         design.designer_todo += no_pictures
     if "9-11" in numbers:
-        rooms = {r.id: r.name for r in ctx.model.rooms}
+        rooms = {r.id: r.name for r in zones.renamed(ctx).rooms}  # как на листе 5
         for i, rid in enumerate(concept.pick_rooms(furnished.plans, design)):
             title_i = f"{concept.COLLAGE}: {rooms[rid].lower()}"
             soft += concept.render_collage(doc, ctx, meta(9 + i, title_i), rid)

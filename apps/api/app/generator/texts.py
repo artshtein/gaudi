@@ -17,7 +17,7 @@ from app.generator.context import Context
 from app.generator.design import Note
 from app.generator.elevations import side_order
 from app.generator.finish import wall_height
-from app.generator.sheets.zones import ZONE_NAMES
+from app.generator.sheets.zones import ZONE_NAMES, renamed
 from app.generator.sockets import BATH_ROOMS
 from app.llm.client import LlmClient
 from app.llm.payload import scrub
@@ -51,6 +51,8 @@ def _wall_no(plan: RoomPlan, wall_id: str | None) -> int | None:
 def facts(ctx: Context, plans: dict[str, RoomPlan], review_why: dict[str, str]) -> dict[str, Any]:
     """Всё, о чём можно писать: помещения, мебель у стен, инженерия, отделка. Только факты модели."""
     d, m = ctx.design, ctx.model
+    title = {r.id: r.name for r in renamed(ctx).rooms}  # как на листе 5: по новой функции
+    by_name = {r.name: r.id for r in m.rooms}
     rooms = []
     for rid, plan in plans.items():
         items = []
@@ -62,7 +64,7 @@ def facts(ctx: Context, plans: dict[str, RoomPlan], review_why: dict[str, str]) 
         rooms.append(
             {
                 "id": rid,
-                "name": plan.room.name,
+                "name": title[rid],
                 "type": plan.room.type,
                 "ceiling_mm": wall_height(m, d, rid),
                 "zones": list(
@@ -82,14 +84,14 @@ def facts(ctx: Context, plans: dict[str, RoomPlan], review_why: dict[str, str]) 
     return {
         "rooms": rooms,
         "no_riser": [
-            p.room.name
+            title[p.room.id]
             for p in wet
             if p.sewer is None and any(x.room_id == p.room.id for x in d.plumbing)
         ],
-        "risers": [p.room.name for p in wet if p.sewer is not None],
-        "warm": [plans[w.room_id].room.name for w in d.warm_floors if w.room_id in plans],
+        "risers": [title[p.room.id] for p in wet if p.sewer is not None],
+        "warm": [title[w.room_id] for w in d.warm_floors if w.room_id in title],
         "thresholds": [
-            f"«{plans[x.room_id].room.name}» и «{other}»"
+            f"«{title[x.room_id]}» и «{title.get(by_name.get(other, ''), other)}»"
             for x in d.floors
             if x.threshold and x.room_id in plans
             for other in re.findall(r"«([^»]+)»", x.threshold)
