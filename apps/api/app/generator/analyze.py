@@ -91,7 +91,7 @@ def _swing_in(o: Opening, w: Wall, rect: Rect) -> bool | None:
     return o.swing.endswith("_in") == room_on_plus
 
 
-def _entry_doors(m: ApartmentModel) -> set[str]:
+def entry_doors(m: ApartmentModel) -> set[str]:
     polys = [Polygon([(p.x, p.y) for p in r.polygon]) for r in m.rooms]
     walls = {w.id: w for w in m.walls}
     out = set()
@@ -112,7 +112,7 @@ def analyze(m: ApartmentModel) -> dict[str, RoomPlan]:
     passage = int(rule("placement", "passage.min"))
     margin = int(rule("placement", "passage.door_margin"))
     window_depth = int(rule("placement", "window.front_clear"))
-    entry = _entry_doors(m)
+    entry = entry_doors(m)
     walls = {w.id: w for w in m.walls}
     fixed = [(f, fixed_rect(f)) for f in m.fixed]
     plans: dict[str, RoomPlan] = {}

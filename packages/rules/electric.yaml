@@ -52,6 +52,7 @@ light:
   cct_work_k: { value: 4000, unit: K, source: "https://t-j.ru/design-checklist/" }
   min_scenarios_per_room: { value: 2, unit: шт, source: "https://skillbox.ru/media/design/sdelat-i-pozhalet-realnye-oshibki-v-dizayne-interera/" }
   pendant_above_counter_min: { value: 750, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
+  spot_step: { value: 1500, unit: мм, source: "нужно подтверждение Влада", note: "шаг сетки точечных; уже шага помещение получает один ряд" }
   spot_from_wall: { value: 500, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "450-600 в узкой кухне" }
   bra_h: { value: 1600, unit: мм, source: "docs/EXAMPLES.md (Пример A л.18, Пример C л.14)", note: "бра у кровати" }
   counter_strip_h: { value: 2500, unit: мм, source: "docs/EXAMPLES.md (Пример A л.18, Пример C л.14)", note: "кухонная подсветка под верхними шкафами" }
