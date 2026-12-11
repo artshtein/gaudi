@@ -1,0 +1,629 @@
+{
+  "$defs": {
+    "Dimension": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "from": {
+          "$ref": "#/$defs/Point"
+        },
+        "to": {
+          "$ref": "#/$defs/Point"
+        },
+        "value": {
+          "title": "Value",
+          "type": "integer"
+        },
+        "source": {
+          "default": "computed",
+          "enum": [
+            "ocr",
+            "computed",
+            "user"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "offset": {
+          "default": 600,
+          "title": "Offset",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to",
+        "value"
+      ],
+      "title": "Dimension",
+      "type": "object"
+    },
+    "Fixed": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "riser_sewer",
+            "riser_water",
+            "vent_shaft",
+            "vent_hole",
+            "column",
+            "electric_panel",
+            "lowvoltage_panel",
+            "radiator",
+            "convector",
+            "gas_pipe",
+            "ac_outlet",
+            "water_meter"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/Point"
+        },
+        "size": {
+          "$ref": "#/$defs/Size"
+        },
+        "rotation": {
+          "default": 0,
+          "title": "Rotation",
+          "type": "integer"
+        },
+        "wall_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wall Id"
+        },
+        "room_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Room Id"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "position",
+        "size"
+      ],
+      "title": "Fixed",
+      "type": "object"
+    },
+    "Meta": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "default": "manual",
+          "enum": [
+            "upload",
+            "template",
+            "manual"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "template_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template Id"
+        },
+        "ceiling_height": {
+          "default": 2700,
+          "description": "мм от чернового пола",
+          "maximum": 5000,
+          "minimum": 2000,
+          "title": "Ceiling Height",
+          "type": "integer"
+        },
+        "ceiling_height_ref": {
+          "default": "rough_floor",
+          "enum": [
+            "rough_floor",
+            "finish_floor"
+          ],
+          "title": "Ceiling Height Ref",
+          "type": "string"
+        },
+        "declared_area_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Declared Area M2"
+        },
+        "floor": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Floor"
+        },
+        "north_angle_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "North Angle Deg"
+        },
+        "underlay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Underlay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Meta",
+      "type": "object"
+    },
+    "Opening": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "door",
+            "window",
+            "balcony_door",
+            "arch"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "wall_id": {
+          "title": "Wall Id",
+          "type": "string"
+        },
+        "offset": {
+          "description": "мм от начала стены до края проёма",
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "description": "h пр / h ок",
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "integer"
+        },
+        "sill_height": {
+          "default": 0,
+          "description": "h под",
+          "minimum": 0,
+          "title": "Sill Height",
+          "type": "integer"
+        },
+        "swing": {
+          "default": "none",
+          "enum": [
+            "left_in",
+            "right_in",
+            "left_out",
+            "right_out",
+            "sliding",
+            "none"
+          ],
+          "title": "Swing",
+          "type": "string"
+        },
+        "radiator_below": {
+          "default": false,
+          "title": "Radiator Below",
+          "type": "boolean"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "wall_id",
+        "offset",
+        "width",
+        "height"
+      ],
+      "title": "Opening",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Point",
+      "type": "object"
+    },
+    "Room": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Number"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "hallway",
+            "corridor",
+            "kitchen",
+            "kitchen_living",
+            "living",
+            "bedroom",
+            "kids",
+            "office",
+            "wardrobe",
+            "storage",
+            "bathroom",
+            "toilet",
+            "bathroom_combined",
+            "laundry",
+            "balcony",
+            "loggia",
+            "other"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "polygon": {
+          "description": "по осям стен",
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "minItems": 3,
+          "title": "Polygon",
+          "type": "array"
+        },
+        "area_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "вычисляется, по внутренним граням",
+          "title": "Area M2"
+        },
+        "wet": {
+          "default": false,
+          "title": "Wet",
+          "type": "boolean"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "polygon"
+      ],
+      "title": "Room",
+      "type": "object"
+    },
+    "Size": {
+      "additionalProperties": false,
+      "properties": {
+        "w": {
+          "description": "мм",
+          "exclusiveMinimum": 0,
+          "title": "W",
+          "type": "integer"
+        },
+        "d": {
+          "description": "мм",
+          "exclusiveMinimum": 0,
+          "title": "D",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "w",
+        "d"
+      ],
+      "title": "Size",
+      "type": "object"
+    },
+    "Underlay": {
+      "additionalProperties": false,
+      "description": "Подложка: картинка плана под векторным слоем (редактор).",
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "width_mm": {
+          "default": 12000,
+          "exclusiveMinimum": 0,
+          "title": "Width Mm",
+          "type": "integer"
+        },
+        "offset": {
+          "$ref": "#/$defs/Point",
+          "default": {
+            "x": 0,
+            "y": 0
+          }
+        },
+        "opacity": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Opacity",
+          "type": "number"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "Underlay",
+      "type": "object"
+    },
+    "Wall": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/Point"
+        },
+        "end": {
+          "$ref": "#/$defs/Point"
+        },
+        "thickness": {
+          "description": "мм",
+          "minimum": 1,
+          "title": "Thickness",
+          "type": "integer"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Height"
+        },
+        "kind": {
+          "default": "interior",
+          "enum": [
+            "exterior",
+            "interior",
+            "partition"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "load_bearing": {
+          "default": "unknown",
+          "enum": [
+            "yes",
+            "no",
+            "unknown"
+          ],
+          "title": "Load Bearing",
+          "type": "string"
+        },
+        "material": {
+          "default": "unknown",
+          "enum": [
+            "concrete",
+            "brick",
+            "gypsum",
+            "block",
+            "unknown"
+          ],
+          "title": "Material",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "id",
+        "start",
+        "end",
+        "thickness"
+      ],
+      "title": "Wall",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "units": {
+      "const": "mm",
+      "default": "mm",
+      "title": "Units",
+      "type": "string"
+    },
+    "meta": {
+      "$ref": "#/$defs/Meta",
+      "default": {
+        "source": "manual",
+        "template_id": null,
+        "ceiling_height": 2700,
+        "ceiling_height_ref": "rough_floor",
+        "declared_area_m2": null,
+        "floor": null,
+        "north_angle_deg": null,
+        "underlay": null
+      }
+    },
+    "walls": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Wall"
+      },
+      "title": "Walls",
+      "type": "array"
+    },
+    "openings": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Opening"
+      },
+      "title": "Openings",
+      "type": "array"
+    },
+    "rooms": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Room"
+      },
+      "title": "Rooms",
+      "type": "array"
+    },
+    "fixed": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Fixed"
+      },
+      "title": "Fixed",
+      "type": "array"
+    },
+    "dimensions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Dimension"
+      },
+      "title": "Dimensions",
+      "type": "array"
+    }
+  },
+  "title": "ApartmentModel v1 (мм, ось Y вниз)",
+  "type": "object",
+  "$id": "https://gaudi/apartment.schema.json"
+}

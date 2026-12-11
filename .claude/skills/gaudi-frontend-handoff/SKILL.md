@@ -7,9 +7,9 @@ description: Границы работы фронтендера и его аге
 
 Полная версия: `apps/web/AGENTS.md`.
 
-Можно: `components/ui/**`, разметка и стили страниц `app/**`, лендинг `app/(marketing)/**`, тема редактора `features/editor/theme.ts`, картинки в `public/` и поле `image` в `brief.yaml` и `concepts.yaml`.
+Можно: `components/**`, вёрстка `features/*/components/**` (пропсы и хуки не меняя), разметка и стили страниц `app/**`, лендинг `app/(marketing)/**`, тема в `app/globals.css` (Tailwind 4, `@theme`), тема редактора `features/editor/theme.ts`, картинки в `public/` и поля `image` в `brief.yaml` и `images` в `concepts.yaml`.
 
-Нельзя: `features/*/model/**`, `lib/api/**`, `features/editor/geometry/**`, тексты и условия анкеты, порядок шагов.
+Нельзя: `features/*/model/**`, `features/*/logic.ts`, `lib/api/**`, `features/editor/geometry/**`, тексты и условия анкеты, порядок шагов, `data-*`/`role`/`aria-*` и тексты кнопок, на которые опираются e2e (меняешь текст, правь тест в том же PR).
 
 Нужны данные или поведение: issue с меткой `frontend-needs`.
 

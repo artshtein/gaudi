@@ -1,7 +1,14 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_packages() -> Path:
+    # в репозитории packages/ лежит на 4 уровня выше; в docker-образе путь задаёт PACKAGES_DIR
+    parents = Path(__file__).resolve().parents
+    return parents[4] / "packages" if len(parents) > 4 else Path("/packages")
 
 
 class Settings(BaseSettings):
@@ -19,9 +26,26 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:3000"]
 
+    # S3: внутренний адрес для API и публичный для ссылок, которые открывает браузер
+    s3_endpoint: str | None = None
+    s3_public_endpoint: str | None = None
+    s3_access_key: str = "gaudi"
+    s3_secret_key: str = "gaudi-secret"  # noqa: S105  локальный SeaweedFS
+    s3_bucket: str = "gaudi"
+    s3_region: str = "ru-central1"
+    upload_max_bytes: int = 25 * 1024 * 1024
+
+    # packages/ с анкетой, концепциями и демо-шаблонами
+    packages_dir: str = str(_default_packages())
+    seed_on_startup: bool = True
+
     login_ip_limit_per_minute: int = 10
     login_email_max_failures: int = 5
     login_email_lock_seconds: int = 15 * 60
+
+    # только dev и e2e: эти email при регистрации получают роль operator. В production не действует,
+    # потому что email при регистрации не подтверждается. В проде роль выдаёт `python -m app.cli`
+    dev_staff_emails: list[str] = []
 
 
 @lru_cache

@@ -1,0 +1,84 @@
+# Типовые семьи для тестов анкеты: длина (72-88 видимых вопросов), видимость, нормализация.
+# Данные вымышленные. Ожидаемые результаты Python пишет в families.expected.json (make gen),
+# фронт сверяет свою логику с этим файлом.
+
+families:
+  - id: single_studio
+    plan: { rooms_count: 0, area: 27.5, has_kitchen_living: true, has_living: false, has_balcony: false, bathrooms: 1, bathroom_max_area: 3.4, has_gas: false }
+    answers:
+      q_finish_state: white_box
+      q_purpose: own
+      q_people: [{ role: adult, age: 27 }]
+      q_pets: [none]
+      q_guests: rare
+      q_wfh: none
+      q_hobbies: [reading, movies]
+      q_privacy: 2
+      q_kitchen_type: as_plan
+
+  - id: couple_euro2
+    plan: { rooms_count: 1, area: 44.6, has_kitchen_living: true, has_living: false, has_balcony: true, bathrooms: 1, bathroom_max_area: 4.1, has_gas: false }
+    answers:
+      q_finish_state: no_finish
+      q_purpose: own
+      q_people: [{ role: adult, age: 31 }, { role: adult, age: 29 }]
+      q_family_growth: soon
+      q_pets: [cat]
+      q_guests: monthly_small
+      q_guests_overnight: sometimes
+      q_wfh: one_adult
+      q_hobbies: [cooking, sport, plants]
+      q_privacy: 4
+
+  - id: family_2kids_cat
+    plan: { rooms_count: 3, area: 67.0, has_kitchen_living: false, has_living: true, has_balcony: true, bathrooms: 2, bathroom_max_area: 4.0, has_gas: false }
+    answers:
+      q_finish_state: no_finish
+      q_purpose: own
+      q_people:
+        - { role: adult, age: 38 }
+        - { role: adult, age: 36 }
+        - { role: child, age: 4, gender: f }
+        - { role: child, age: 9, gender: m }
+      q_pets: [cat]
+      q_guests: often_medium
+      q_guests_overnight: often
+      q_wfh: adult_and_pupil
+      q_wfh_needs: [calls, quiet_door]
+      q_hobbies: [sport, boardgames, reading]
+      q_privacy: 5
+      q_kids_rooms: separate
+      q_kitchen_type: separate
+
+  # приёмка SPEC: 2 взрослых + 3 детей (4, 9, 15) в двухкомнатной 54 м²
+  - id: big_family_2k
+    plan: { rooms_count: 2, area: 55.5, has_kitchen_living: false, has_living: true, has_balcony: false, bathrooms: 1, bathroom_max_area: 5.2, has_gas: false }
+    answers:
+      q_finish_state: white_box
+      q_purpose: own
+      q_people:
+        - { role: adult, age: 40 }
+        - { role: adult, age: 38 }
+        - { role: child, age: 4, gender: m }
+        - { role: child, age: 9, gender: f }
+        - { role: child, age: 15, gender: m }
+      q_pets: [none]
+      q_guests: monthly_small
+      q_guests_overnight: never
+      q_wfh: one_adult
+      q_hobbies: [reading]
+      q_privacy: 3
+      q_kids_rooms: separate
+      q_kitchen_type: separate
+
+  - id: rent_out
+    plan: { rooms_count: 1, area: 38.2, has_kitchen_living: false, has_living: false, has_balcony: true, bathrooms: 1, bathroom_max_area: 3.8, has_gas: true }
+    answers:
+      q_finish_state: developer
+      q_purpose: rent
+      q_people: [{ role: adult, age: 30 }, { role: elderly, age: 70 }]
+      q_pets: [small_dog]
+      q_guests: rare
+      q_wfh: none
+      q_hobbies: []
+      q_privacy: 1

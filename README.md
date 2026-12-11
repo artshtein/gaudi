@@ -1,6 +1,6 @@
 # gAudI
 
-Дизайн-проект квартиры онлайн для массового покупателя: план, анкета, ТЗ, концепция и проект на ~30 листов A3. Сейчас в работе MVP: путь клиента до кнопки «Создать PDF».
+Дизайн-проект квартиры онлайн для массового покупателя: план, анкета, ТЗ, концепция и проект на ~30 листов A3. MVP: путь клиента от плана квартиры до заказа (генерации PDF пока нет, заказ уходит команде) и админка для инженера.
 
 Что строим и почему: [docs/SPEC.md](docs/SPEC.md). Анкета: [docs/BRIEF.md](docs/BRIEF.md). Как выглядят настоящие проекты: [docs/EXAMPLES.md](docs/EXAMPLES.md). Состояние работы: [PROGRESS.md](PROGRESS.md). Правила для агентов: [AGENTS.md](AGENTS.md).
 
@@ -26,7 +26,7 @@ make dev-web    # http://localhost:3000 (проксирует /api/v1 на 8000)
 
 ```bash
 make check   # ruff, mypy, pytest, eslint, tsc, prettier
-make e2e     # Playwright: регистрация → проект → выход → вход (компьютер и телефон)
+make e2e     # Playwright: весь путь клиента до заказа и админка (компьютер и телефон)
 make gen     # после изменения API: OpenAPI → apps/web/lib/api
 ```
 
@@ -35,10 +35,12 @@ make gen     # после изменения API: OpenAPI → apps/web/lib/api
 ```
 apps/api     FastAPI, SQLAlchemy, Alembic, RQ-воркер
 apps/web     Next.js 15, Tailwind, shadcn/ui (Base UI), TanStack Query
-packages/    схема модели квартиры, анкета, концепции (наполняются с этапа 1)
+packages/    схема модели квартиры, анкета (brief.yaml), 30 концепций, демо-шаблоны ЖК
 infra/       docker-compose
 docs/        спека, анкета, примеры, ADR
 .claude/     скиллы и субагенты проекта (для Codex: .agents/skills)
 ```
 
-Фронтендеру: [apps/web/AGENTS.md](apps/web/AGENTS.md), что можно менять и что нельзя.
+Фронтендеру: [apps/web/AGENTS.md](apps/web/AGENTS.md): запуск, экраны, что можно менять и что нельзя.
+
+Локально роль инженера получает `operator@example.com` (настройка `DEV_STAFF_EMAILS`, в production не действует). На сервере роль выдаёт `cd apps/api && uv run python -m app.cli set-role <email> operator`.

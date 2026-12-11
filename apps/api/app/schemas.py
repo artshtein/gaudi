@@ -11,6 +11,7 @@ City = Literal["moscow", "spb", "other"]
 class ErrorBody(BaseModel):
     code: str
     message: str
+    details: dict[str, Any] | None = None
 
 
 class ErrorResponse(BaseModel):
@@ -98,3 +99,333 @@ class EventIn(BaseModel):
     name: str = Field(max_length=60)
     project_id: uuid.UUID | None = None
     props: dict[str, Any] = Field(default_factory=dict)
+
+
+# plan & apartment
+from app.domain.apartment.model import ApartmentModel  # noqa: E402
+
+
+class IssueOut(BaseModel):
+    level: Literal["error", "warning"]
+    code: str
+    message: str
+    element_id: str | None = None
+
+
+class ApartmentOut(BaseModel):
+    version: int
+    status: Literal["draft", "confirmed"]
+    author: str
+    model: ApartmentModel
+    issues: list[IssueOut]
+    total_area_m2: float
+    underlay_url: str | None = None
+
+
+class ApartmentSave(BaseModel):
+    model: ApartmentModel
+    base_version: int
+
+
+class ApartmentCheck(BaseModel):
+    model: ApartmentModel
+
+
+class ApartmentCheckOut(BaseModel):
+    model: ApartmentModel
+    issues: list[IssueOut]
+    total_area_m2: float
+
+
+class DetectedRooms(BaseModel):
+    polygons: list[list[dict[str, int]]]
+
+
+class ConfirmIn(BaseModel):
+    base_version: int
+
+
+class UploadUrlIn(BaseModel):
+    filename: str = Field(max_length=200)
+    content_type: str
+    size: int = Field(gt=0)
+
+
+class UploadUrlOut(BaseModel):
+    url: str
+    fields: dict[str, str]
+    file_key: str
+
+
+class CommitIn(BaseModel):
+    file_key: str
+    page: int | None = Field(default=None, ge=0)
+
+
+class PlanPage(BaseModel):
+    index: int
+    url: str
+
+
+class PlanOut(BaseModel):
+    kind: str | None
+    pages: list[PlanPage]
+    chosen_page: int | None
+    job_status: str | None
+    job_message: str | None
+    underlay_url: str | None
+    has_apartment: bool
+    measurer_request: bool
+
+
+class PageIn(BaseModel):
+    page: int = Field(ge=0)
+
+
+class FromTemplateIn(BaseModel):
+    template_id: uuid.UUID
+
+
+class ManualIn(BaseModel):
+    use_underlay: bool = False
+
+
+class MeasurerIn(BaseModel):
+    phone: str = Field(min_length=6, max_length=40)
+    address: str = Field(min_length=3, max_length=300)
+    preferred_time: str | None = Field(default=None, max_length=120)
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+class TemplateOut(BaseModel):
+    id: uuid.UUID
+    city: City
+    developer: str
+    complex_name: str
+    building: str | None
+    rooms_count: int
+    area_m2: float
+    is_demo: bool
+    model: ApartmentModel
+
+
+# анкета
+class BriefPatch(BaseModel):
+    answers: dict[str, Any] = Field(max_length=120)
+
+
+class BriefStateOut(BaseModel):
+    config_version: int
+    answers: dict[str, Any]
+    plan: dict[str, Any]
+    derived: dict[str, Any]
+    total: int
+    answered: int
+    visible: list[str]
+    required_missing: list[str]
+    completed_at: datetime | None
+
+
+class BriefCompleteOut(BaseModel):
+    status: str
+    next_route: str
+
+
+# ТЗ
+class ConflictOption(BaseModel):
+    id: str
+    label: str
+
+
+class ConflictOut(BaseModel):
+    id: str
+    level: Literal["conflict", "warning"]
+    title: str
+    text: str
+    why: str
+    options: list[ConflictOption]
+    chosen: str | None
+
+
+class TzSection(BaseModel):
+    id: str
+    title: str
+    edit_block: str | None
+    items: list[str]
+
+
+class TzOut(BaseModel):
+    profile_version: int
+    conflicts: list[ConflictOut]
+    sections: list[TzSection]
+    tz_text: str
+    confirmed: bool
+    unresolved: list[str]
+
+
+class ResolveIn(BaseModel):
+    conflict_id: str = Field(max_length=60)
+    option_id: str = Field(max_length=60)
+
+
+# концепции
+class PaletteColor(BaseModel):
+    hex: str
+    name: str
+    code: str
+
+
+class Callout(BaseModel):
+    x: float
+    y: float
+    label: str
+
+
+class Collage(BaseModel):
+    room: str
+    title: str
+    image: str | None
+    callouts: list[Callout]
+
+
+class ConceptMaterials(BaseModel):
+    floor: str
+    walls: str
+    kitchen_fronts: str
+    backsplash: str
+    bath_tile: str
+    textile: str
+    metal: str
+
+
+class ConceptOut(BaseModel):
+    slug: str
+    style: str
+    name: str
+    tone: str
+    detail: int
+    accents: str
+    tiers: list[str]
+    mood: list[str]
+    material_tags: list[str]
+    palette: list[PaletteColor]
+    materials: ConceptMaterials
+    description: str
+    collages: list[Collage]
+    why: list[str]
+
+
+class ConceptsOut(BaseModel):
+    round: int
+    rounds_left: int
+    offered: list[ConceptOut]
+    chosen_slug: str | None
+    chosen: ConceptOut | None
+
+
+class SelectConceptIn(BaseModel):
+    slug: str = Field(max_length=80)
+
+
+# итог и заказ
+class SheetOut(BaseModel):
+    number: str
+    title: str
+    scale: str | None
+    stage: Literal["base", "tech"]
+
+
+class Highlight(BaseModel):
+    title: str
+    items: list[str]
+
+
+class OrderOut(BaseModel):
+    id: uuid.UUID
+    status: str
+    created_at: datetime
+
+
+class FinishOut(BaseModel):
+    apartment: ApartmentModel
+    total_area_m2: float
+    highlights: list[Highlight]
+    concept: ConceptOut
+    sheets: list[SheetOut]
+    sheets_total: int
+    sheet_format: str
+    order: OrderOut | None
+
+
+# админка
+class AdminPlanJobOut(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    project_title: str
+    city: str
+    status: str
+    created_at: datetime
+    has_apartment: bool
+
+
+class AdminTemplateOut(BaseModel):
+    id: uuid.UUID
+    slug: str
+    city: City
+    developer: str
+    complex_name: str
+    building: str | None
+    series: str | None
+    rooms_count: int
+    area_m2: float
+    is_demo: bool
+    published: bool
+    created_at: datetime
+
+
+class AdminTemplateIn(BaseModel):
+    source_project_id: uuid.UUID
+    city: City
+    developer: str = Field(min_length=1, max_length=120)
+    complex_name: str = Field(min_length=1, max_length=120)
+    building: str | None = Field(default=None, max_length=60)
+    series: str | None = Field(default=None, max_length=60)
+    published: bool = False
+
+
+class AdminTemplatePatch(BaseModel):
+    source_project_id: uuid.UUID | None = None
+    city: City | None = None
+    developer: str | None = Field(default=None, min_length=1, max_length=120)
+    complex_name: str | None = Field(default=None, min_length=1, max_length=120)
+    building: str | None = Field(default=None, max_length=60)
+    series: str | None = Field(default=None, max_length=60)
+    published: bool | None = None
+
+
+class AdminOrderOut(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    project_title: str
+    city: str
+    status: str
+    created_at: datetime
+    concept_name: str | None
+    total_area_m2: float
+
+
+class AdminMeasurerOut(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    project_title: str
+    city: str
+    phone: str
+    address: str
+    preferred_time: str | None
+    comment: str | None
+    status: str
+    created_at: datetime
+
+
+class StatusIn(BaseModel):
+    status: str = Field(max_length=20)

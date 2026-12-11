@@ -18,6 +18,11 @@ export function SiteHeader() {
         </Link>
         {me ? (
           <div className="flex items-center gap-3 text-sm">
+            {(me.role === "operator" || me.role === "admin") && (
+              <Link href="/admin/plans" className="underline underline-offset-2">
+                Админка
+              </Link>
+            )}
             <span className="hidden text-muted-foreground sm:inline">{me.name}</span>
             <Button
               variant="ghost"

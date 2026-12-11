@@ -21,7 +21,7 @@ export default defineConfig({
         `uv run uvicorn app.main:app --port 8000`,
       cwd: "../api",
       url: "http://localhost:8000/api/v1/health",
-      env: { DATABASE_URL: DB },
+      env: { DATABASE_URL: DB, DEV_STAFF_EMAILS: '["operator@example.com"]' },
       reuseExistingServer: !CI,
       timeout: 120_000,
     },

@@ -1,0 +1,3560 @@
+{
+  "version": 1,
+  "styles": [
+    {
+      "id": "minimal",
+      "label": "Минимализм"
+    },
+    {
+      "id": "scandi",
+      "label": "Скандинавский"
+    },
+    {
+      "id": "japandi",
+      "label": "Джапанди"
+    },
+    {
+      "id": "modern",
+      "label": "Современный"
+    },
+    {
+      "id": "neoclassic",
+      "label": "Неоклассика"
+    },
+    {
+      "id": "classic",
+      "label": "Классика"
+    },
+    {
+      "id": "loft",
+      "label": "Лофт"
+    },
+    {
+      "id": "eco",
+      "label": "Эко"
+    },
+    {
+      "id": "boho",
+      "label": "Бохо"
+    },
+    {
+      "id": "artdeco",
+      "label": "Ар-деко"
+    }
+  ],
+  "style_pairs": [
+    [
+      "scandi",
+      "japandi"
+    ],
+    [
+      "minimal",
+      "modern"
+    ],
+    [
+      "neoclassic",
+      "classic"
+    ],
+    [
+      "loft",
+      "modern"
+    ],
+    [
+      "eco",
+      "boho"
+    ],
+    [
+      "artdeco",
+      "neoclassic"
+    ],
+    [
+      "japandi",
+      "minimal"
+    ],
+    [
+      "scandi",
+      "eco"
+    ]
+  ],
+  "palette": [
+    {
+      "id": "white",
+      "label": "Белый",
+      "hex": "#F7F6F2"
+    },
+    {
+      "id": "milk",
+      "label": "Молочный",
+      "hex": "#EFE8DC"
+    },
+    {
+      "id": "beige",
+      "label": "Бежевый",
+      "hex": "#D9C8B0"
+    },
+    {
+      "id": "sand",
+      "label": "Песочный",
+      "hex": "#C8B08A"
+    },
+    {
+      "id": "greige",
+      "label": "Серо-бежевый",
+      "hex": "#B8AFA3"
+    },
+    {
+      "id": "light_grey",
+      "label": "Светло-серый",
+      "hex": "#D3D3D0"
+    },
+    {
+      "id": "grey",
+      "label": "Серый",
+      "hex": "#8E8E8A"
+    },
+    {
+      "id": "graphite",
+      "label": "Графит",
+      "hex": "#45474A"
+    },
+    {
+      "id": "black",
+      "label": "Чёрный",
+      "hex": "#1F1F1F"
+    },
+    {
+      "id": "brown",
+      "label": "Коричневый",
+      "hex": "#6B4A35"
+    },
+    {
+      "id": "walnut",
+      "label": "Орех",
+      "hex": "#7A5634"
+    },
+    {
+      "id": "terracotta",
+      "label": "Терракота",
+      "hex": "#B5654A"
+    },
+    {
+      "id": "brick",
+      "label": "Кирпичный",
+      "hex": "#9A3F2E"
+    },
+    {
+      "id": "mustard",
+      "label": "Горчичный",
+      "hex": "#C9A13B"
+    },
+    {
+      "id": "olive",
+      "label": "Оливковый",
+      "hex": "#7B7A4A"
+    },
+    {
+      "id": "sage",
+      "label": "Шалфей",
+      "hex": "#A3B09A"
+    },
+    {
+      "id": "green",
+      "label": "Тёмно-зелёный",
+      "hex": "#2F4A3A"
+    },
+    {
+      "id": "mint",
+      "label": "Мятный",
+      "hex": "#BFD8CC"
+    },
+    {
+      "id": "sky",
+      "label": "Голубой",
+      "hex": "#B7CCDB"
+    },
+    {
+      "id": "blue",
+      "label": "Синий",
+      "hex": "#2D4767"
+    },
+    {
+      "id": "lavender",
+      "label": "Лавандовый",
+      "hex": "#B9AFC9"
+    },
+    {
+      "id": "pink",
+      "label": "Пудровый",
+      "hex": "#D9B8B0"
+    },
+    {
+      "id": "red",
+      "label": "Красный",
+      "hex": "#A8302F"
+    },
+    {
+      "id": "yellow",
+      "label": "Жёлтый",
+      "hex": "#E8C85A"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "b1_apartment",
+      "title": "Квартира",
+      "questions": [
+        {
+          "id": "q_finish_state",
+          "type": "single",
+          "images": true,
+          "required": true,
+          "text": "В каком состоянии квартира сейчас?",
+          "options": [
+            {
+              "id": "no_finish",
+              "label": "Без отделки, бетон",
+              "image": null
+            },
+            {
+              "id": "white_box",
+              "label": "White box, предчистовая отделка",
+              "image": null
+            },
+            {
+              "id": "developer",
+              "label": "С отделкой от застройщика",
+              "image": null
+            },
+            {
+              "id": "secondary",
+              "label": "Вторичка, ремонт под замену",
+              "image": null
+            }
+          ],
+          "maps_to": "object.finish_state"
+        },
+        {
+          "id": "q_done_works",
+          "type": "multi",
+          "text": "Что уже сделано?",
+          "options": [
+            {
+              "id": "nothing",
+              "label": "Ничего",
+              "exclusive": true
+            },
+            {
+              "id": "screed",
+              "label": "Стяжка"
+            },
+            {
+              "id": "plaster",
+              "label": "Штукатурка стен"
+            },
+            {
+              "id": "wiring",
+              "label": "Электрика разведена"
+            },
+            {
+              "id": "windows",
+              "label": "Окна установлены"
+            },
+            {
+              "id": "radiators",
+              "label": "Радиаторы"
+            }
+          ],
+          "default": [],
+          "show_if": {
+            "in": [
+              {
+                "var": "answers.q_finish_state"
+              },
+              [
+                "no_finish",
+                "white_box"
+              ]
+            ]
+          },
+          "maps_to": "object.done_works"
+        },
+        {
+          "id": "q_keep",
+          "type": "multi",
+          "text": "Что из существующего хотите сохранить?",
+          "options": [
+            {
+              "id": "kitchen",
+              "label": "Кухню"
+            },
+            {
+              "id": "plumbing",
+              "label": "Сантехнику"
+            },
+            {
+              "id": "doors",
+              "label": "Межкомнатные двери"
+            },
+            {
+              "id": "floor",
+              "label": "Напольное покрытие"
+            },
+            {
+              "id": "nothing",
+              "label": "Ничего",
+              "exclusive": true
+            }
+          ],
+          "default": [],
+          "show_if": {
+            "in": [
+              {
+                "var": "answers.q_finish_state"
+              },
+              [
+                "developer",
+                "secondary"
+              ]
+            ]
+          },
+          "maps_to": "object.keep"
+        },
+        {
+          "id": "q_purpose",
+          "type": "single",
+          "text": "Для чего квартира?",
+          "options": [
+            {
+              "id": "own",
+              "label": "Буду жить сам или с семьёй"
+            },
+            {
+              "id": "rent",
+              "label": "Сдавать в аренду"
+            },
+            {
+              "id": "relatives",
+              "label": "Для родственников"
+            }
+          ],
+          "default": "own",
+          "maps_to": "object.purpose"
+        },
+        {
+          "id": "q_horizon",
+          "type": "single",
+          "text": "Сколько лет планируете здесь жить?",
+          "options": [
+            {
+              "id": "1_3",
+              "label": "1-3 года"
+            },
+            {
+              "id": "3_7",
+              "label": "3-7 лет"
+            },
+            {
+              "id": "7_plus",
+              "label": "Больше 7 лет"
+            }
+          ],
+          "default": "3_7",
+          "show_if": {
+            "!=": [
+              {
+                "var": "answers.q_purpose"
+              },
+              "rent"
+            ]
+          },
+          "maps_to": "object.horizon"
+        }
+      ]
+    },
+    {
+      "id": "b2_household",
+      "title": "Кто живёт",
+      "questions": [
+        {
+          "id": "q_people",
+          "type": "people",
+          "required": true,
+          "text": "Кто будет жить в квартире?",
+          "hint": "Возраст детей нужен, чтобы подобрать мебель и рабочее место по росту.",
+          "maps_to": "household.people"
+        },
+        {
+          "id": "q_family_growth",
+          "type": "single",
+          "text": "Планируете пополнение семьи?",
+          "options": [
+            {
+              "id": "soon",
+              "label": "Да, в ближайшие 2 года"
+            },
+            {
+              "id": "maybe_later",
+              "label": "Возможно, позже"
+            },
+            {
+              "id": "no",
+              "label": "Нет"
+            }
+          ],
+          "default": "no",
+          "maps_to": "household.growth"
+        },
+        {
+          "id": "q_pets",
+          "type": "multi",
+          "images": true,
+          "text": "Есть ли домашние животные?",
+          "options": [
+            {
+              "id": "none",
+              "label": "Нет",
+              "exclusive": true,
+              "image": null
+            },
+            {
+              "id": "cat",
+              "label": "Кошка",
+              "image": null
+            },
+            {
+              "id": "small_dog",
+              "label": "Маленькая собака",
+              "image": null
+            },
+            {
+              "id": "big_dog",
+              "label": "Крупная собака",
+              "image": null
+            },
+            {
+              "id": "other",
+              "label": "Другое: птица, грызун, аквариум",
+              "image": null
+            }
+          ],
+          "default": [],
+          "maps_to": "household.pets"
+        },
+        {
+          "id": "q_pet_needs",
+          "type": "multi",
+          "text": "Что нужно предусмотреть для питомца?",
+          "options": [
+            {
+              "id": "litter",
+              "label": "Место для лотка"
+            },
+            {
+              "id": "scratcher",
+              "label": "Когтеточка"
+            },
+            {
+              "id": "bowls",
+              "label": "Место для мисок"
+            },
+            {
+              "id": "bed",
+              "label": "Лежанка"
+            },
+            {
+              "id": "paw_wash",
+              "label": "Где мыть лапы"
+            },
+            {
+              "id": "food_storage",
+              "label": "Хранение корма и поводков"
+            }
+          ],
+          "default_if": {
+            "if": [
+              {
+                "var": "derived.has_cat"
+              },
+              [
+                "litter",
+                "bowls",
+                "bed"
+              ],
+              [
+                "bowls",
+                "bed"
+              ]
+            ]
+          },
+          "show_if": {
+            "var": "derived.has_pets"
+          },
+          "maps_to": "household.pet_needs"
+        },
+        {
+          "id": "q_guests",
+          "type": "single",
+          "text": "Как часто у вас гости и сколько?",
+          "options": [
+            {
+              "id": "rare",
+              "label": "Редко"
+            },
+            {
+              "id": "monthly_small",
+              "label": "Пару раз в месяц, 2-4 человека"
+            },
+            {
+              "id": "often_medium",
+              "label": "Часто, 5-8 человек"
+            },
+            {
+              "id": "often_large",
+              "label": "Часто, большие компании"
+            }
+          ],
+          "default": "monthly_small",
+          "maps_to": "lifestyle.guests"
+        },
+        {
+          "id": "q_guests_overnight",
+          "type": "single",
+          "text": "Гости остаются ночевать?",
+          "options": [
+            {
+              "id": "never",
+              "label": "Никогда"
+            },
+            {
+              "id": "sometimes",
+              "label": "Иногда, хватит раскладного дивана"
+            },
+            {
+              "id": "often",
+              "label": "Часто, нужно отдельное место"
+            }
+          ],
+          "default": "never",
+          "show_if": {
+            "!=": [
+              {
+                "var": "answers.q_guests"
+              },
+              "rare"
+            ]
+          },
+          "maps_to": "lifestyle.guests_overnight"
+        }
+      ]
+    },
+    {
+      "id": "b3_lifestyle",
+      "title": "Образ жизни",
+      "questions": [
+        {
+          "id": "q_wfh",
+          "type": "single",
+          "text": "Кто работает или учится дома?",
+          "options": [
+            {
+              "id": "none",
+              "label": "Никто",
+              "value": 0
+            },
+            {
+              "id": "one_adult",
+              "label": "Один взрослый",
+              "value": 1
+            },
+            {
+              "id": "two_adults",
+              "label": "Двое взрослых",
+              "value": 2
+            },
+            {
+              "id": "pupil",
+              "label": "Школьник",
+              "value": 1
+            },
+            {
+              "id": "adult_and_pupil",
+              "label": "Взрослый и школьник",
+              "value": 2
+            }
+          ],
+          "default": "none",
+          "maps_to": "lifestyle.workplaces"
+        },
+        {
+          "id": "q_wfh_needs",
+          "type": "multi",
+          "text": "Что нужно на рабочем месте?",
+          "options": [
+            {
+              "id": "calls",
+              "label": "Частые видеозвонки, спокойный фон"
+            },
+            {
+              "id": "second_monitor",
+              "label": "Второй монитор"
+            },
+            {
+              "id": "printer",
+              "label": "Принтер"
+            },
+            {
+              "id": "documents",
+              "label": "Много документов"
+            },
+            {
+              "id": "quiet_door",
+              "label": "Тишина, дверь закрывается"
+            }
+          ],
+          "default": [
+            "second_monitor"
+          ],
+          "show_if": {
+            "in": [
+              {
+                "var": "answers.q_wfh"
+              },
+              [
+                "one_adult",
+                "two_adults",
+                "adult_and_pupil"
+              ]
+            ]
+          },
+          "maps_to": "lifestyle.wfh_needs"
+        },
+        {
+          "id": "q_schedules",
+          "type": "single",
+          "text": "У членов семьи разные графики сна?",
+          "options": [
+            {
+              "id": "yes",
+              "label": "Да",
+              "value": true
+            },
+            {
+              "id": "no",
+              "label": "Нет",
+              "value": false
+            }
+          ],
+          "default": "no",
+          "show_if": {
+            ">=": [
+              {
+                "var": "derived.adults_count"
+              },
+              2
+            ]
+          },
+          "maps_to": "lifestyle.different_schedules"
+        },
+        {
+          "id": "q_hobbies",
+          "type": "multi",
+          "images": true,
+          "text": "Чем любите заниматься дома?",
+          "options": [
+            {
+              "id": "reading",
+              "label": "Чтение",
+              "image": null
+            },
+            {
+              "id": "cooking",
+              "label": "Готовка",
+              "image": null
+            },
+            {
+              "id": "sport",
+              "label": "Спорт",
+              "image": null
+            },
+            {
+              "id": "music",
+              "label": "Музыка, инструмент",
+              "image": null
+            },
+            {
+              "id": "crafts",
+              "label": "Рисование, рукоделие",
+              "image": null
+            },
+            {
+              "id": "videogames",
+              "label": "Видеоигры",
+              "image": null
+            },
+            {
+              "id": "boardgames",
+              "label": "Настольные игры",
+              "image": null
+            },
+            {
+              "id": "plants",
+              "label": "Растения",
+              "image": null
+            },
+            {
+              "id": "collections",
+              "label": "Коллекции",
+              "image": null
+            },
+            {
+              "id": "movies",
+              "label": "Кино",
+              "image": null
+            }
+          ],
+          "default": [],
+          "maps_to": "lifestyle.hobbies"
+        },
+        {
+          "id": "q_sport",
+          "type": "multi",
+          "images": true,
+          "text": "Какой спорт дома?",
+          "options": [
+            {
+              "id": "mat",
+              "label": "Коврик, йога",
+              "image": null
+            },
+            {
+              "id": "dumbbells",
+              "label": "Гантели",
+              "image": null
+            },
+            {
+              "id": "pullup",
+              "label": "Турник",
+              "image": null
+            },
+            {
+              "id": "cardio",
+              "label": "Беговая дорожка или велотренажёр",
+              "image": null
+            },
+            {
+              "id": "wall_bars",
+              "label": "Шведская стенка",
+              "image": null
+            }
+          ],
+          "default": [
+            "mat"
+          ],
+          "show_if": {
+            "in": [
+              "sport",
+              {
+                "var": "answers.q_hobbies"
+              }
+            ]
+          },
+          "maps_to": "lifestyle.sport_equipment"
+        },
+        {
+          "id": "q_privacy",
+          "type": "scale",
+          "text": "Насколько важно место, где можно побыть одному?",
+          "min_label": "Не нужно",
+          "max_label": "Очень важно",
+          "default": 3,
+          "maps_to": "lifestyle.privacy"
+        },
+        {
+          "id": "q_privacy_place",
+          "type": "single",
+          "images": true,
+          "text": "Каким может быть это место?",
+          "options": [
+            {
+              "id": "room",
+              "label": "Отдельная комната",
+              "image": null
+            },
+            {
+              "id": "armchair_window",
+              "label": "Кресло у окна",
+              "image": null
+            },
+            {
+              "id": "bedroom_corner",
+              "label": "Уголок в спальне",
+              "image": null
+            },
+            {
+              "id": "balcony",
+              "label": "Место на балконе или лоджии",
+              "image": null
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера",
+              "image": null
+            }
+          ],
+          "default": "auto",
+          "show_if": {
+            ">=": [
+              {
+                "var": "answers.q_privacy"
+              },
+              4
+            ]
+          },
+          "maps_to": "lifestyle.privacy_place"
+        }
+      ]
+    },
+    {
+      "id": "b4_spaces",
+      "title": "Помещения",
+      "questions": [
+        {
+          "id": "q_rooms",
+          "type": "rooms",
+          "text": "Какие помещения и зоны вам нужны?",
+          "hint": "Отдельная комната или зона в другой комнате. Мы уже отметили то, что следует из ваших ответов.",
+          "rows": [
+            {
+              "id": "bedroom_parents",
+              "label": "Спальня"
+            },
+            {
+              "id": "kids",
+              "label": "Детская",
+              "show_if": {
+                ">=": [
+                  {
+                    "var": "derived.kids_count"
+                  },
+                  1
+                ]
+              }
+            },
+            {
+              "id": "office",
+              "label": "Кабинет или рабочее место"
+            },
+            {
+              "id": "wardrobe",
+              "label": "Гардеробная"
+            },
+            {
+              "id": "laundry",
+              "label": "Постирочная"
+            },
+            {
+              "id": "storage",
+              "label": "Кладовая"
+            },
+            {
+              "id": "guest",
+              "label": "Место для гостей"
+            },
+            {
+              "id": "sport",
+              "label": "Спортзона"
+            }
+          ],
+          "values": [
+            {
+              "id": "room",
+              "label": "Отдельная комната"
+            },
+            {
+              "id": "zone",
+              "label": "Зона в другой комнате"
+            },
+            {
+              "id": "none",
+              "label": "Не нужно"
+            }
+          ],
+          "maps_to": "spaces.required"
+        },
+        {
+          "id": "q_kids_rooms",
+          "type": "single",
+          "text": "Детям отдельные комнаты или общая?",
+          "options": [
+            {
+              "id": "separate",
+              "label": "Каждому отдельная"
+            },
+            {
+              "id": "shared",
+              "label": "Общая"
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера"
+            }
+          ],
+          "default": "auto",
+          "show_if": {
+            ">=": [
+              {
+                "var": "derived.kids_count"
+              },
+              2
+            ]
+          },
+          "maps_to": "spaces.kids_rooms"
+        },
+        {
+          "id": "q_kitchen_type",
+          "type": "single",
+          "images": true,
+          "text": "Какой должна быть кухня?",
+          "options": [
+            {
+              "id": "separate",
+              "label": "Отдельная",
+              "image": null
+            },
+            {
+              "id": "kitchen_living",
+              "label": "Объединённая с гостиной",
+              "image": null
+            },
+            {
+              "id": "as_plan",
+              "label": "Как в плане",
+              "image": null
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера",
+              "image": null
+            }
+          ],
+          "default": "as_plan",
+          "maps_to": "spaces.kitchen_type"
+        },
+        {
+          "id": "q_priority_rooms",
+          "type": "rank",
+          "limit": 3,
+          "text": "Какие зоны для вас самые главные?",
+          "hint": "Выберите до трёх по порядку важности.",
+          "options": [
+            {
+              "id": "kitchen",
+              "label": "Кухня"
+            },
+            {
+              "id": "living",
+              "label": "Гостиная"
+            },
+            {
+              "id": "bedroom",
+              "label": "Спальня"
+            },
+            {
+              "id": "kids",
+              "label": "Детская"
+            },
+            {
+              "id": "bathroom",
+              "label": "Санузел"
+            },
+            {
+              "id": "storage",
+              "label": "Хранение"
+            },
+            {
+              "id": "hall",
+              "label": "Прихожая"
+            }
+          ],
+          "default": [],
+          "maps_to": "spaces.priority"
+        },
+        {
+          "id": "q_partitions",
+          "type": "single",
+          "text": "Можно ли ставить лёгкие перегородки, например для гардеробной или ниши?",
+          "hint": "Несущие стены мы не трогаем.",
+          "options": [
+            {
+              "id": "yes",
+              "label": "Да"
+            },
+            {
+              "id": "furniture_only",
+              "label": "Только шкафом или стеллажом"
+            },
+            {
+              "id": "no",
+              "label": "Нет"
+            }
+          ],
+          "default": "furniture_only",
+          "show_if": {
+            ">": [
+              {
+                "var": "derived.rooms_needed"
+              },
+              {
+                "var": "plan.rooms_count"
+              }
+            ]
+          },
+          "maps_to": "spaces.partitions_allowed"
+        }
+      ]
+    },
+    {
+      "id": "b14_style",
+      "title": "Стиль",
+      "questions": [
+        {
+          "id": "q_style_like",
+          "type": "multi",
+          "images": true,
+          "required": true,
+          "limit": 3,
+          "text": "Какие интерьеры нравятся?",
+          "hint": "До трёх вариантов.",
+          "maps_to": "style.likes",
+          "options": [
+            {
+              "id": "minimal",
+              "label": "Минимализм",
+              "image": null
+            },
+            {
+              "id": "scandi",
+              "label": "Скандинавский",
+              "image": null
+            },
+            {
+              "id": "japandi",
+              "label": "Джапанди",
+              "image": null
+            },
+            {
+              "id": "modern",
+              "label": "Современный",
+              "image": null
+            },
+            {
+              "id": "neoclassic",
+              "label": "Неоклассика",
+              "image": null
+            },
+            {
+              "id": "classic",
+              "label": "Классика",
+              "image": null
+            },
+            {
+              "id": "loft",
+              "label": "Лофт",
+              "image": null
+            },
+            {
+              "id": "eco",
+              "label": "Эко",
+              "image": null
+            },
+            {
+              "id": "boho",
+              "label": "Бохо",
+              "image": null
+            },
+            {
+              "id": "artdeco",
+              "label": "Ар-деко",
+              "image": null
+            }
+          ]
+        },
+        {
+          "id": "q_style_dislike",
+          "type": "multi",
+          "images": true,
+          "text": "Что точно не нравится?",
+          "default": [],
+          "maps_to": "style.dislikes",
+          "options": [
+            {
+              "id": "minimal",
+              "label": "Минимализм",
+              "image": null
+            },
+            {
+              "id": "scandi",
+              "label": "Скандинавский",
+              "image": null
+            },
+            {
+              "id": "japandi",
+              "label": "Джапанди",
+              "image": null
+            },
+            {
+              "id": "modern",
+              "label": "Современный",
+              "image": null
+            },
+            {
+              "id": "neoclassic",
+              "label": "Неоклассика",
+              "image": null
+            },
+            {
+              "id": "classic",
+              "label": "Классика",
+              "image": null
+            },
+            {
+              "id": "loft",
+              "label": "Лофт",
+              "image": null
+            },
+            {
+              "id": "eco",
+              "label": "Эко",
+              "image": null
+            },
+            {
+              "id": "boho",
+              "label": "Бохо",
+              "image": null
+            },
+            {
+              "id": "artdeco",
+              "label": "Ар-деко",
+              "image": null
+            }
+          ]
+        },
+        {
+          "id": "q_style_pick",
+          "type": "pairs",
+          "count": 3,
+          "text": "Какая из двух комнат ближе?",
+          "default": [],
+          "maps_to": "style.pairwise"
+        },
+        {
+          "id": "q_light_dark",
+          "type": "single",
+          "images": true,
+          "text": "Светлый или тёмный интерьер?",
+          "options": [
+            {
+              "id": "light",
+              "label": "Светлый",
+              "image": null
+            },
+            {
+              "id": "medium",
+              "label": "Средний",
+              "image": null
+            },
+            {
+              "id": "dark",
+              "label": "Тёмный",
+              "image": null
+            },
+            {
+              "id": "contrast",
+              "label": "Контрастный",
+              "image": null
+            }
+          ],
+          "default": "light",
+          "maps_to": "style.tone"
+        },
+        {
+          "id": "q_detail",
+          "type": "scale",
+          "images": true,
+          "text": "Минимализм или детали?",
+          "min_label": "Пусто и чисто",
+          "max_label": "Много вещей, декора, картин",
+          "default": 2,
+          "maps_to": "style.detail_level"
+        },
+        {
+          "id": "q_palette",
+          "type": "palette",
+          "limit": 5,
+          "text": "Выберите до 5 основных цветов",
+          "default": [],
+          "maps_to": "style.palette",
+          "options": [
+            {
+              "id": "white",
+              "label": "Белый",
+              "hex": "#F7F6F2"
+            },
+            {
+              "id": "milk",
+              "label": "Молочный",
+              "hex": "#EFE8DC"
+            },
+            {
+              "id": "beige",
+              "label": "Бежевый",
+              "hex": "#D9C8B0"
+            },
+            {
+              "id": "sand",
+              "label": "Песочный",
+              "hex": "#C8B08A"
+            },
+            {
+              "id": "greige",
+              "label": "Серо-бежевый",
+              "hex": "#B8AFA3"
+            },
+            {
+              "id": "light_grey",
+              "label": "Светло-серый",
+              "hex": "#D3D3D0"
+            },
+            {
+              "id": "grey",
+              "label": "Серый",
+              "hex": "#8E8E8A"
+            },
+            {
+              "id": "graphite",
+              "label": "Графит",
+              "hex": "#45474A"
+            },
+            {
+              "id": "black",
+              "label": "Чёрный",
+              "hex": "#1F1F1F"
+            },
+            {
+              "id": "brown",
+              "label": "Коричневый",
+              "hex": "#6B4A35"
+            },
+            {
+              "id": "walnut",
+              "label": "Орех",
+              "hex": "#7A5634"
+            },
+            {
+              "id": "terracotta",
+              "label": "Терракота",
+              "hex": "#B5654A"
+            },
+            {
+              "id": "brick",
+              "label": "Кирпичный",
+              "hex": "#9A3F2E"
+            },
+            {
+              "id": "mustard",
+              "label": "Горчичный",
+              "hex": "#C9A13B"
+            },
+            {
+              "id": "olive",
+              "label": "Оливковый",
+              "hex": "#7B7A4A"
+            },
+            {
+              "id": "sage",
+              "label": "Шалфей",
+              "hex": "#A3B09A"
+            },
+            {
+              "id": "green",
+              "label": "Тёмно-зелёный",
+              "hex": "#2F4A3A"
+            },
+            {
+              "id": "mint",
+              "label": "Мятный",
+              "hex": "#BFD8CC"
+            },
+            {
+              "id": "sky",
+              "label": "Голубой",
+              "hex": "#B7CCDB"
+            },
+            {
+              "id": "blue",
+              "label": "Синий",
+              "hex": "#2D4767"
+            },
+            {
+              "id": "lavender",
+              "label": "Лавандовый",
+              "hex": "#B9AFC9"
+            },
+            {
+              "id": "pink",
+              "label": "Пудровый",
+              "hex": "#D9B8B0"
+            },
+            {
+              "id": "red",
+              "label": "Красный",
+              "hex": "#A8302F"
+            },
+            {
+              "id": "yellow",
+              "label": "Жёлтый",
+              "hex": "#E8C85A"
+            }
+          ]
+        },
+        {
+          "id": "q_colors_no",
+          "type": "multi",
+          "text": "Каких цветов не должно быть?",
+          "default": [],
+          "maps_to": "style.colors_excluded",
+          "options": [
+            {
+              "id": "white",
+              "label": "Белый",
+              "hex": "#F7F6F2"
+            },
+            {
+              "id": "milk",
+              "label": "Молочный",
+              "hex": "#EFE8DC"
+            },
+            {
+              "id": "beige",
+              "label": "Бежевый",
+              "hex": "#D9C8B0"
+            },
+            {
+              "id": "sand",
+              "label": "Песочный",
+              "hex": "#C8B08A"
+            },
+            {
+              "id": "greige",
+              "label": "Серо-бежевый",
+              "hex": "#B8AFA3"
+            },
+            {
+              "id": "light_grey",
+              "label": "Светло-серый",
+              "hex": "#D3D3D0"
+            },
+            {
+              "id": "grey",
+              "label": "Серый",
+              "hex": "#8E8E8A"
+            },
+            {
+              "id": "graphite",
+              "label": "Графит",
+              "hex": "#45474A"
+            },
+            {
+              "id": "black",
+              "label": "Чёрный",
+              "hex": "#1F1F1F"
+            },
+            {
+              "id": "brown",
+              "label": "Коричневый",
+              "hex": "#6B4A35"
+            },
+            {
+              "id": "walnut",
+              "label": "Орех",
+              "hex": "#7A5634"
+            },
+            {
+              "id": "terracotta",
+              "label": "Терракота",
+              "hex": "#B5654A"
+            },
+            {
+              "id": "brick",
+              "label": "Кирпичный",
+              "hex": "#9A3F2E"
+            },
+            {
+              "id": "mustard",
+              "label": "Горчичный",
+              "hex": "#C9A13B"
+            },
+            {
+              "id": "olive",
+              "label": "Оливковый",
+              "hex": "#7B7A4A"
+            },
+            {
+              "id": "sage",
+              "label": "Шалфей",
+              "hex": "#A3B09A"
+            },
+            {
+              "id": "green",
+              "label": "Тёмно-зелёный",
+              "hex": "#2F4A3A"
+            },
+            {
+              "id": "mint",
+              "label": "Мятный",
+              "hex": "#BFD8CC"
+            },
+            {
+              "id": "sky",
+              "label": "Голубой",
+              "hex": "#B7CCDB"
+            },
+            {
+              "id": "blue",
+              "label": "Синий",
+              "hex": "#2D4767"
+            },
+            {
+              "id": "lavender",
+              "label": "Лавандовый",
+              "hex": "#B9AFC9"
+            },
+            {
+              "id": "pink",
+              "label": "Пудровый",
+              "hex": "#D9B8B0"
+            },
+            {
+              "id": "red",
+              "label": "Красный",
+              "hex": "#A8302F"
+            },
+            {
+              "id": "yellow",
+              "label": "Жёлтый",
+              "hex": "#E8C85A"
+            }
+          ]
+        },
+        {
+          "id": "q_accents",
+          "type": "single",
+          "images": true,
+          "text": "Яркие акценты",
+          "options": [
+            {
+              "id": "none",
+              "label": "Не нужны",
+              "image": null
+            },
+            {
+              "id": "some",
+              "label": "Немного: текстиль, картина",
+              "image": null
+            },
+            {
+              "id": "bold",
+              "label": "Смело: цветная стена, мебель",
+              "image": null
+            }
+          ],
+          "default": "some",
+          "maps_to": "style.accents"
+        },
+        {
+          "id": "q_materials",
+          "type": "multi",
+          "images": true,
+          "text": "Какие материалы нравятся?",
+          "options": [
+            {
+              "id": "light_wood",
+              "label": "Светлое дерево",
+              "image": null
+            },
+            {
+              "id": "dark_wood",
+              "label": "Тёмное дерево",
+              "image": null
+            },
+            {
+              "id": "stone",
+              "label": "Камень, мрамор",
+              "image": null
+            },
+            {
+              "id": "metal",
+              "label": "Металл",
+              "image": null
+            },
+            {
+              "id": "glass",
+              "label": "Стекло",
+              "image": null
+            },
+            {
+              "id": "concrete",
+              "label": "Бетон, микроцемент",
+              "image": null
+            },
+            {
+              "id": "rattan_linen",
+              "label": "Ротанг, лён",
+              "image": null
+            },
+            {
+              "id": "ceramics",
+              "label": "Керамика",
+              "image": null
+            }
+          ],
+          "default": [],
+          "maps_to": "style.materials"
+        },
+        {
+          "id": "q_walls",
+          "type": "multi",
+          "images": true,
+          "text": "Что на стенах?",
+          "options": [
+            {
+              "id": "paint",
+              "label": "Краска",
+              "image": null
+            },
+            {
+              "id": "wallpaper",
+              "label": "Обои",
+              "image": null
+            },
+            {
+              "id": "plaster",
+              "label": "Декоративная штукатурка",
+              "image": null
+            },
+            {
+              "id": "panels",
+              "label": "Панели, рейки",
+              "image": null
+            }
+          ],
+          "default": [],
+          "maps_to": "finish.walls"
+        },
+        {
+          "id": "q_floor",
+          "type": "single",
+          "images": true,
+          "text": "Пол в комнатах",
+          "options": [
+            {
+              "id": "laminate",
+              "label": "Ламинат",
+              "image": null
+            },
+            {
+              "id": "engineered_wood",
+              "label": "Инженерная доска, паркет",
+              "image": null
+            },
+            {
+              "id": "lvt",
+              "label": "Кварцвинил",
+              "image": null
+            },
+            {
+              "id": "tile",
+              "label": "Плитка",
+              "image": null
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера",
+              "image": null
+            }
+          ],
+          "default": "auto",
+          "maps_to": "finish.floor"
+        },
+        {
+          "id": "q_ceiling",
+          "type": "single",
+          "images": true,
+          "text": "Какой потолок?",
+          "options": [
+            {
+              "id": "stretch_matte",
+              "label": "Натяжной матовый",
+              "image": null
+            },
+            {
+              "id": "painted",
+              "label": "Окрашенный, ровный",
+              "image": null
+            },
+            {
+              "id": "drywall_lit",
+              "label": "Гипсокартон с подсветкой",
+              "image": null
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера",
+              "image": null
+            }
+          ],
+          "default": "stretch_matte",
+          "maps_to": "finish.ceiling"
+        },
+        {
+          "id": "q_curtains",
+          "type": "single",
+          "images": true,
+          "text": "Как вешать шторы?",
+          "options": [
+            {
+              "id": "hidden_niche",
+              "label": "Скрытая ниша для штор в потолке",
+              "image": null
+            },
+            {
+              "id": "wall_rod",
+              "label": "Карниз на стене",
+              "image": null
+            },
+            {
+              "id": "electric",
+              "label": "Электрокарниз",
+              "image": null
+            },
+            {
+              "id": "roller",
+              "label": "Рулонные шторы на створках",
+              "image": null
+            },
+            {
+              "id": "none",
+              "label": "Без штор",
+              "image": null
+            }
+          ],
+          "default": "hidden_niche",
+          "maps_to": "finish.curtains"
+        }
+      ]
+    },
+    {
+      "id": "b5_hall",
+      "title": "Прихожая",
+      "questions": [
+        {
+          "id": "q_hall_storage",
+          "type": "single",
+          "images": true,
+          "text": "Сколько верхней одежды и обуви на виду в сезон?",
+          "options": [
+            {
+              "id": "small",
+              "label": "Мало: до 6 вещей и 10 пар",
+              "image": null
+            },
+            {
+              "id": "medium",
+              "label": "Средне: 6-12 вещей, 10-20 пар",
+              "image": null
+            },
+            {
+              "id": "large",
+              "label": "Много",
+              "image": null
+            }
+          ],
+          "default_if": {
+            "if": [
+              {
+                "<=": [
+                  {
+                    "var": "derived.people_count"
+                  },
+                  1
+                ]
+              },
+              "small",
+              {
+                "<=": [
+                  {
+                    "var": "derived.people_count"
+                  },
+                  3
+                ]
+              },
+              "medium",
+              "large"
+            ]
+          },
+          "maps_to": "storage.hall"
+        },
+        {
+          "id": "q_hall_extra",
+          "type": "multi",
+          "images": true,
+          "text": "Что ещё нужно в прихожей?",
+          "options": [
+            {
+              "id": "seat",
+              "label": "Сесть и обуться",
+              "image": null
+            },
+            {
+              "id": "mirror",
+              "label": "Зеркало в полный рост",
+              "image": null
+            },
+            {
+              "id": "keys",
+              "label": "Место для ключей и мелочей",
+              "image": null
+            },
+            {
+              "id": "stroller",
+              "label": "Коляска",
+              "image": null
+            },
+            {
+              "id": "scooter",
+              "label": "Самокат или велосипед",
+              "image": null
+            },
+            {
+              "id": "shoe_dryer",
+              "label": "Сушилка для обуви",
+              "image": null
+            }
+          ],
+          "default": [
+            "seat",
+            "mirror",
+            "keys"
+          ],
+          "maps_to": "spaces.hall_extra"
+        }
+      ]
+    },
+    {
+      "id": "b6_kitchen",
+      "title": "Кухня и столовая",
+      "questions": [
+        {
+          "id": "q_cooking",
+          "type": "single",
+          "text": "Как часто готовите?",
+          "options": [
+            {
+              "id": "daily",
+              "label": "Каждый день"
+            },
+            {
+              "id": "few_week",
+              "label": "Несколько раз в неделю"
+            },
+            {
+              "id": "rare",
+              "label": "Редко, чаще доставка"
+            }
+          ],
+          "default": "few_week",
+          "maps_to": "kitchen.cooking_freq"
+        },
+        {
+          "id": "q_cook_height",
+          "type": "single",
+          "text": "Какой рост у того, кто готовит чаще всех?",
+          "options": [
+            {
+              "id": "below_160",
+              "label": "Ниже 160 см"
+            },
+            {
+              "id": "160_175",
+              "label": "160-175 см"
+            },
+            {
+              "id": "above_175",
+              "label": "Выше 175 см"
+            }
+          ],
+          "default": "160_175",
+          "show_if": {
+            "!=": [
+              {
+                "var": "answers.q_cooking"
+              },
+              "rare"
+            ]
+          },
+          "maps_to": "kitchen.cook_height"
+        },
+        {
+          "id": "q_appliances",
+          "type": "multi",
+          "images": true,
+          "text": "Какая крупная техника нужна?",
+          "options": [
+            {
+              "id": "fridge",
+              "label": "Холодильник обычный",
+              "image": null
+            },
+            {
+              "id": "fridge_sbs",
+              "label": "Холодильник side-by-side",
+              "image": null
+            },
+            {
+              "id": "fridge_builtin",
+              "label": "Встроенный холодильник",
+              "image": null
+            },
+            {
+              "id": "dw45",
+              "label": "Посудомойка 45 см",
+              "image": null
+            },
+            {
+              "id": "dw60",
+              "label": "Посудомойка 60 см",
+              "image": null
+            },
+            {
+              "id": "oven",
+              "label": "Духовой шкаф",
+              "image": null
+            },
+            {
+              "id": "microwave_builtin",
+              "label": "Встроенная микроволновка",
+              "image": null
+            },
+            {
+              "id": "washer_kitchen",
+              "label": "Стиральная машина на кухне",
+              "image": null
+            }
+          ],
+          "default": [
+            "fridge",
+            "dw45",
+            "oven"
+          ],
+          "maps_to": "kitchen.appliances"
+        },
+        {
+          "id": "q_hob",
+          "type": "single",
+          "text": "Какая варочная поверхность?",
+          "options": [
+            {
+              "id": "induction2",
+              "label": "Индукция, 2 конфорки"
+            },
+            {
+              "id": "induction4",
+              "label": "Индукция, 4 конфорки"
+            },
+            {
+              "id": "gas",
+              "label": "Газовая",
+              "show_if": {
+                "var": "plan.has_gas"
+              }
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера"
+            }
+          ],
+          "default": "induction4",
+          "maps_to": "kitchen.hob"
+        },
+        {
+          "id": "q_small_appliances",
+          "type": "multi",
+          "images": true,
+          "text": "Что постоянно стоит на столешнице?",
+          "hint": "Над этими местами поставим розетки.",
+          "options": [
+            {
+              "id": "kettle",
+              "label": "Чайник",
+              "image": null
+            },
+            {
+              "id": "coffee",
+              "label": "Кофемашина",
+              "image": null
+            },
+            {
+              "id": "multicooker",
+              "label": "Мультиварка",
+              "image": null
+            },
+            {
+              "id": "airfryer",
+              "label": "Аэрогриль",
+              "image": null
+            },
+            {
+              "id": "toaster",
+              "label": "Тостер",
+              "image": null
+            },
+            {
+              "id": "blender",
+              "label": "Блендер",
+              "image": null
+            },
+            {
+              "id": "breadmaker",
+              "label": "Хлебопечка",
+              "image": null
+            },
+            {
+              "id": "water_filter",
+              "label": "Фильтр для воды под мойкой",
+              "image": null
+            }
+          ],
+          "default": [
+            "kettle"
+          ],
+          "maps_to": "kitchen.countertop"
+        },
+        {
+          "id": "q_dining_guests",
+          "type": "single",
+          "text": "На сколько человек нужен стол, когда приходят гости?",
+          "options": [
+            {
+              "id": "usual",
+              "label": "Как обычно"
+            },
+            {
+              "id": "6",
+              "label": "До 6"
+            },
+            {
+              "id": "8",
+              "label": "До 8"
+            },
+            {
+              "id": "more8",
+              "label": "Больше 8"
+            }
+          ],
+          "default": "6",
+          "show_if": {
+            "!=": [
+              {
+                "var": "answers.q_guests"
+              },
+              "rare"
+            ]
+          },
+          "maps_to": "kitchen.dining_guests"
+        },
+        {
+          "id": "q_island",
+          "type": "single",
+          "images": true,
+          "text": "Нужен остров или барная стойка?",
+          "options": [
+            {
+              "id": "yes",
+              "label": "Да",
+              "image": null
+            },
+            {
+              "id": "if_fits",
+              "label": "Если поместится",
+              "image": null
+            },
+            {
+              "id": "no",
+              "label": "Нет",
+              "image": null
+            }
+          ],
+          "default": "if_fits",
+          "show_if": {
+            ">=": [
+              {
+                "var": "plan.area"
+              },
+              45
+            ]
+          },
+          "maps_to": "kitchen.island"
+        },
+        {
+          "id": "q_kitchen_storage",
+          "type": "single",
+          "images": true,
+          "text": "Какое хранение на кухне?",
+          "options": [
+            {
+              "id": "closed",
+              "label": "Всё закрыто фасадами",
+              "image": null
+            },
+            {
+              "id": "some",
+              "label": "Немного открытых полок",
+              "image": null
+            },
+            {
+              "id": "many",
+              "label": "Много открытых полок",
+              "image": null
+            }
+          ],
+          "default": "some",
+          "maps_to": "kitchen.open_storage"
+        }
+      ]
+    },
+    {
+      "id": "b7_living",
+      "title": "Гостиная",
+      "show_if": {
+        "or": [
+          {
+            "var": "plan.has_living"
+          },
+          {
+            "var": "plan.has_kitchen_living"
+          },
+          {
+            ">=": [
+              {
+                "var": "plan.rooms_count"
+              },
+              2
+            ]
+          },
+          {
+            "==": [
+              {
+                "var": "answers.q_kitchen_type"
+              },
+              "kitchen_living"
+            ]
+          }
+        ]
+      },
+      "questions": [
+        {
+          "id": "q_living_use",
+          "type": "multi",
+          "text": "Что происходит в гостиной?",
+          "options": [
+            {
+              "id": "movies",
+              "label": "Смотрим кино"
+            },
+            {
+              "id": "guests",
+              "label": "Принимаем гостей"
+            },
+            {
+              "id": "kids_play",
+              "label": "Играем с детьми"
+            },
+            {
+              "id": "work",
+              "label": "Работаем"
+            },
+            {
+              "id": "reading",
+              "label": "Читаем"
+            },
+            {
+              "id": "guest_sleep",
+              "label": "Спит гость"
+            }
+          ],
+          "default": [
+            "movies",
+            "guests"
+          ],
+          "maps_to": "living.functions"
+        },
+        {
+          "id": "q_screen",
+          "type": "single",
+          "images": true,
+          "text": "Что будете смотреть?",
+          "options": [
+            {
+              "id": "tv55",
+              "label": "Телевизор до 55\"",
+              "image": null
+            },
+            {
+              "id": "tv65",
+              "label": "Телевизор 65\" и больше",
+              "image": null
+            },
+            {
+              "id": "projector",
+              "label": "Проектор",
+              "image": null
+            },
+            {
+              "id": "none",
+              "label": "Ничего",
+              "image": null
+            }
+          ],
+          "default": "tv55",
+          "maps_to": "living.screen"
+        },
+        {
+          "id": "q_sofa_bed",
+          "type": "single",
+          "text": "Диван должен раскладываться?",
+          "options": [
+            {
+              "id": "yes",
+              "label": "Да",
+              "value": true
+            },
+            {
+              "id": "no",
+              "label": "Нет",
+              "value": false
+            }
+          ],
+          "default": "yes",
+          "show_if": {
+            "==": [
+              {
+                "var": "answers.q_guests_overnight"
+              },
+              "sometimes"
+            ]
+          },
+          "maps_to": "living.sofa_bed"
+        }
+      ]
+    },
+    {
+      "id": "b8_bedroom",
+      "title": "Спальня",
+      "questions": [
+        {
+          "id": "q_bed",
+          "type": "single",
+          "images": true,
+          "text": "Какая кровать нужна?",
+          "options": [
+            {
+              "id": "140",
+              "label": "140 см",
+              "value": 1400,
+              "image": null
+            },
+            {
+              "id": "160",
+              "label": "160 см",
+              "value": 1600,
+              "image": null
+            },
+            {
+              "id": "180",
+              "label": "180 см",
+              "value": 1800,
+              "image": null
+            },
+            {
+              "id": "200",
+              "label": "200 см",
+              "value": 2000,
+              "image": null
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера",
+              "image": null
+            }
+          ],
+          "default_if": {
+            "if": [
+              {
+                ">=": [
+                  {
+                    "var": "derived.adults_count"
+                  },
+                  2
+                ]
+              },
+              "180",
+              "160"
+            ]
+          },
+          "maps_to": "bedroom.bed_width"
+        },
+        {
+          "id": "q_bed_access",
+          "type": "single",
+          "images": true,
+          "text": "Как подходить к кровати?",
+          "options": [
+            {
+              "id": "both",
+              "label": "С двух сторон, две тумбы",
+              "image": null
+            },
+            {
+              "id": "one_side",
+              "label": "С одной стороны",
+              "image": null
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера",
+              "image": null
+            }
+          ],
+          "default_if": {
+            "if": [
+              {
+                ">=": [
+                  {
+                    "var": "derived.adults_count"
+                  },
+                  2
+                ]
+              },
+              "both",
+              "auto"
+            ]
+          },
+          "maps_to": "bedroom.bed_access"
+        },
+        {
+          "id": "q_bed_reading",
+          "type": "single",
+          "text": "Читаете в кровати?",
+          "options": [
+            {
+              "id": "each",
+              "label": "Да, каждому нужен свой свет"
+            },
+            {
+              "id": "sometimes",
+              "label": "Иногда"
+            },
+            {
+              "id": "no",
+              "label": "Нет"
+            }
+          ],
+          "default": "sometimes",
+          "maps_to": "bedroom.reading_light"
+        },
+        {
+          "id": "q_bedroom_extra",
+          "type": "multi",
+          "images": true,
+          "text": "Что ещё нужно в спальне?",
+          "options": [
+            {
+              "id": "tv",
+              "label": "Телевизор",
+              "image": null
+            },
+            {
+              "id": "vanity",
+              "label": "Туалетный столик",
+              "image": null
+            },
+            {
+              "id": "blackout",
+              "label": "Блэкаут-шторы, полная темнота",
+              "image": null
+            },
+            {
+              "id": "armchair",
+              "label": "Кресло для чтения",
+              "image": null
+            }
+          ],
+          "default": [
+            "blackout"
+          ],
+          "maps_to": "bedroom.extra"
+        },
+        {
+          "id": "q_bedroom_wardrobe",
+          "type": "single",
+          "text": "Где хранить одежду из спальни?",
+          "options": [
+            {
+              "id": "in_bedroom",
+              "label": "Шкаф в спальне"
+            },
+            {
+              "id": "wardrobe_room",
+              "label": "В гардеробной"
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера"
+            }
+          ],
+          "default": "auto",
+          "maps_to": "bedroom.wardrobe"
+        }
+      ]
+    },
+    {
+      "id": "b9_kids",
+      "title": "Детская",
+      "show_if": {
+        ">=": [
+          {
+            "var": "derived.kids_count"
+          },
+          1
+        ]
+      },
+      "questions": [
+        {
+          "id": "q_kids_zones",
+          "type": "multi",
+          "images": true,
+          "text": "Что нужно в детской?",
+          "options": [
+            {
+              "id": "play",
+              "label": "Игровая зона",
+              "image": null
+            },
+            {
+              "id": "desk",
+              "label": "Рабочее место",
+              "show_if": {
+                ">=": [
+                  {
+                    "var": "derived.max_kid_age"
+                  },
+                  5
+                ]
+              },
+              "image": null
+            },
+            {
+              "id": "sport",
+              "label": "Спортивный уголок",
+              "image": null
+            },
+            {
+              "id": "creative",
+              "label": "Творчество",
+              "image": null
+            },
+            {
+              "id": "guest",
+              "label": "Место для гостей ребёнка",
+              "image": null
+            }
+          ],
+          "default_if": {
+            "if": [
+              {
+                "<": [
+                  {
+                    "var": "derived.max_kid_age"
+                  },
+                  6
+                ]
+              },
+              [
+                "play"
+              ],
+              [
+                "play",
+                "desk"
+              ]
+            ]
+          },
+          "maps_to": "kids.zones"
+        },
+        {
+          "id": "q_kids_grow",
+          "type": "single",
+          "text": "Мебель должна «расти» вместе с ребёнком?",
+          "options": [
+            {
+              "id": "yes",
+              "label": "Да",
+              "value": true
+            },
+            {
+              "id": "no_matter",
+              "label": "Не важно",
+              "value": false
+            }
+          ],
+          "default": "yes",
+          "show_if": {
+            "<=": [
+              {
+                "var": "derived.max_kid_age"
+              },
+              12
+            ]
+          },
+          "maps_to": "kids.grow"
+        },
+        {
+          "id": "q_kids_safety",
+          "type": "multi",
+          "text": "Что важно для безопасности?",
+          "options": [
+            {
+              "id": "plugs",
+              "label": "Заглушки на розетки"
+            },
+            {
+              "id": "anchors",
+              "label": "Мебель крепится к стене"
+            },
+            {
+              "id": "no_corners",
+              "label": "Без острых углов"
+            },
+            {
+              "id": "window_locks",
+              "label": "Замки на окна"
+            }
+          ],
+          "default": [
+            "plugs",
+            "anchors",
+            "no_corners",
+            "window_locks"
+          ],
+          "show_if": {
+            "<=": [
+              {
+                "var": "derived.min_kid_age"
+              },
+              6
+            ]
+          },
+          "maps_to": "kids.safety"
+        },
+        {
+          "id": "q_kids_bed",
+          "type": "single",
+          "images": true,
+          "text": "Какая кровать в детской?",
+          "options": [
+            {
+              "id": "regular",
+              "label": "Обычная",
+              "image": null
+            },
+            {
+              "id": "bunk",
+              "label": "Двухъярусная",
+              "show_if": {
+                ">=": [
+                  {
+                    "var": "derived.kids_count"
+                  },
+                  2
+                ]
+              },
+              "image": null
+            },
+            {
+              "id": "loft",
+              "label": "Кровать-чердак",
+              "image": null
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера",
+              "image": null
+            }
+          ],
+          "default": "auto",
+          "maps_to": "kids.bed"
+        }
+      ]
+    },
+    {
+      "id": "b10_bath",
+      "title": "Санузел и стирка",
+      "questions": [
+        {
+          "id": "q_bath",
+          "type": "single",
+          "images": true,
+          "text": "Ванна или душ?",
+          "options": [
+            {
+              "id": "bath",
+              "label": "Ванна",
+              "image": null
+            },
+            {
+              "id": "shower",
+              "label": "Душ",
+              "image": null
+            },
+            {
+              "id": "both",
+              "label": "И то и другое",
+              "show_if": {
+                "or": [
+                  {
+                    ">=": [
+                      {
+                        "var": "plan.bathrooms"
+                      },
+                      2
+                    ]
+                  },
+                  {
+                    ">=": [
+                      {
+                        "var": "plan.bathroom_max_area"
+                      },
+                      5
+                    ]
+                  }
+                ]
+              },
+              "image": null
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера",
+              "image": null
+            }
+          ],
+          "default": "auto",
+          "maps_to": "bath.type"
+        },
+        {
+          "id": "q_sink",
+          "type": "single",
+          "images": true,
+          "text": "Сколько раковин?",
+          "options": [
+            {
+              "id": "one",
+              "label": "Одна",
+              "value": 1,
+              "image": null
+            },
+            {
+              "id": "two",
+              "label": "Две",
+              "value": 2,
+              "image": null
+            }
+          ],
+          "default": "one",
+          "show_if": {
+            ">=": [
+              {
+                "var": "derived.adults_count"
+              },
+              2
+            ]
+          },
+          "maps_to": "bath.sinks"
+        },
+        {
+          "id": "q_toilet",
+          "type": "single",
+          "images": true,
+          "text": "Какой унитаз?",
+          "options": [
+            {
+              "id": "wall_hung",
+              "label": "Подвесной",
+              "image": null
+            },
+            {
+              "id": "floor",
+              "label": "Напольный",
+              "image": null
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера",
+              "image": null
+            }
+          ],
+          "default": "wall_hung",
+          "maps_to": "bath.toilet"
+        },
+        {
+          "id": "q_bidet",
+          "type": "single",
+          "text": "Нужен гигиенический душ?",
+          "options": [
+            {
+              "id": "yes",
+              "label": "Да",
+              "value": true
+            },
+            {
+              "id": "no",
+              "label": "Нет",
+              "value": false
+            }
+          ],
+          "default": "yes",
+          "maps_to": "bath.bidet"
+        },
+        {
+          "id": "q_washer",
+          "type": "single",
+          "text": "Где поставить стиральную машину?",
+          "options": [
+            {
+              "id": "bathroom",
+              "label": "В санузле"
+            },
+            {
+              "id": "kitchen",
+              "label": "На кухне"
+            },
+            {
+              "id": "laundry",
+              "label": "В постирочной"
+            },
+            {
+              "id": "hall_closet",
+              "label": "В шкафу в прихожей"
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера"
+            }
+          ],
+          "default": "auto",
+          "maps_to": "laundry.washer_place"
+        },
+        {
+          "id": "q_drying",
+          "type": "single",
+          "images": true,
+          "text": "Как сушите бельё?",
+          "options": [
+            {
+              "id": "dryer",
+              "label": "Сушильная машина",
+              "image": null
+            },
+            {
+              "id": "washer_dryer_column",
+              "label": "Колонна: стиральная и сушильная машины",
+              "image": null
+            },
+            {
+              "id": "floor_rack",
+              "label": "Напольная сушилка",
+              "image": null
+            },
+            {
+              "id": "balcony",
+              "label": "На балконе",
+              "image": null
+            },
+            {
+              "id": "ceiling_rack",
+              "label": "Потолочная сушилка",
+              "image": null
+            }
+          ],
+          "default": "floor_rack",
+          "maps_to": "laundry.drying"
+        },
+        {
+          "id": "q_bath_extra",
+          "type": "multi",
+          "text": "Что ещё нужно в санузле?",
+          "options": [
+            {
+              "id": "lit_mirror",
+              "label": "Зеркало с подсветкой"
+            },
+            {
+              "id": "night_light",
+              "label": "Ночная подсветка"
+            },
+            {
+              "id": "electric_towel",
+              "label": "Электрический полотенцесушитель"
+            },
+            {
+              "id": "grooming",
+              "label": "Место для ухода за собой"
+            }
+          ],
+          "default": [
+            "lit_mirror"
+          ],
+          "maps_to": "bath.extra"
+        }
+      ]
+    },
+    {
+      "id": "b11_storage",
+      "title": "Хранение",
+      "questions": [
+        {
+          "id": "q_clothes",
+          "type": "single",
+          "images": true,
+          "text": "Сколько у вас одежды?",
+          "options": [
+            {
+              "id": "few",
+              "label": "Немного, хватает одного шкафа",
+              "image": null
+            },
+            {
+              "id": "medium",
+              "label": "Средне",
+              "image": null
+            },
+            {
+              "id": "many",
+              "label": "Много, нужна гардеробная",
+              "image": null
+            }
+          ],
+          "default": "medium",
+          "maps_to": "storage.clothes"
+        },
+        {
+          "id": "q_store_items",
+          "type": "multi",
+          "images": true,
+          "text": "Что ещё нужно где-то хранить?",
+          "options": [
+            {
+              "id": "suitcases",
+              "label": "Чемоданы",
+              "image": null
+            },
+            {
+              "id": "seasonal",
+              "label": "Сезонные вещи",
+              "image": null
+            },
+            {
+              "id": "sport",
+              "label": "Спортинвентарь",
+              "image": null
+            },
+            {
+              "id": "bike",
+              "label": "Велосипед",
+              "image": null
+            },
+            {
+              "id": "xmas",
+              "label": "Ёлка и украшения",
+              "image": null
+            },
+            {
+              "id": "tools",
+              "label": "Инструменты",
+              "image": null
+            },
+            {
+              "id": "ironing_board",
+              "label": "Гладильная доска",
+              "image": null
+            },
+            {
+              "id": "vacuum",
+              "label": "Пылесос",
+              "image": null
+            },
+            {
+              "id": "documents_safe",
+              "label": "Документы, сейф",
+              "image": null
+            },
+            {
+              "id": "chemicals",
+              "label": "Запасы бытовой химии",
+              "image": null
+            },
+            {
+              "id": "books",
+              "label": "Много книг",
+              "image": null
+            }
+          ],
+          "default": [
+            "suitcases",
+            "seasonal",
+            "vacuum",
+            "ironing_board"
+          ],
+          "maps_to": "storage.items"
+        },
+        {
+          "id": "q_robot",
+          "type": "single",
+          "text": "Будет робот-пылесос?",
+          "hint": "Если да, предусмотрим нишу и розетку для базы.",
+          "options": [
+            {
+              "id": "yes",
+              "label": "Есть или будет",
+              "value": true
+            },
+            {
+              "id": "no",
+              "label": "Нет",
+              "value": false
+            }
+          ],
+          "default": "yes",
+          "maps_to": "storage.robot_vacuum"
+        },
+        {
+          "id": "q_builtin",
+          "type": "single",
+          "images": true,
+          "text": "Шкафы встроенные или отдельные?",
+          "options": [
+            {
+              "id": "builtin",
+              "label": "Встроенные до потолка",
+              "image": null
+            },
+            {
+              "id": "freestanding",
+              "label": "Отдельно стоящие",
+              "image": null
+            },
+            {
+              "id": "auto",
+              "label": "На усмотрение дизайнера",
+              "image": null
+            }
+          ],
+          "default": "auto",
+          "maps_to": "storage.builtin"
+        },
+        {
+          "id": "q_clutter",
+          "type": "multi",
+          "limit": 3,
+          "text": "Что больше всего раздражает в быту?",
+          "hint": "До трёх вариантов.",
+          "options": [
+            {
+              "id": "clutter",
+              "label": "Вещи на виду"
+            },
+            {
+              "id": "few_sockets",
+              "label": "Мало розеток"
+            },
+            {
+              "id": "dark_hall",
+              "label": "Тёмная прихожая"
+            },
+            {
+              "id": "no_drying",
+              "label": "Негде сушить бельё"
+            },
+            {
+              "id": "tight_kitchen",
+              "label": "Тесная кухня"
+            },
+            {
+              "id": "noise",
+              "label": "Шум"
+            },
+            {
+              "id": "no_unpacking",
+              "label": "Негде разложить покупки"
+            }
+          ],
+          "default": [],
+          "maps_to": "lifestyle.pains"
+        }
+      ]
+    },
+    {
+      "id": "b12_light",
+      "title": "Свет и электрика",
+      "questions": [
+        {
+          "id": "q_light_level",
+          "type": "single",
+          "images": true,
+          "text": "Какой свет вам комфортен?",
+          "options": [
+            {
+              "id": "bright",
+              "label": "Яркий",
+              "image": null
+            },
+            {
+              "id": "dim",
+              "label": "Приглушённый",
+              "image": null
+            },
+            {
+              "id": "mixed",
+              "label": "Разный по ситуации",
+              "image": null
+            }
+          ],
+          "default": "mixed",
+          "maps_to": "light.level"
+        },
+        {
+          "id": "q_light_temp",
+          "type": "single",
+          "images": true,
+          "text": "Какой оттенок света?",
+          "options": [
+            {
+              "id": "warm",
+              "label": "Тёплый, как у лампы накаливания",
+              "value": {
+                "rest": 2700,
+                "work": 3000
+              },
+              "image": null
+            },
+            {
+              "id": "neutral",
+              "label": "Нейтральный, дневной",
+              "value": {
+                "rest": 4000,
+                "work": 4000
+              },
+              "image": null
+            },
+            {
+              "id": "mixed",
+              "label": "Тёплый для отдыха, нейтральный для работы",
+              "value": {
+                "rest": 2700,
+                "work": 4000
+              },
+              "image": null
+            }
+          ],
+          "default": "mixed",
+          "maps_to": "light.temp"
+        },
+        {
+          "id": "q_ceiling_light",
+          "type": "multi",
+          "images": true,
+          "text": "Какой верхний свет нравится?",
+          "options": [
+            {
+              "id": "chandeliers",
+              "label": "Люстры и подвесы",
+              "image": null
+            },
+            {
+              "id": "spots",
+              "label": "Точечные светильники",
+              "image": null
+            },
+            {
+              "id": "tracks",
+              "label": "Трековые системы",
+              "image": null
+            },
+            {
+              "id": "hidden",
+              "label": "Скрытая подсветка",
+              "image": null
+            },
+            {
+              "id": "lamps_only",
+              "label": "Без верхнего света, только лампы",
+              "exclusive": true,
+              "image": null
+            }
+          ],
+          "default": [],
+          "maps_to": "light.ceiling"
+        },
+        {
+          "id": "q_dimmers",
+          "type": "multi",
+          "text": "Где регулировать яркость?",
+          "options": [
+            {
+              "id": "none",
+              "label": "Нигде",
+              "exclusive": true
+            },
+            {
+              "id": "bedroom",
+              "label": "В спальне"
+            },
+            {
+              "id": "living",
+              "label": "В гостиной"
+            },
+            {
+              "id": "everywhere",
+              "label": "Везде, где можно",
+              "exclusive": true
+            }
+          ],
+          "default": [
+            "bedroom"
+          ],
+          "maps_to": "light.dimmers"
+        },
+        {
+          "id": "q_switching",
+          "type": "multi",
+          "text": "Как управлять светом?",
+          "options": [
+            {
+              "id": "from_bed",
+              "label": "Выключить свет, не вставая с кровати"
+            },
+            {
+              "id": "pass_through",
+              "label": "Проходные выключатели в коридоре"
+            },
+            {
+              "id": "master_off",
+              "label": "Одна кнопка «выключить всё» у входа"
+            },
+            {
+              "id": "motion",
+              "label": "Датчики движения в прихожей и санузле"
+            },
+            {
+              "id": "phone",
+              "label": "Управление с телефона"
+            }
+          ],
+          "default": [
+            "from_bed",
+            "pass_through",
+            "master_off"
+          ],
+          "maps_to": "light.switching"
+        },
+        {
+          "id": "q_charging",
+          "type": "multi",
+          "images": true,
+          "text": "Где заряжаете телефоны и гаджеты?",
+          "hint": "В этих местах поставим розетки с USB-A и Type-C.",
+          "options": [
+            {
+              "id": "bed",
+              "label": "У кровати",
+              "image": null
+            },
+            {
+              "id": "kitchen",
+              "label": "На кухне",
+              "image": null
+            },
+            {
+              "id": "hall",
+              "label": "В прихожей",
+              "image": null
+            },
+            {
+              "id": "sofa",
+              "label": "У дивана",
+              "image": null
+            },
+            {
+              "id": "desk",
+              "label": "На рабочем месте",
+              "image": null
+            }
+          ],
+          "default": [
+            "bed",
+            "sofa"
+          ],
+          "maps_to": "power.charging"
+        },
+        {
+          "id": "q_router",
+          "type": "single",
+          "text": "Где удобнее поставить роутер?",
+          "options": [
+            {
+              "id": "hall_panel",
+              "label": "В прихожей или слаботочном щитке"
+            },
+            {
+              "id": "living",
+              "label": "В гостиной"
+            },
+            {
+              "id": "auto",
+              "label": "Не знаю"
+            }
+          ],
+          "default": "auto",
+          "maps_to": "power.router"
+        },
+        {
+          "id": "q_devices",
+          "type": "multi",
+          "images": true,
+          "text": "Какие ещё приборы будут?",
+          "options": [
+            {
+              "id": "console",
+              "label": "Игровая приставка",
+              "image": null
+            },
+            {
+              "id": "pc",
+              "label": "Компьютер",
+              "image": null
+            },
+            {
+              "id": "humidifier",
+              "label": "Увлажнитель или очиститель",
+              "image": null
+            },
+            {
+              "id": "curtain_motors",
+              "label": "Электрокарнизы",
+              "image": null
+            },
+            {
+              "id": "aquarium",
+              "label": "Аквариум",
+              "image": null
+            },
+            {
+              "id": "garlands",
+              "label": "Гирлянды, ёлка",
+              "image": null
+            },
+            {
+              "id": "scooter_charging",
+              "label": "Зарядка самоката",
+              "image": null
+            }
+          ],
+          "default": [],
+          "maps_to": "power.devices"
+        }
+      ]
+    },
+    {
+      "id": "b13_climate",
+      "title": "Климат и инженерия",
+      "questions": [
+        {
+          "id": "q_warm_floor",
+          "type": "multi",
+          "images": true,
+          "text": "Где нужен тёплый пол?",
+          "options": [
+            {
+              "id": "bathroom",
+              "label": "Санузел",
+              "image": null
+            },
+            {
+              "id": "kitchen",
+              "label": "Кухня",
+              "image": null
+            },
+            {
+              "id": "hallway",
+              "label": "Прихожая",
+              "image": null
+            },
+            {
+              "id": "balcony",
+              "label": "Лоджия или балкон",
+              "image": null
+            },
+            {
+              "id": "kids",
+              "label": "Детская",
+              "image": null
+            },
+            {
+              "id": "none",
+              "label": "Нигде",
+              "exclusive": true,
+              "image": null
+            }
+          ],
+          "default": [
+            "bathroom"
+          ],
+          "maps_to": "climate.warm_floor"
+        },
+        {
+          "id": "q_ac",
+          "type": "single",
+          "text": "Нужен кондиционер?",
+          "options": [
+            {
+              "id": "none",
+              "label": "Не нужен"
+            },
+            {
+              "id": "bedroom",
+              "label": "В спальне"
+            },
+            {
+              "id": "all_living",
+              "label": "Во всех жилых комнатах"
+            },
+            {
+              "id": "exists",
+              "label": "Уже есть"
+            }
+          ],
+          "default": "bedroom",
+          "maps_to": "climate.ac"
+        },
+        {
+          "id": "q_air",
+          "type": "single",
+          "text": "Нужен приток свежего воздуха, например бризер?",
+          "options": [
+            {
+              "id": "none",
+              "label": "Не нужен"
+            },
+            {
+              "id": "bedroom",
+              "label": "В спальне"
+            },
+            {
+              "id": "all",
+              "label": "Во всех комнатах"
+            },
+            {
+              "id": "unknown",
+              "label": "Не знаю"
+            }
+          ],
+          "default": "unknown",
+          "maps_to": "climate.ventilation"
+        },
+        {
+          "id": "q_tech",
+          "type": "multi",
+          "text": "Что из безопасности и автоматики нужно?",
+          "options": [
+            {
+              "id": "leak",
+              "label": "Защита от протечек"
+            },
+            {
+              "id": "light_phone",
+              "label": "Управление светом с телефона"
+            },
+            {
+              "id": "curtains",
+              "label": "Электрошторы"
+            },
+            {
+              "id": "smart_home",
+              "label": "Умный дом целиком"
+            },
+            {
+              "id": "none",
+              "label": "Ничего",
+              "exclusive": true
+            }
+          ],
+          "default": [
+            "leak"
+          ],
+          "maps_to": "climate.tech"
+        }
+      ]
+    },
+    {
+      "id": "b15_budget",
+      "title": "Бюджет и приоритеты",
+      "questions": [
+        {
+          "id": "q_tier",
+          "type": "single",
+          "images": true,
+          "required": true,
+          "text": "Какой уровень мебели ближе?",
+          "options": [
+            {
+              "id": "budget",
+              "label": "Доступный: Hoff, Лемана ПРО, маркетплейсы",
+              "image": null
+            },
+            {
+              "id": "mid",
+              "label": "Средний: Divan.ru, Askona, российские фабрики",
+              "image": null
+            },
+            {
+              "id": "premium",
+              "label": "Выше среднего: европейские бренды, мебель на заказ",
+              "image": null
+            }
+          ],
+          "maps_to": "budget.tier"
+        },
+        {
+          "id": "q_budget_furniture",
+          "type": "single",
+          "required": true,
+          "text": "Бюджет на мебель, свет и технику",
+          "options": [
+            {
+              "id": "to_500k",
+              "label": "До 500 тыс. ₽"
+            },
+            {
+              "id": "500k_1m",
+              "label": "0,5-1 млн ₽"
+            },
+            {
+              "id": "1_2m",
+              "label": "1-2 млн ₽"
+            },
+            {
+              "id": "2_4m",
+              "label": "2-4 млн ₽"
+            },
+            {
+              "id": "4m_plus",
+              "label": "Больше 4 млн ₽"
+            },
+            {
+              "id": "unknown",
+              "label": "Пока не знаю"
+            }
+          ],
+          "maps_to": "budget.furniture"
+        },
+        {
+          "id": "q_budget_finish",
+          "type": "single",
+          "required": true,
+          "text": "Бюджет на чистовые материалы, то есть пол, стены, плитку и сантехнику",
+          "options": [
+            {
+              "id": "to_300k",
+              "label": "До 300 тыс. ₽"
+            },
+            {
+              "id": "300_700k",
+              "label": "300-700 тыс. ₽"
+            },
+            {
+              "id": "700k_1_5m",
+              "label": "0,7-1,5 млн ₽"
+            },
+            {
+              "id": "1_5m_plus",
+              "label": "Больше 1,5 млн ₽"
+            },
+            {
+              "id": "unknown",
+              "label": "Пока не знаю"
+            }
+          ],
+          "maps_to": "budget.finish"
+        },
+        {
+          "id": "q_save_on",
+          "type": "multi",
+          "text": "На чём можно сэкономить?",
+          "options": [
+            {
+              "id": "furniture",
+              "label": "Мебель"
+            },
+            {
+              "id": "appliances",
+              "label": "Техника"
+            },
+            {
+              "id": "finish",
+              "label": "Отделка"
+            },
+            {
+              "id": "light",
+              "label": "Свет"
+            },
+            {
+              "id": "plumbing",
+              "label": "Сантехника"
+            },
+            {
+              "id": "decor",
+              "label": "Декор"
+            }
+          ],
+          "default": [
+            "decor"
+          ],
+          "maps_to": "budget.save_on"
+        },
+        {
+          "id": "q_no_save",
+          "type": "multi",
+          "text": "На чём не экономить?",
+          "options": [
+            {
+              "id": "furniture",
+              "label": "Мебель"
+            },
+            {
+              "id": "appliances",
+              "label": "Техника"
+            },
+            {
+              "id": "finish",
+              "label": "Отделка"
+            },
+            {
+              "id": "light",
+              "label": "Свет"
+            },
+            {
+              "id": "plumbing",
+              "label": "Сантехника"
+            },
+            {
+              "id": "decor",
+              "label": "Декор"
+            }
+          ],
+          "default": [],
+          "maps_to": "budget.no_save"
+        },
+        {
+          "id": "q_custom",
+          "type": "single",
+          "text": "Мебель на заказ подходит?",
+          "options": [
+            {
+              "id": "any",
+              "label": "Подходит"
+            },
+            {
+              "id": "kitchen_wardrobes",
+              "label": "Только кухня и шкафы"
+            },
+            {
+              "id": "ready",
+              "label": "Только готовая"
+            }
+          ],
+          "default": "kitchen_wardrobes",
+          "maps_to": "budget.custom"
+        }
+      ]
+    },
+    {
+      "id": "b16_final",
+      "title": "Сроки и финал",
+      "questions": [
+        {
+          "id": "q_move_in",
+          "type": "single",
+          "text": "Когда хотите въехать?",
+          "options": [
+            {
+              "id": "to_3",
+              "label": "В ближайшие 3 месяца"
+            },
+            {
+              "id": "3_6",
+              "label": "Через 3-6 месяцев"
+            },
+            {
+              "id": "6_12",
+              "label": "Через 6-12 месяцев"
+            },
+            {
+              "id": "no_rush",
+              "label": "Не горит"
+            }
+          ],
+          "default": "3_6",
+          "maps_to": "timeline.move_in"
+        },
+        {
+          "id": "q_contractor",
+          "type": "single",
+          "text": "Кто будет делать ремонт?",
+          "options": [
+            {
+              "id": "have",
+              "label": "Бригада уже есть"
+            },
+            {
+              "id": "searching",
+              "label": "Ищем"
+            },
+            {
+              "id": "self",
+              "label": "Сами"
+            }
+          ],
+          "default": "searching",
+          "maps_to": "timeline.contractor"
+        },
+        {
+          "id": "q_missed",
+          "type": "text",
+          "max_length": 2000,
+          "text": "Что мы упустили? Расскажите своими словами всё, что важно",
+          "hint": "Необязательно. Не пишите сюда телефон и адрес.",
+          "default": "",
+          "maps_to": "notes.free_text"
+        }
+      ]
+    }
+  ]
+}

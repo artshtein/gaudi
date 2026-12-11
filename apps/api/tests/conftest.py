@@ -83,6 +83,36 @@ def register(
 
 
 @pytest.fixture
+def s3() -> Iterator[None]:
+    """S3 в памяти (moto)."""
+    from moto import mock_aws
+
+    from app.core import storage
+
+    with mock_aws():
+        storage.client.cache_clear()
+        storage.public_client.cache_clear()
+        storage.client().create_bucket(
+            Bucket=get_settings().s3_bucket,
+            CreateBucketConfiguration={"LocationConstraint": get_settings().s3_region},
+        )
+        yield
+        storage.client.cache_clear()
+        storage.public_client.cache_clear()
+
+
+def new_project(c: TestClient, city: str = "spb") -> str:
+    r = c.post(f"{API}/projects", json={"city": city})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def template_id(c: TestClient, slug_part: str = "Двухкомнатная") -> str:
+    rows = c.get(f"{API}/templates").json()
+    return next(t["id"] for t in rows if slug_part in t["complex_name"])
+
+
+@pytest.fixture
 def make_client() -> Iterator:
     """Отдельные клиенты со своими cookie: для проверок «чужой пользователь»."""
     app = create_app()

@@ -76,6 +76,9 @@ def register(body: RegisterIn, request: Request, response: Response, db: DB) -> 
     if db.scalar(select(User.id).where(User.email == email)):
         raise ApiError(409, "email_taken", "Этот email уже зарегистрирован. Войдите в аккаунт")
     user = User(email=email, name=body.name, password_hash=hash_password(body.password))
+    s = get_settings()
+    if s.env != "production" and email in [e.lower() for e in s.dev_staff_emails]:
+        user.role = "operator"
     db.add(user)
     db.flush()
     db.add(

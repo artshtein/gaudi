@@ -16,6 +16,11 @@ dependencies = [
   "pyjwt>=2.10",
   "redis>=5.2",
   "rq>=2.0",
+  "shapely>=2.2.0",
+  "pyyaml>=6.0.4",
+  "boto3>=1.44.22",
+  "pymupdf>=2.2",
+  "pillow>=13.0.0",
 ]
 
 [dependency-groups]
@@ -25,6 +30,8 @@ dev = [
   "httpx>=0.28",
   "ruff>=0.8",
   "mypy>=1.13",
+  "moto[s3]>=5.2.7",
+  "types-pyyaml>=6.0.12.20261206",
 ]
 
 [tool.uv]
@@ -36,7 +43,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
-ignore = ["S101", "RUF001", "RUF002", "RUF003", "B008"]
+ignore = ["S101", "RUF001", "RUF002", "RUF003", "B008", "E501"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S107"]
@@ -45,6 +52,8 @@ ignore = ["S101", "RUF001", "RUF002", "RUF003", "B008"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+# PyMuPDF (SWIG) шумит DeprecationWarning при импорте
+filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]
 
 [tool.mypy]
 python_version = "3.12"

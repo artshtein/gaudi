@@ -39,7 +39,7 @@ jobs:
       - name: сгенерированные типы фронта актуальны
         run: |
           uv run python scripts/export_openapi.py
-          git diff --exit-code -- ../web/lib/api/openapi.json || (echo "Запусти make gen и закоммить результат" && exit 1)
+          git diff --exit-code -- ../web/lib/api/openapi.json ../../packages || (echo "Запусти make gen и закоммить результат" && exit 1)
 
   web:
     runs-on: ubuntu-latest

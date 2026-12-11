@@ -46,7 +46,7 @@ check-api:
 	$(API) uv run ruff format --check . && uv run ruff check . && uv run mypy app && uv run pytest
 
 check-web:
-	$(WEB) pnpm lint && pnpm typecheck
+	$(WEB) pnpm check
 
 test-api:
 	$(API) uv run pytest
