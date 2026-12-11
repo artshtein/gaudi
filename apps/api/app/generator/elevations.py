@@ -32,6 +32,7 @@ class Box:
     y1: int
     label: str = ""
     kind: str = ""
+    area: float = 0.0
 
 
 @dataclass
@@ -77,7 +78,7 @@ def view(m: ApartmentModel, plan: RoomPlan, side: Side, design: DesignModel) -> 
     v = View(rid, side, wall_id, L, H)
     for w in design.walls_finish:
         if w.room_id == rid and w.wall_id == wall_id:
-            v.zones.append(Box(w.a, w.h0, w.b, w.h1, w.code, w.zone))
+            v.zones.append(Box(w.a, w.h0, w.b, w.h1, w.code, w.zone, w.area_m2))
     ops = {o.id: o for o in m.openings}
     for g, shape in zip(
         [g for g in plan.gaps if g.side == side and g.opening_id in ops],

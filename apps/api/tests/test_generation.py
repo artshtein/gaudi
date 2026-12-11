@@ -23,7 +23,7 @@ def test_generate_all_cases(template: str, family: str) -> None:
     pkg = build_case(template, family)
     r = generate(pkg, LlmClient(NO_LLM), order_id="0f0e0d0c-0000-4000-8000-000000000000")
     doc = pymupdf.open("pdf", r.pdf)
-    assert doc.page_count == r.report["pages"] == 15
+    assert doc.page_count == r.report["pages"] >= 20
     text = doc[0].get_text()
     assert "Дизайн-проект" in text and "Лист 1 из " in text and "0F0E0D0C" in text
     assert pkg["concept"]["name"] in text
@@ -110,7 +110,7 @@ def test_order_queues_job_and_worker_builds_versions(client, make_client, s3) ->
     generation.run(str(jobs[0].id))
     d = op.get(f"{API}/admin/orders/{oid}/design").json()
     assert d["job"]["status"] == "done" and d["design"]["version"] == 1
-    assert d["design"]["pdf_url"] and d["design"]["report"]["pages"] == 15
+    assert d["design"]["pdf_url"] and d["design"]["report"]["pages"] >= 20
     pdf = storage.get_bytes(f"designs/{oid}/v1.pdf")
     assert pdf.startswith(b"%PDF")
 
@@ -227,3 +227,39 @@ def test_engineering_and_surface_sheets() -> None:
     levels = [w for w in ceilings.split() if w.startswith("+")]
     assert len(levels) >= 2 * len(r.design.ceilings)  # на плане и в ведомости
     assert all(level_text(c.level_mm) in levels for c in r.design.ceilings)
+
+
+def test_wall_finish_and_elevation_sheets() -> None:
+    """Листы 21-30: ведомость отделки сходится с walls_finish, у розеток на развёртках высота,
+    листы развёрток идут подряд с 23, сводная ведомость в конце."""
+    import re
+
+    from app.generator.context import make_context
+    from app.generator.sheets.walls import wall_rows
+
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    doc = pymupdf.open("pdf", r.pdf)
+    pages = [doc[i].get_text() for i in range(doc.page_count)]
+    numbers = [int(m.group(1)) for t in pages for m in [re.search(r"Лист (\d+) из", t)] if m]
+    el_sheets = sorted({int(e.sheet) for e in r.design.elevations})
+    assert numbers[15:] == [21, 22, *el_sheets, 30]
+    assert el_sheets == list(range(23, 23 + len(el_sheets)))
+    ctx = make_context(pkg, r.design)
+    _, total = wall_rows(ctx)
+    assert abs(total - sum(w.area_m2 for w in r.design.walls_finish)) < 0.011
+    assert f"{total:.2f}".replace(".", ",") in pages[15]
+    elev_text = " ".join(pages[17 : 17 + len(el_sheets)])
+    for e in r.design.elevations:
+        assert f"{e.number}." in elev_text
+    heights = [w for w in elev_text.split() if re.fullmatch(r"(\d×)?h\d+", w)]
+    sockets_on_walls = sum(
+        1
+        for s in r.design.electric.sockets
+        if any(e.wall_id == s.wall_id and e.room_id == s.room_id for e in r.design.elevations)
+    )
+    assert len(heights) >= sockets_on_walls
+    assert "Сводная ведомость материалов" in pages[-1] and "Полы" in pages[-1]
+    assert not [
+        x for x in r.report["soft"] if re.match(r"Лист (2[1-8]|30)", x)
+    ]  # подписи не налезают

@@ -92,3 +92,20 @@ styles:                 # stroke и fill: цвет или null; width: толщ�
   ceil_stretch: { stroke: null, width: 0, fill: "#e0f2fe" }
   ceil_paint: { stroke: null, width: 0, fill: "#ffffff" }
   ceil_gkl: { stroke: null, width: 0, fill: "#e7e5e4" }
+  # листы 21-28: отделка по кодам ОТ-n, развёртки
+  fin_0: { stroke: null, width: 0, fill: "#f1e6cf" }
+  fin_1: { stroke: null, width: 0, fill: "#d8c4a8" }
+  fin_2: { stroke: null, width: 0, fill: "#cfe3ea" }
+  fin_3: { stroke: null, width: 0, fill: "#e5d3dd" }
+  fin_4: { stroke: null, width: 0, fill: "#d6e4cf" }
+  fin_5: { stroke: null, width: 0, fill: "#e8e2b8" }
+  fin_line_0: { stroke: "#c8a96b", width: 0.8, fill: null }
+  fin_line_1: { stroke: "#9c7b52", width: 0.8, fill: null }
+  fin_line_2: { stroke: "#4f9aa8", width: 0.8, fill: null }
+  fin_line_3: { stroke: "#a3698a", width: 0.8, fill: null }
+  fin_line_4: { stroke: "#5f8f6a", width: 0.8, fill: null }
+  fin_line_5: { stroke: "#b5a12f", width: 0.8, fill: null }
+  elev_wall: { stroke: "#000000", width: 0.5, fill: null }
+  elev_opening: { stroke: "#000000", width: 0.25, fill: "#ffffff" }
+  elev_furniture: { stroke: "#6b6b6b", width: 0.18, fill: "#f1f1f1" }
+  elev_marker: { stroke: "#000000", width: 0.25, fill: "#000000" }

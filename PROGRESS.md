@@ -1,8 +1,8 @@
 # Прогресс
-Обновлено: 2026-12-11 23:59, Claude
+Обновлено: 2026-12-12, Claude
 
 ## Текущая задача
-Генератор дизайн-проекта в ветке `feat/generator`, параллельно с фронтендером (он работает в main через свои ветки). Спека: docs/GENERATOR.md, план G0: docs/plans/2026-12-11-generator-g0.md. G0-G4 готовы и слиты в main (PR #2). G5 в ветке `feat/generator-g5`. Решения агента: docs/DECISIONS.md.
+Генератор дизайн-проекта в ветке `feat/generator`, параллельно с фронтендером (он работает в main через свои ветки). Спека: docs/GENERATOR.md, план G0: docs/plans/2026-12-11-generator-g0.md. G0-G4 слиты в main (PR #2), G5 готов в ветке `feat/generator-g5`, дальше G6. Решения агента: docs/DECISIONS.md.
 
 ## Сделано
 - MVP-путь клиента (этапы 1-5) смёржен в main, PR #1
@@ -22,6 +22,7 @@
 - G2 (план docs/plans/2026-12-11-generator-g2.md): разбор помещений (analyze), зонирование с выбором DeepSeek при близких вариантах (zoning), потребности (needs), варианты гарнитура (kitchen), расстановка CP-SAT (place), проверки H1-H6, H9, H11 (checks), сборка и ревью DeepSeek (furnish, review), листы 5, 6, 7 (sheets/zones, furniture, furniture_dims, plan/furniture). gen-eval: 0 нарушений H на 25 случаях, до 11 с на квартиру без LLM; если обязательное не встало, пробуется другое зонирование (D-037)
 - G3 (план docs/plans/2026-12-11-generator-g3.md): точки на стенах (walls), розетки (sockets), свет и выключатели (lighting), группы и проверки H7, H8, H10 (electric), листы 17-20 (sheets/electric, sockets_table, plan/electric). gen-eval: 0 нарушений H на 25 случаях, 10 листов
 - G4 (план docs/plans/2026-12-11-generator-g4.md): выводы сантехники (plumbing), полы, тёплый пол, плинтусы, потолки (finish), листы 12-16 (sheets/engineering, sheets/surfaces, plan/engineering), правила plumbing.yaml и finish.yaml. gen-eval: 0 нарушений H, 15 листов
+- G5 (план docs/plans/2026-12-12-generator-g5.md): отделка стен по зонам (finish.walls), развёртки (elevations.py), листы 21, 22, 23-28, 30 (sheets/walls, sheets/elevation, plan/elevation). Площади стен сходятся с ручным подсчётом на 5 планировках; в PDF 20-24 листа
 - Журнал решений агента docs/DECISIONS.md (D-001…D-017)
 - Документы: docs/SPEC.md v1.1, docs/BRIEF.md (91 вопрос), docs/EXAMPLES.md (обезличенный разбор 6 проектов), docs/research/designer_process.md, ADR 0001
 - Агенты: AGENTS.md (+ CLAUDE.md), apps/web/AGENTS.md, apps/api/AGENTS.md, 7 скиллов .claude/skills/gaudi-*, 3 субагента .claude/agents, хуки .claude/settings.json + scripts/hooks
@@ -56,8 +57,9 @@
   - тесты: pytest 91, vitest 28, e2e 20 (full-journey.spec.ts: весь путь до заказа и заказ в админке; admin.spec.ts: доступ, очередь планов, шаблоны, обмерщики)
 
 ## Дальше
-- [ ] G5 по плану docs/plans/2026-12-12-generator-g5.md: задачи 1-3 готовы (схема, правила, finish.walls, elevations.py), дальше 4 (листы 21, 22, 23-28, 30)
-- [ ] Владу: проверить правила электрики в чек-листе (новые числа с пометкой «нужно подтверждение Влада»), листы 12-20 на 5 планировках (в чек-листе 195 правил, новые разделы: сантехника, отделка)
+- [ ] G6: план в docs/plans/ (мудборд и коллажи, спецификация-заглушка лист 29, «что проверить» лист 31, тексты DeepSeek)
+- [ ] PR feat/generator-g5 в main после зелёного CI
+- [ ] Владу: проверить правила электрики в чек-листе (новые числа с пометкой «нужно подтверждение Влада»), листы 12-30 на 5 планировках (в чек-листе 195 правил, новые разделы: сантехника, отделка)
 - [ ] Влад: оценить лист 3 на out/gen-eval (make gen-eval), чек-лист правил
 - [ ] Фронтендеру: экран «Проект заказа» в админке на новых эндпоинтах (статус генерации, ссылка на PDF, «Перегенерировать»), завести issue с меткой frontend-needs
 - [ ] Влад: чек-лист правил docs/generator/rules-checklist.md, эталон оформления листа, расстояния от стояка (GENERATOR §11)

@@ -18,6 +18,7 @@ from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.sheets import electric as electric_sheets
 from app.generator.sheets import (
+    elevation,
     engineering,
     furniture,
     furniture_dims,
@@ -26,6 +27,7 @@ from app.generator.sheets import (
     sockets_table,
     surfaces,
     title,
+    walls,
     zones,
 )
 from app.llm.client import LlmClient
@@ -46,6 +48,10 @@ RENDERED = {
     "18",
     "19",
     "20",
+    "21",
+    "22",
+    "23-28",
+    "30",
 }  # какие листы из SPEC 14 генератор уже умеет
 
 
@@ -121,7 +127,18 @@ def generate(
             soft += render(doc, ctx, meta(int(n), sheet_title, scale))
     if "20" in numbers:
         soft += sockets_table.render(doc, ctx, meta(20, sockets_table.TITLE))
+    if "21" in numbers:
+        soft += walls.render_walls(doc, ctx, meta(21, walls.WALLS, scale))
+    if "22" in numbers:
+        soft += walls.render_scheme(doc, ctx, meta(22, walls.SCHEME, scale))
+    if "23-28" in numbers:
+        for sheet_no in sorted({int(e.sheet) for e in design.elevations}):
+            el_scale = design.elevations[0].scale
+            soft += elevation.render(doc, ctx, meta(sheet_no, elevation.TITLE, el_scale))
+    if "30" in numbers:
+        soft += walls.render_summary(doc, ctx, meta(30, walls.SUMMARY))
     doc.subset_fonts()
+    page_count = doc.page_count
     pdf = doc.tobytes(garbage=3, deflate=True)
     doc.close()
 
@@ -130,7 +147,7 @@ def generate(
     )
     report = {
         "generator_version": design.generator.version,
-        "pages": len(pages),
+        "pages": page_count,
         "sheets": [
             {"number": s["number"], "title": s["title"], "rendered": s["rendered"]} for s in plan
         ],
