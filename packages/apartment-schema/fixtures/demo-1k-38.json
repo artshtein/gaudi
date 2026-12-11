@@ -505,6 +505,21 @@
       },
       {
         "id": "f4",
+        "type": "riser_sewer",
+        "position": {
+          "x": 6950,
+          "y": 250
+        },
+        "size": {
+          "w": 200,
+          "d": 200
+        },
+        "rotation": 0,
+        "wall_id": null,
+        "room_id": "r2"
+      },
+      {
+        "id": "f5",
         "type": "electric_panel",
         "position": {
           "x": 6850,

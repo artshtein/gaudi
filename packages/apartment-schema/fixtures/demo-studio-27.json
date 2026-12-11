@@ -224,6 +224,18 @@
       {
         "id": "d4",
         "type": "door",
+        "wall_id": "w7",
+        "offset": 1500,
+        "width": 800,
+        "height": 2100,
+        "sill_height": 0,
+        "swing": "left_in",
+        "radiator_below": false,
+        "confidence": null
+      },
+      {
+        "id": "d5",
+        "type": "door",
         "wall_id": "w8",
         "offset": 2050,
         "width": 900,
@@ -399,6 +411,21 @@
       },
       {
         "id": "f4",
+        "type": "riser_sewer",
+        "position": {
+          "x": 250,
+          "y": 3550
+        },
+        "size": {
+          "w": 200,
+          "d": 200
+        },
+        "rotation": 0,
+        "wall_id": null,
+        "room_id": "r1"
+      },
+      {
+        "id": "f5",
         "type": "electric_panel",
         "position": {
           "x": 5650,
