@@ -113,6 +113,59 @@
       "title": "Electric",
       "type": "object"
     },
+    "Elevation": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "wall_id": {
+          "title": "Wall Id",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "N",
+            "E",
+            "S",
+            "W"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "number": {
+          "description": "Р1, Р2…",
+          "title": "Number",
+          "type": "string"
+        },
+        "sheet": {
+          "description": "номер листа 23-28",
+          "title": "Sheet",
+          "type": "string"
+        },
+        "scale": {
+          "exclusiveMinimum": 0,
+          "title": "Scale",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "room_id",
+        "wall_id",
+        "side",
+        "number",
+        "sheet",
+        "scale"
+      ],
+      "title": "Elevation",
+      "type": "object"
+    },
     "Floor": {
       "additionalProperties": false,
       "properties": {
@@ -963,6 +1016,7 @@
           "default": null
         },
         "area_m2": {
+          "description": "участок минус проёмы в нём",
           "minimum": 0,
           "title": "Area M2",
           "type": "number"
@@ -978,6 +1032,51 @@
           ],
           "default": null,
           "title": "Tile H"
+        },
+        "zone": {
+          "default": "main",
+          "enum": [
+            "main",
+            "accent",
+            "backsplash",
+            "tile"
+          ],
+          "title": "Zone",
+          "type": "string"
+        },
+        "code": {
+          "default": "",
+          "description": "ОТ-n, один код на пару материал и цвет",
+          "title": "Code",
+          "type": "string"
+        },
+        "a": {
+          "default": 0,
+          "description": "начало участка вдоль стены помещения, мм",
+          "minimum": 0,
+          "title": "A",
+          "type": "integer"
+        },
+        "b": {
+          "default": 0,
+          "description": "конец участка вдоль стены помещения, мм",
+          "minimum": 0,
+          "title": "B",
+          "type": "integer"
+        },
+        "h0": {
+          "default": 0,
+          "description": "низ участка от чистого пола, мм",
+          "minimum": 0,
+          "title": "H0",
+          "type": "integer"
+        },
+        "h1": {
+          "default": 0,
+          "description": "верх участка от чистого пола, мм",
+          "minimum": 0,
+          "title": "H1",
+          "type": "integer"
         }
       },
       "required": [
@@ -1193,6 +1292,14 @@
         "$ref": "#/$defs/WarmFloor"
       },
       "title": "Warm Floors",
+      "type": "array"
+    },
+    "elevations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Elevation"
+      },
+      "title": "Elevations",
       "type": "array"
     },
     "notes": {

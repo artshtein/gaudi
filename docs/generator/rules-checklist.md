@@ -223,3 +223,9 @@
 | `finish.ceiling.gkl_drop` | 100 мм |  | нужно подтверждение Влада | |
 | `finish.ceiling.min_level` | 2400 мм | ниже не опускаем, замечание дизайнеру | нужно подтверждение Влада | |
 | `finish.ceiling.curtain_niche` | 150 мм | ширина скрытой ниши для штор | нужно подтверждение Влада | |
+| `finish.walls.backsplash_h` | 600 мм | фартук между столешницей и верхними шкафами, 550-650 | docs/research/designer_process.md 5 | |
+| `finish.walls.bath_tile_full` | 1 да/нет | плитка в санузле до потолка; 0: до 2000 и краска выше | нужно подтверждение Влада | |
+| `finish.walls.bath_tile_h` | 2000 мм | высота плитки, если не до потолка | docs/research/designer_process.md 5 | |
+| `finish.elevations.scale` | 25 1: | развёртки 1:20-1:30 | docs/EXAMPLES.md | |
+| `finish.elevations.min_scale` | 30 1: | мельче не делаем, лишнее дизайнеру | docs/EXAMPLES.md | |
+| `finish.elevations.sheets` | 6 шт | листы 23-28 | app/domain/sheets.py | |
