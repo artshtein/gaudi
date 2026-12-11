@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     packages_dir: str = str(_default_packages())
     seed_on_startup: bool = True
 
+    # LLM под капотом генератора (docs/GENERATOR.md, раздел 5). Ключ только в .env
+    llm_provider: str = "none"  # deepseek | replay | none
+    deepseek_api_key: str | None = None
+    deepseek_base_url: str = "https://api.deepseek.com"
+    llm_model_fast: str = "deepseek-flash"
+    llm_model_smart: str = "deepseek-v4-pro"
+    llm_timeout_s: int = 60
+    llm_tokens_per_project: int = 60_000
+
     login_ip_limit_per_minute: int = 10
     login_email_max_failures: int = 5
     login_email_lock_seconds: int = 15 * 60

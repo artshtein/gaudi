@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Проверка staged-файлов на персональные данные. Вызывается из git pre-commit и из хука Claude.
-# Блокирует: PDF и картинки вне обезличенных фикстур; телефоны РФ и email вне тестов.
+# Блокирует: PDF и картинки вне обезличенных фикстур; телефоны РФ и email вне тестов;
+# ключи API (sk-... или переменная *_API_KEY со значением) в любом файле.
 set -uo pipefail
 root=$(git rev-parse --show-toplevel)
 cd "$root"
@@ -14,6 +15,13 @@ while IFS= read -r f; do
         *) echo "ПДн-проверка: бинарный файл вне обезличенных фикстур: $f"; fail=1 ;;
       esac ;;
   esac
+  case "$f" in
+    *.env|*.env.*|.env*|*/.env|*/.env.*)
+      case "$f" in *.env.example) ;; *) echo "Секреты: файл окружения в коммите: $f"; fail=1 ;; esac ;;
+  esac
+  if grep -IqE '(sk-[A-Za-z0-9]{24,}|(DEEPSEEK|OPENAI|ANTHROPIC)_API_KEY *= *[^ $<{]+)' "$f" 2>/dev/null; then
+    echo "Секреты: похоже на ключ API в $f. Ключи живут только в .env"; fail=1
+  fi
   case "$f" in
     *.md|*.ts|*.tsx|*.py|*.json|*.yaml|*.yml|*.txt)
       case "$f" in

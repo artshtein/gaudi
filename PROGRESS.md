@@ -2,9 +2,13 @@
 Обновлено: 2026-12-11, Claude
 
 ## Текущая задача
-Полный путь клиента (SPEC этапы 1-5) до кнопки «Создать PDF» в ветке `feat/cjm`. Путь клиента собран целиком (этапы 1-5), PR #1 переводится в ready. Дальше распознавание планов и дизайн фронта.
+Генератор дизайн-проекта в ветке `feat/generator`, параллельно с фронтендером (он работает в main через свои ветки). Спека: docs/GENERATOR.md. Сейчас этап G0, каркас.
 
 ## Сделано
+- MVP-путь клиента (этапы 1-5) смёржен в main, PR #1
+- Спека генератора v1: docs/GENERATOR.md (DesignModel, пайплайн из 12 шагов, CP-SAT, правила электрики, проверки H1-H11, DeepSeek под капотом, делегирование картинок ChatGPT через Codex, этапы G0-G7, что нужно от Влада); ссылка из SPEC 13
+- Настройки LLM: app/core/config.py, .env.example, infra/docker-compose.yml (ключ из infra/.env, не в git); pre-commit ловит ключи API и .env-файлы (scripts/hooks/check-pii.sh)
+- Скиллы gaudi-generator и gaudi-delegation, строки в AGENTS.md
 - Документы: docs/SPEC.md v1.1, docs/BRIEF.md (91 вопрос), docs/EXAMPLES.md (обезличенный разбор 6 проектов), docs/research/designer_process.md, ADR 0001
 - Агенты: AGENTS.md (+ CLAUDE.md), apps/web/AGENTS.md, apps/api/AGENTS.md, 7 скиллов .claude/skills/gaudi-*, 3 субагента .claude/agents, хуки .claude/settings.json + scripts/hooks
 - API (apps/api): регистрация с согласием 152-ФЗ, вход, refresh с ротацией, выход, /me, лимиты входа, CSRF-заголовок, проекты (CRUD, 404 для чужих, шаг из статуса), события воронки; миграция 0001; 27 тестов (SQLite и Postgres)
@@ -38,7 +42,10 @@
   - тесты: pytest 91, vitest 28, e2e 20 (full-journey.spec.ts: весь путь до заказа и заказ в админке; admin.spec.ts: доступ, очередь планов, шаблоны, обмерщики)
 
 ## Дальше
-- [ ] Артём мержит PR #1 в main и добавляет фронтендера в репозиторий (Settings → Collaborators, роль Write)
+- [ ] G0: packages/design-schema (DesignModel v1), миграция designs/generation_jobs/llm_calls, app/llm (клиент DeepSeek, кеш, replay, llm_payload без ПДн), packages/rules, packages/drawing (стиль, шрифты PT Sans, рамка, штамп), PDF через WeasyPrint, scripts/delegate/imagegen.py, make gen-eval
+- [ ] Влад: чек-лист правил docs/generator/rules-checklist.md, эталон оформления листа, расстояния от стояка (GENERATOR §11)
+- [ ] Картинки концепций и вариантов анкеты делегированием ChatGPT (параллельно G1-G5)
+- [ ] Артём добавляет фронтендера в репозиторий (Settings → Collaborators, роль Write)
 - [ ] Письма «Заказ принят» клиенту и команде (P1, нужен почтовый провайдер)
 - [ ] Админка P1: пользователи и проекты, воронка
 - [ ] Шаблоны: правка геометрии шаблона прямо в админке (сейчас через проект инженера и «обновить из проекта»)
@@ -47,6 +54,9 @@
 - [ ] Восстановление пароля (P1, нужен почтовый провайдер)
 
 ## Решения и грабли
+- Генератор первым, распознавание позже: на пилоте планы обводит инженер в админке (решение Артёма 11.12). Каталог мебели в v1 заглушка
+- DeepSeek (OpenAI-совместимый API): модели deepseek-flash и deepseek-v4-pro, обе рассуждают перед ответом (1-2 тыс. токенов на короткий вопрос), JSON-режим работает. Ключ в infra/.env и apps/api/.env
+- Картинки: `codex exec` + встроенный image_gen через вход ChatGPT, без ключа OpenAI. Проверено: ~1 мин и ~50 тыс. токенов Codex на картинку, PNG 1448×1086
 - Фронт и API на одном origin через rewrites Next.js, см. docs/adr/0001
 - shadcn теперь на Base UI: кнопка-ссылка через `render={<Link />}`; init поставил пакет `cn` вместо clsx + tailwind-merge, заменено
 - openapi-typescript без `--default-non-nullable false` делает поля с default обязательными

@@ -66,6 +66,8 @@ make recog-eval  прогнать распознавание на тестово
 | `gaudi-designer-rules` | нормы и привычки дизайнеров |
 | `gaudi-frontend-handoff` | границы для фронтендера |
 | `gaudi-ru-copy` | тексты интерфейса и писем |
+| `gaudi-generator` | генератор проекта, правила, листы, PDF, DeepSeek |
+| `gaudi-delegation` | картинки через ChatGPT (Codex), второе мнение Codex |
 
 ## PROGRESS.md
 
