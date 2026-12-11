@@ -23,7 +23,7 @@ def test_generate_all_cases(template: str, family: str) -> None:
     pkg = build_case(template, family)
     r = generate(pkg, LlmClient(NO_LLM), order_id="0f0e0d0c-0000-4000-8000-000000000000")
     doc = pymupdf.open("pdf", r.pdf)
-    assert doc.page_count == r.report["pages"] == 6
+    assert doc.page_count == r.report["pages"] == 10
     text = doc[0].get_text()
     assert "Дизайн-проект" in text and "Лист 1 из " in text and "0F0E0D0C" in text
     assert pkg["concept"]["name"] in text
@@ -33,8 +33,13 @@ def test_generate_all_cases(template: str, family: str) -> None:
     assert el["sockets"] > 10 and el["switches"] > 3 and el["lights"] > 5 and el["groups"] > 3
     assert r.design.order_id.startswith("0f0e0d0c")
     sheets = {s["number"]: s["rendered"] for s in r.report["sheets"]}
-    assert all(sheets[n] for n in ("1", "2", "3", "5", "6", "7")) and not sheets["31"]
-    assert not [n for n in r.report["soft"] if n.startswith(("Лист 3", "Лист 5", "Лист 6"))]
+    assert all(sheets[n] for n in ("1", "2", "3", "5", "6", "7", "17", "18", "19", "20"))
+    assert not sheets["31"]
+    assert not [
+        n
+        for n in r.report["soft"]
+        if n.startswith(("Лист 3", "Лист 5", "Лист 6", "Лист 1", "Лист 20"))
+    ]
     assert r.design.furniture, "мебель расставлена"
     assert r.report["ms"] < 40_000
     plan = doc[2].get_text()
@@ -86,7 +91,7 @@ def test_order_queues_job_and_worker_builds_versions(client, make_client, s3) ->
     generation.run(str(jobs[0].id))
     d = op.get(f"{API}/admin/orders/{oid}/design").json()
     assert d["job"]["status"] == "done" and d["design"]["version"] == 1
-    assert d["design"]["pdf_url"] and d["design"]["report"]["pages"] == 6
+    assert d["design"]["pdf_url"] and d["design"]["report"]["pages"] == 10
     pdf = storage.get_bytes(f"designs/{oid}/v1.pdf")
     assert pdf.startswith(b"%PDF")
 
@@ -154,3 +159,26 @@ def test_furniture_sheets_show_every_position() -> None:
     for p in positions(ctx):
         assert words.count(str(p.num)) >= 2, p.name  # в таблице и на плане
     assert any(w.isdigit() and int(w) % 5 == 0 and int(w) > 20 for w in dims_page.split())
+
+
+def test_electric_sheets() -> None:
+    """Листы 17-20: светильники, выключатели, у каждой розетки высота, итог ведомости."""
+    from app.generator.sheets.sockets_table import rows
+
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    doc = pymupdf.open("pdf", r.pdf)
+    pages = [doc[i].get_text() for i in range(doc.page_count)]
+    light, switches, sockets, table = pages[6:10]
+    assert "Лист 17 из" in light and "План освещения" in light and "точечный светильник" in light
+    assert "Лист 18 из" in switches and "проходной выключатель" in switches
+    assert "Лист 19 из" in sockets and "Лист 20 из" in table
+    el = r.design.electric
+    heights = [w for w in sockets.split() if w.startswith(("h", "2×h", "3×h"))]
+    assert len(heights) >= len(el.sockets)
+    from app.generator.context import make_context
+
+    ctx = make_context(pkg, r.design)
+    total = len(el.sockets) + len(el.switches)
+    assert len(rows(ctx)) == total
+    assert f"Всего блоков: {total}" in table

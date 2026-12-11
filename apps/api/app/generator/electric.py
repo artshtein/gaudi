@@ -22,6 +22,13 @@ from app.generator.zoning import HABITABLE
 WET_GROUP_ROOMS = (*BATH_ROOMS, "kitchen", "kitchen_living")
 HEAVY = ("под варочную панель", "под духовой шкаф", "под посудомойку", "под стиральную машину")
 LOW_VOLTAGE = ("lan", "tv_antenna")
+APPLIANCE_TITLES = {
+    "под варочную панель": "варочная панель",
+    "под духовой шкаф": "духовой шкаф",
+    "под посудомойку": "посудомоечная машина",
+    "под стиральную машину": "стиральная машина",
+    "кондиционер": "кондиционер",
+}
 COUNTER = ("kitchen_counter", "hood")
 LIGHT_ROOMS_PER_GROUP = 3
 
@@ -57,7 +64,7 @@ def groups(design: DesignModel, plans: dict[str, RoomPlan], names: dict[str, str
         room_type = plans[s.room_id].room.type
         wet = room_type in WET_GROUP_ROOMS
         if (s.purpose == "appliance" and s.why in HEAVY) or s.purpose in ("washer", "ac"):
-            title = f"{names[s.room_id]}: {s.why.removeprefix('под ')}"
+            title = f"{names[s.room_id]}: {APPLIANCE_TITLES.get(s.why, s.why)}"
             heavy_wet = s.purpose == "washer" or "посудомойку" in s.why or "стиральную" in s.why
             s.group = add("appliance", title, heavy_wet or room_type in BATH_ROOMS)
         elif s.purpose in COUNTER or (s.purpose == "appliance" and room_type != "bathroom"):

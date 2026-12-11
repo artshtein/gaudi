@@ -297,8 +297,8 @@ def _bath(r: _Room, profile: dict[str, Any]) -> None:
                   limit=200, wet=False)  # fmt: skip
         dryer = _r("socket.hair_dryer_h")
         if not (
-            r.put(side, c, dryer, 1, "general", "для фена у зеркала", limit=1500)
-            or r.anywhere(dryer, 1, "general", "для фена")
+            r.put(side, c, dryer, 1, "hair_dryer", "для фена у зеркала", limit=1500)
+            or r.anywhere(dryer, 1, "hair_dryer", "для фена")
         ):
             r.miss("розетка для фена (всё ближе 600 мм к воде)")
 

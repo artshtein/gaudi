@@ -15,10 +15,30 @@ from app.generator import checks, electric, furnish
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
 from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
-from app.generator.sheets import furniture, furniture_dims, measure, sheet_list, title, zones
+from app.generator.sheets import electric as electric_sheets
+from app.generator.sheets import (
+    furniture,
+    furniture_dims,
+    measure,
+    sheet_list,
+    sockets_table,
+    title,
+    zones,
+)
 from app.llm.client import LlmClient
 
-RENDERED = {"1", "2", "3", "5", "6", "7"}  # какие листы из SPEC 14 генератор уже умеет
+RENDERED = {
+    "1",
+    "2",
+    "3",
+    "5",
+    "6",
+    "7",
+    "17",
+    "18",
+    "19",
+    "20",
+}  # какие листы из SPEC 14 генератор уже умеет
 
 
 def field_rect() -> pymupdf.Rect:
@@ -74,6 +94,12 @@ def generate(
     soft += zones.render(doc, ctx, meta(5, zones.TITLE, scale))
     soft += furniture.render(doc, ctx, meta(6, furniture.TITLE, scale))
     soft += furniture_dims.render(doc, ctx, meta(7, furniture_dims.TITLE, scale))
+    numbers = {s["number"] for s in pages}
+    for n, (sheet_title, render) in electric_sheets.RENDER.items():
+        if n in numbers:
+            soft += render(doc, ctx, meta(int(n), sheet_title, scale))
+    if "20" in numbers:
+        soft += sockets_table.render(doc, ctx, meta(20, sockets_table.TITLE))
     doc.subset_fonts()
     pdf = doc.tobytes(garbage=3, deflate=True)
     doc.close()
