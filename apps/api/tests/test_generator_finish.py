@@ -135,3 +135,73 @@ def test_ceiling_level_and_curtain_niche() -> None:
         has_window = any(g.kind == "window" for g in plans[c.room_id].gaps)
         if c.curtain_niche:
             assert has_window
+
+
+# ── стены (план G5, задача 2) ────────────────────────────────────────────────
+
+
+def _manual_wall_area(ctx, plan) -> float:
+    """Независимо: периметр × высота до потолка − проёмы по сторонам помещения."""
+    ops = {o.id: o for o in ctx.model.openings}
+    level = next(c.level_mm for c in ctx.design.ceilings if c.room_id == plan.room.id)
+    total = sum(side_length(plan.rect, s) for s in plan.wall_ids) * level
+    for g in plan.gaps:
+        if g.side in plan.wall_ids and g.opening_id in ops:
+            o = ops[g.opening_id]
+            total -= (g.t1 - g.t0) * min(
+                o.height, level - (o.sill_height if o.type == "window" else 0)
+            )
+    return total / 1e6
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_wall_areas_match_manual_count(slug: str) -> None:
+    ctx, plans, _ = built(slug)
+    for rid, plan in plans.items():
+        mine = [w for w in ctx.design.walls_finish if w.room_id == rid]
+        if not mine:
+            continue
+        manual = _manual_wall_area(ctx, plan)
+        got = sum(w.area_m2 for w in mine)
+        assert abs(got - manual) <= 0.02 * manual, (plan.room.name, got, manual)
+
+
+def test_backsplash_only_over_counter_in_kitchen_living() -> None:
+    ctx, plans, _ = built("demo-euro2-44")
+    kl = next(p for p in plans.values() if p.room.type == "kitchen_living")
+    splash = [
+        w for w in ctx.design.walls_finish if w.room_id == kl.room.id and w.zone == "backsplash"
+    ]
+    assert splash
+    counter = ctx.design.kitchen.counter_h
+    for w in splash:
+        assert (w.h0, w.h1) == (counter, counter + 600)
+        assert w.material == ctx.concept["materials"]["backsplash"]
+    mods = [
+        f for f in ctx.design.furniture if f.room_id == kl.room.id and f.type.startswith("kitchen_")
+    ]
+    assert sum(w.b - w.a for w in splash) <= sum(f.size.w for f in mods)
+
+
+def test_bathroom_tiled_to_ceiling() -> None:
+    ctx, plans, _ = built("demo-2k-54")
+    for rid, plan in plans.items():
+        if plan.room.type not in BATH_ROOMS:
+            continue
+        mine = [w for w in ctx.design.walls_finish if w.room_id == rid]
+        assert mine and {w.zone for w in mine} == {"tile"}
+        level = next(c.level_mm for c in ctx.design.ceilings if c.room_id == rid)
+        assert all(w.h1 == level for w in mine)
+
+
+def test_accent_one_wall_and_codes_unique() -> None:
+    ctx, _, _ = built("demo-3k-68")
+    acc = [w for w in ctx.design.walls_finish if w.zone == "accent"]
+    if ctx.concept.get("accents", "none") == "none":
+        assert acc == []
+    rooms = [w.room_id for w in acc]
+    assert len(rooms) == len(set(rooms))
+    pairs: dict[str, tuple] = {}
+    for w in ctx.design.walls_finish:
+        key = (w.material, w.color.hex if w.color else "")
+        assert pairs.setdefault(w.code, key) == key
