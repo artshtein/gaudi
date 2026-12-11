@@ -10,15 +10,15 @@ from typing import Any
 
 import pymupdf
 
-from app.domain.sheets import sheets_for
+from app.domain.sheets import sheets_for, sheets_total
 from app.generator import checks, furnish
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
 from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
-from app.generator.sheets import measure, sheet_list, title
+from app.generator.sheets import furniture, furniture_dims, measure, sheet_list, title, zones
 from app.llm.client import LlmClient
 
-RENDERED = {"1", "2", "3"}  # какие листы из SPEC 14 генератор уже умеет
+RENDERED = {"1", "2", "3", "5", "6", "7"}  # какие листы из SPEC 14 генератор уже умеет
 
 
 def field_rect() -> pymupdf.Rect:
@@ -61,13 +61,18 @@ def generate(
     doc = new_document()
     concept_name = str(ctx.concept.get("name", ""))
 
+    total = sheets_total(plan)  # «Лист 5 из 31»: номер как в ведомости, всего по комплекту (D-036)
+
     def meta(n: int, t: str, scale: int | None = None) -> SheetMeta:
-        return SheetMeta(n, len(pages), t, scale, ctx.code, concept_name, ctx.date)
+        return SheetMeta(n, total, t, scale, ctx.code, concept_name, ctx.date)
 
     title.render(doc, ctx, meta(1, title.TITLE))
     sheet_list.render(doc, ctx, meta(2, sheet_list.TITLE), plan)
     scale = measure.scale_for(ctx, field_rect())
     soft = furnished.soft + measure.render(doc, ctx, meta(3, measure.TITLE, scale))
+    soft += zones.render(doc, ctx, meta(5, zones.TITLE, scale))
+    soft += furniture.render(doc, ctx, meta(6, furniture.TITLE, scale))
+    soft += furniture_dims.render(doc, ctx, meta(7, furniture_dims.TITLE, scale))
     doc.subset_fonts()
     pdf = doc.tobytes(garbage=3, deflate=True)
     doc.close()

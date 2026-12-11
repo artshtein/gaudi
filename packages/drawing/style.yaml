@@ -45,3 +45,14 @@ styles:                 # stroke и fill: цвет или null; width: толщ�
   paper: { stroke: null, width: 0, fill: "#ffffff" }
   muted_text: { stroke: null, width: 0, fill: "#555555" }
   text: { stroke: null, width: 0, fill: "#000000" }
+  # зоны листа 5: светлая заливка под стенами и мебелью, контур цветом зоны
+  zone_sleep: { stroke: "#6d8fb3", width: 0.18, fill: "#dbe7f3" }
+  zone_living: { stroke: "#c08a3e", width: 0.18, fill: "#f6e6cc" }
+  zone_dining: { stroke: "#b96b5a", width: 0.18, fill: "#f4dcd5" }
+  zone_work: { stroke: "#5f8f6a", width: 0.18, fill: "#dcecdf" }
+  zone_kids_play: { stroke: "#b07fb3", width: 0.18, fill: "#efdff0" }
+  zone_storage: { stroke: "#8a8a8a", width: 0.18, fill: "#e6e6e6" }
+  zone_kitchen_work: { stroke: "#c9a227", width: 0.18, fill: "#f7efc9" }
+  zone_entry: { stroke: "#8b7d6b", width: 0.18, fill: "#ece6dc" }
+  zone_bath: { stroke: "#4f9aa8", width: 0.18, fill: "#d6edf0" }
+  zone_laundry: { stroke: "#4f9aa8", width: 0.18, fill: "#e3f2f4" }

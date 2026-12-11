@@ -358,3 +358,33 @@ def measure_drawing(m: ApartmentModel, scale: int) -> tuple[Drawing, list[Text]]
         texts += ts
     d.add(*texts)
     return d, texts
+
+
+def base_drawing(m: ApartmentModel, scale: int) -> Drawing:
+    """Подложка для листов 5-7: стены, проёмы с распашкой, оборудование, без размеров и подписей."""
+    d = Drawing()
+    shapes = wall_shapes(m)
+    for r in rings(shapes.partition):
+        d.add(Path(r, "wall_partition"))
+    for r in rings(shapes.bearing):
+        d.add(Path(r, "wall_bearing"))
+    walls = {w.id: w for w in m.walls}
+    for f in m.fixed:
+        items, _ = fixed_items(f, scale)
+        d.add(*items)
+    for o in m.openings:
+        if o.wall_id in walls:
+            items, _ = _opening_items(o, walls[o.wall_id], m, scale)
+            d.add(*items)
+    return d
+
+
+def room_labels(m: ApartmentModel, scale: int, taken: list[Text]) -> tuple[list, list[Text]]:
+    """Метки помещений (название, номер, площадь), не налезающие на уже поставленные подписи."""
+    items: list = []
+    texts: list[Text] = []
+    for room in m.rooms:
+        its, ts = _room_label(m, room, scale, taken + texts)
+        items += its
+        texts += ts
+    return items, texts

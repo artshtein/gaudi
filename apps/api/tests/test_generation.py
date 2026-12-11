@@ -23,16 +23,16 @@ def test_generate_all_cases(template: str, family: str) -> None:
     pkg = build_case(template, family)
     r = generate(pkg, LlmClient(NO_LLM), order_id="0f0e0d0c-0000-4000-8000-000000000000")
     doc = pymupdf.open("pdf", r.pdf)
-    assert doc.page_count == r.report["pages"] == 3
+    assert doc.page_count == r.report["pages"] == 6
     text = doc[0].get_text()
-    assert "Дизайн-проект" in text and "Лист 1 из 3" in text and "0F0E0D0C" in text
+    assert "Дизайн-проект" in text and "Лист 1 из " in text and "0F0E0D0C" in text
     assert pkg["concept"]["name"] in text
     hard = [v for v in r.report["hard_violations"] if v["code"] != "NEED"]
     assert hard == [], hard  # H1-H6, H9, H11; NEED: обязательное не поместилось
     assert r.design.order_id.startswith("0f0e0d0c")
     sheets = {s["number"]: s["rendered"] for s in r.report["sheets"]}
-    assert sheets["1"] and sheets["2"] and sheets["3"] and not sheets["31"]
-    assert not [n for n in r.report["soft"] if n.startswith("Лист 3")]
+    assert all(sheets[n] for n in ("1", "2", "3", "5", "6", "7")) and not sheets["31"]
+    assert not [n for n in r.report["soft"] if n.startswith(("Лист 3", "Лист 5", "Лист 6"))]
     assert r.design.furniture, "мебель расставлена"
     assert r.report["ms"] < 40_000
     plan = doc[2].get_text()
@@ -84,7 +84,7 @@ def test_order_queues_job_and_worker_builds_versions(client, make_client, s3) ->
     generation.run(str(jobs[0].id))
     d = op.get(f"{API}/admin/orders/{oid}/design").json()
     assert d["job"]["status"] == "done" and d["design"]["version"] == 1
-    assert d["design"]["pdf_url"] and d["design"]["report"]["pages"] == 3
+    assert d["design"]["pdf_url"] and d["design"]["report"]["pages"] == 6
     pdf = storage.get_bytes(f"designs/{oid}/v1.pdf")
     assert pdf.startswith(b"%PDF")
 
@@ -132,3 +132,23 @@ def test_design_endpoints_staff_only(client, make_client) -> None:
 
 def test_unknown_job_is_ignored() -> None:
     generation.run("00000000-0000-4000-8000-000000000000")  # не падает
+
+
+def test_furniture_sheets_show_every_position() -> None:
+    """Лист 6: у каждой позиции спецификации есть номер на плане; лист 5: легенда зон."""
+    from app.generator.sheets.furniture import positions
+
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    doc = pymupdf.open("pdf", r.pdf)
+    titles = [doc[i].get_text() for i in range(doc.page_count)]
+    zones_page, furn_page, dims_page = titles[3], titles[4], titles[5]  # листы 5, 6, 7
+    assert "Зона сна" in zones_page and "Детская" in zones_page
+    assert "Лист 5 из" in zones_page and "Лист 6 из" in furn_page and "Лист 7 из" in dims_page
+    from app.generator.context import make_context
+
+    ctx = make_context(pkg, r.design)
+    words = furn_page.split()
+    for p in positions(ctx):
+        assert words.count(str(p.num)) >= 2, p.name  # в таблице и на плане
+    assert any(w.isdigit() and int(w) % 5 == 0 and int(w) > 20 for w in dims_page.split())
