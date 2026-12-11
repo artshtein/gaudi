@@ -16,8 +16,7 @@ WET = ("bath", "shower", "bath_sink", "toilet_wall_hung", "toilet_floor", "washe
 @pytest.mark.parametrize("family", ["couple_euro2", "family_2kids_cat"])
 def test_every_fixture_has_outlets_on_its_wall(slug: str, family: str) -> None:
     ctx, plans, _, _ = run(slug, family)
-    out, todo = plumbing.place(ctx.model, plans, ctx.design, ctx.profile)
-    assert todo == []
+    out = plumbing.place(ctx.model, plans, ctx.design, ctx.profile)
     for f in ctx.design.furniture:
         if f.type not in WET:
             continue
@@ -41,15 +40,15 @@ def test_every_fixture_has_outlets_on_its_wall(slug: str, family: str) -> None:
 
 def test_dishwasher_next_to_sink_goes_under_sink() -> None:
     ctx, plans, _, _ = run("demo-2k-54", "family_2kids_cat")
-    out, _ = plumbing.place(ctx.model, plans, ctx.design, ctx.profile)
+    out = plumbing.place(ctx.model, plans, ctx.design, ctx.profile)
     dw = [p for p in out if p.fixture == "dishwasher"]
     assert dw and all(p.outlets == [] and "мойкой" in p.why for p in dw)
 
 
-def test_no_riser_gives_todo() -> None:
+def test_no_riser_leaves_riser_empty() -> None:
+    """Без стояка выводы всё равно ставятся; задачу дизайнеру пишет H6 (test_generator_checks)."""
     ctx, plans, _, _ = run("demo-2k-54", "family_2kids_cat")
     model = ctx.model.model_copy(deep=True)
     model.fixed = [f for f in model.fixed if f.type != "riser_sewer"]
-    out, todo = plumbing.place(model, plans, ctx.design, ctx.profile)
+    out = plumbing.place(model, plans, ctx.design, ctx.profile)
     assert out and all(p.riser_id is None for p in out)
-    assert todo and all("стояк" in t for t in todo)

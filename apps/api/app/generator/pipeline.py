@@ -80,8 +80,7 @@ def generate(
     ctx = make_context(package, design)
     furnished = furnish.run(ctx, llm)
     electric_notes = electric.run(ctx, furnished)
-    design.plumbing, plumbing_todo = plumbing.place(ctx.model, furnished.plans, design, ctx.profile)
-    design.designer_todo += plumbing_todo
+    design.plumbing = plumbing.place(ctx.model, furnished.plans, design, ctx.profile)
     finish_notes = finish.run(ctx, furnished.plans)
     found = checks.hard(design, furnished.plans, ctx)
     hard = [v for v in found if not v.todo] + furnished.missing

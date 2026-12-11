@@ -90,10 +90,9 @@ def _riser(m: ApartmentModel, plan: RoomPlan, p: tuple[int, int]) -> str | None:
 
 def place(
     m: ApartmentModel, plans: dict[str, RoomPlan], design: DesignModel, profile: dict[str, Any]
-) -> tuple[list[Plumbing], list[str]]:
+) -> list[Plumbing]:
+    """Выводы без стояка получают riser_id = None; задачу дизайнеру пишет проверка H6."""
     out: list[Plumbing] = []
-    todo: list[str] = []
-    no_riser: set[str] = set()
     sinks = [f for f in design.furniture if f.type == "kitchen_sink"]
 
     def add(
@@ -102,8 +101,6 @@ def place(
         wall_id, offset = to_wall(m, plan, Spot(side, t))
         x, y = side_point(plan.rect, side, t)
         riser = _riser(m, plan, (x, y)) if any(o.kind == "sewer" for o in outlets) else None
-        if riser is None and any(o.kind == "sewer" for o in outlets):
-            no_riser.add(plan.room.name)
         sewer = [o.h for o in outlets if o.kind == "sewer"]
         out.append(
             Plumbing(
@@ -143,9 +140,7 @@ def place(
             c = min(ends, key=lambda t: _dist(pts[ends.index(t)], sewer)) if sewer else ends[0]
         add(plan, fixture, side, c, _outlets(f.type), NAMES.get(fixture, fixture))
     _towel_rails(m, plans, design, add)
-    for name in sorted(no_riser):
-        todo.append(f"«{name}»: стояк канализации не найден в обмере, уточнить подключение")
-    return out, todo
+    return out
 
 
 def _dist(a: tuple[int, int], b: tuple[int, int]) -> int:
