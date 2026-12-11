@@ -66,6 +66,10 @@
 | `placement.kitchen.aisle_one_cook` | 1060 мм |  | [ссылка](https://www.cian.ru/stati-gramotnaja-ergonomika-kuhni-za-8-shagov-343227/) | |
 | `placement.kitchen.island_clear` | 1000 мм | 1000-1500 | [ссылка](https://t-j.ru/kukhonnaia-matematika/) | |
 | `placement.kitchen.module_step` | 50 мм | модули 150-900 | нужно подтверждение Влада | |
+| `placement.desk.chair_clear` | 700 мм | стул и место встать | нужно подтверждение Влада | |
+| `placement.sofa.front_clear` | 800 мм | как комфортный проход | [ссылка](https://t-j.ru/design-checklist/) | |
+| `placement.sofa.bed_front_clear` | 1100 мм | разложенный диван-кровать | нужно подтверждение Влада | |
+| `placement.hallway.front_clear` | 600 мм | перед шкафом-купе в прихожей | нужно подтверждение Влада | |
 | `placement.dining.per_person_w` | 600 мм |  | нужно подтверждение Влада | |
 | `placement.dining.chair_clear` | 750 мм | от края стола до стены, 750-900 | нужно подтверждение Влада | |
 | `placement.bathroom.front_of_toilet` | 600 мм |  | нужно подтверждение Влада | |
@@ -98,3 +102,36 @@
 | `needs.furniture.washer` | 600 × 600 × 850 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.fridge` | 600 × 650 × 2000 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.hallway_wardrobe` | 1200 × 450 × 2400 мм | узкий шкаф 450 | [ссылка](https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/) | |
+| `needs.furniture.bunk_bed` | 900 × 2000 × 1700 мм |  | нужно подтверждение Влада | |
+| `needs.furniture.cot` | 650 × 1250 × 900 мм | до 3 лет | нужно подтверждение Влада | |
+| `needs.furniture.dining_2` | 800 × 600 × 750 мм |  | нужно подтверждение Влада | |
+| `needs.furniture.dining_6` | 1600 × 900 × 750 мм |  | нужно подтверждение Влада | |
+| `needs.furniture.kids_desk` | 1000 × 600 × 750 мм |  | нужно подтверждение Влада | |
+| `needs.furniture.hallway_bench` | 800 × 350 × 450 мм |  | нужно подтверждение Влада | |
+| `needs.furniture.bath` | 1700 × 700 × 600 мм |  | нужно подтверждение Влада | |
+| `needs.furniture.shower` | 900 × 900 × 2000 мм | поддон со стеклом | нужно подтверждение Влада | |
+| `needs.furniture.toilet_wall_hung` | 400 × 550 × 400 мм |  | нужно подтверждение Влада | |
+| `needs.furniture.toilet_floor` | 380 × 650 × 800 мм |  | нужно подтверждение Влада | |
+| `needs.furniture.bath_sink` | 600 × 500 × 850 мм | тумба с раковиной | нужно подтверждение Влада | |
+| `needs.furniture.rack` | 1000 × 400 × 2000 мм | стеллаж в кладовой | нужно подтверждение Влада | |
+| `needs.wardrobe_width.few` | 1200 мм |  | нужно подтверждение Влада | |
+| `needs.wardrobe_width.medium` | 1800 мм |  | нужно подтверждение Влада | |
+| `needs.wardrobe_width.many` | 2400 мм |  | нужно подтверждение Влада | |
+| `needs.hallway_width.small` | 800 мм |  | нужно подтверждение Влада | |
+| `needs.hallway_width.medium` | 1200 мм |  | нужно подтверждение Влада | |
+| `needs.hallway_width.large` | 1800 мм |  | нужно подтверждение Влада | |
+| `needs.kids.desk_from_age` | 6 лет | школьный стол | нужно подтверждение Влада | |
+| `needs.kids.cot_until_age` | 3 лет |  | нужно подтверждение Влада | |
+| `needs.kids.play_zone` | 1200 мм | свободный квадрат для игр | нужно подтверждение Влада | |
+| `needs.kids.room_per_kid_m2` | 8 м² | меньше на ребёнка тесно | нужно подтверждение Влада | |
+| `needs.sport.mat` | 1800 × 800 мм | коврик и место вокруг | нужно подтверждение Влада | |
+| `needs.dining.seats_2` | 2 чел | до двух мест стол dining_2 | нужно подтверждение Влада | |
+| `needs.dining.seats_4` | 4 чел | до четырёх мест dining_4, больше dining_6 | нужно подтверждение Влада | |
+| `needs.zoning.kitchen_living_min_m2` | 12 м² | в кухню от 12 м² помещается диван | нужно подтверждение Влада | |
+| `needs.zoning.weights.kids` | 100 балл |  | docs/DECISIONS.md D-020 | |
+| `needs.zoning.weights.sleep_parents` | 90 балл |  | docs/DECISIONS.md D-020 | |
+| `needs.zoning.weights.sleep_elderly` | 85 балл |  | docs/DECISIONS.md D-020 | |
+| `needs.zoning.weights.living` | 60 балл |  | docs/DECISIONS.md D-020 | |
+| `needs.zoning.weights.work` | 30 балл |  | docs/DECISIONS.md D-020 | |
+| `needs.zoning.weights.guest` | 20 балл |  | docs/DECISIONS.md D-020 | |
+| `needs.zoning.close_ratio` | 0.9 доля | если второй вариант не хуже 90% лучшего, выбирает DeepSeek | docs/plans/2026-12-11-generator-g2.md | |

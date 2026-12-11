@@ -1,5 +1,5 @@
 # Типоразмеры мебели по умолчанию (docs/GENERATOR.md шаг 2). Ширина × глубина × высота, мм.
-# Состав по помещениям и выбор по профилю появятся на этапе G2.
+# Состав по помещениям: app/generator/needs.py, распределение по комнатам: app/generator/zoning.py.
 
 furniture:
   bed_double: { value: [1600, 2000, 1000], unit: мм, source: "нужно подтверждение Влада", note: "спальное место 160×200 плюс изголовье" }
@@ -15,3 +15,49 @@ furniture:
   washer: { value: [600, 600, 850], unit: мм, source: "нужно подтверждение Влада" }
   fridge: { value: [600, 650, 2000], unit: мм, source: "нужно подтверждение Влада" }
   hallway_wardrobe: { value: [1200, 450, 2400], unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/", note: "узкий шкаф 450" }
+  bunk_bed: { value: [900, 2000, 1700], unit: мм, source: "нужно подтверждение Влада" }
+  cot: { value: [650, 1250, 900], unit: мм, source: "нужно подтверждение Влада", note: "до 3 лет" }
+  dining_2: { value: [800, 600, 750], unit: мм, source: "нужно подтверждение Влада" }
+  dining_6: { value: [1600, 900, 750], unit: мм, source: "нужно подтверждение Влада" }
+  kids_desk: { value: [1000, 600, 750], unit: мм, source: "нужно подтверждение Влада" }
+  hallway_bench: { value: [800, 350, 450], unit: мм, source: "нужно подтверждение Влада" }
+  bath: { value: [1700, 700, 600], unit: мм, source: "нужно подтверждение Влада" }
+  shower: { value: [900, 900, 2000], unit: мм, source: "нужно подтверждение Влада", note: "поддон со стеклом" }
+  toilet_wall_hung: { value: [400, 550, 400], unit: мм, source: "нужно подтверждение Влада" }
+  toilet_floor: { value: [380, 650, 800], unit: мм, source: "нужно подтверждение Влада" }
+  bath_sink: { value: [600, 500, 850], unit: мм, source: "нужно подтверждение Влада", note: "тумба с раковиной" }
+  rack: { value: [1000, 400, 2000], unit: мм, source: "нужно подтверждение Влада", note: "стеллаж в кладовой" }
+
+wardrobe_width:
+  few: { value: 1200, unit: мм, source: "нужно подтверждение Влада" }
+  medium: { value: 1800, unit: мм, source: "нужно подтверждение Влада" }
+  many: { value: 2400, unit: мм, source: "нужно подтверждение Влада" }
+
+hallway_width:
+  small: { value: 800, unit: мм, source: "нужно подтверждение Влада" }
+  medium: { value: 1200, unit: мм, source: "нужно подтверждение Влада" }
+  large: { value: 1800, unit: мм, source: "нужно подтверждение Влада" }
+
+kids:
+  desk_from_age: { value: 6, unit: лет, source: "нужно подтверждение Влада", note: "школьный стол" }
+  cot_until_age: { value: 3, unit: лет, source: "нужно подтверждение Влада" }
+  play_zone: { value: 1200, unit: мм, source: "нужно подтверждение Влада", note: "свободный квадрат для игр" }
+  room_per_kid_m2: { value: 8, unit: м², source: "нужно подтверждение Влада", note: "меньше на ребёнка тесно" }
+
+sport:
+  mat: { value: [1800, 800], unit: мм, source: "нужно подтверждение Влада", note: "коврик и место вокруг" }
+
+dining:
+  seats_2: { value: 2, unit: чел, source: "нужно подтверждение Влада", note: "до двух мест стол dining_2" }
+  seats_4: { value: 4, unit: чел, source: "нужно подтверждение Влада", note: "до четырёх мест dining_4, больше dining_6" }
+
+zoning:
+  kitchen_living_min_m2: { value: 12, unit: м², source: "нужно подтверждение Влада", note: "в кухню от 12 м² помещается диван" }
+  weights:
+    kids: { value: 100, unit: балл, source: "docs/DECISIONS.md D-020" }
+    sleep_parents: { value: 90, unit: балл, source: "docs/DECISIONS.md D-020" }
+    sleep_elderly: { value: 85, unit: балл, source: "docs/DECISIONS.md D-020" }
+    living: { value: 60, unit: балл, source: "docs/DECISIONS.md D-020" }
+    work: { value: 30, unit: балл, source: "docs/DECISIONS.md D-020" }
+    guest: { value: 20, unit: балл, source: "docs/DECISIONS.md D-020" }
+  close_ratio: { value: 0.9, unit: доля, source: "docs/plans/2026-12-11-generator-g2.md", note: "если второй вариант не хуже 90% лучшего, выбирает DeepSeek" }

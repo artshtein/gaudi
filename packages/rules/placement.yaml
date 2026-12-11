@@ -28,6 +28,16 @@ kitchen:
   island_clear: { value: 1000, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "1000-1500" }
   module_step: { value: 50, unit: мм, source: "нужно подтверждение Влада", note: "модули 150-900" }
 
+desk:
+  chair_clear: { value: 700, unit: мм, source: "нужно подтверждение Влада", note: "стул и место встать" }
+
+sofa:
+  front_clear: { value: 800, unit: мм, source: "https://t-j.ru/design-checklist/", note: "как комфортный проход" }
+  bed_front_clear: { value: 1100, unit: мм, source: "нужно подтверждение Влада", note: "разложенный диван-кровать" }
+
+hallway:
+  front_clear: { value: 600, unit: мм, source: "нужно подтверждение Влада", note: "перед шкафом-купе в прихожей" }
+
 dining:
   per_person_w: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
   chair_clear: { value: 750, unit: мм, source: "нужно подтверждение Влада", note: "от края стола до стены, 750-900" }
