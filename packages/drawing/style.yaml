@@ -1,0 +1,39 @@
+# Оформление листов (docs/GENERATOR.md 4, скилл gaudi-drawing). Размеры в мм на бумаге.
+# Толщины линий и цвета взяты из правил скилла gaudi-drawing (по примерам docs/EXAMPLES.md).
+
+sheet:
+  w: 420
+  h: 297
+  margin_left: 20       # поле подшивки
+  margin: 5             # остальные поля
+  side_column_w: 110    # условные обозначения и примечание
+  stamp_w: 185
+  stamp_h: 40
+  title_h: 12           # заголовок листа сверху по центру поля
+
+fonts:
+  regular: PT_Sans-Web-Regular.ttf
+  bold: PT_Sans-Web-Bold.ttf
+  narrow: PT_Sans-Narrow-Web-Regular.ttf
+  narrow_bold: PT_Sans-Narrow-Web-Bold.ttf
+
+text:                   # высота шрифта, мм на бумаге
+  dim: 2.5
+  label: 3.0
+  note: 3.0
+  title: 5.0
+
+styles:                 # stroke и fill: цвет или null; width: толщина линии, мм
+  frame: { stroke: "#000000", width: 0.7, fill: null }
+  frame_thin: { stroke: "#000000", width: 0.25, fill: null }
+  wall_bearing: { stroke: "#000000", width: 0.5, fill: "#6b6b6b" }
+  wall_partition: { stroke: "#000000", width: 0.5, fill: "#9a9a9a" }
+  wall_new: { stroke: "#000000", width: 0.5, fill: "#e0a96d" }
+  dim: { stroke: "#000000", width: 0.18, fill: null }
+  furniture: { stroke: "#000000", width: 0.25, fill: null }
+  axis: { stroke: "#000000", width: 0.13, fill: null, dash: [3, 1.5] }
+  thin: { stroke: "#000000", width: 0.18, fill: null }
+  riser_sewer: { stroke: "#000000", width: 0.18, fill: "#9a9a9a" }
+  vent: { stroke: "#000000", width: 0.18, fill: "#000000" }
+  panel: { stroke: "#000000", width: 0.18, fill: "#c8d84a" }
+  text: { stroke: null, width: 0, fill: "#000000" }
