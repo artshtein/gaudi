@@ -29,6 +29,7 @@ class Gap:
     kind: str
     opening_id: str
     swing_in: bool | None  # полотно открывается в это помещение; None у раздвижных и арок
+    sill: int = 0  # высота подоконника у окна, мм
 
 
 @dataclass
@@ -137,7 +138,7 @@ def analyze(m: ApartmentModel) -> dict[str, RoomPlan]:
                 continue
             kind = "door" if o.type in DOOR_KINDS else "window"
             swing_in = _swing_in(o, w, rect) if kind == "door" else None
-            p.gaps.append(Gap(side, t0, t1, o.type, o.id, swing_in))
+            p.gaps.append(Gap(side, t0, t1, o.type, o.id, swing_in, o.sill_height))
             L = side_length(rect, side)
             if kind == "door":
                 depth = max(o.width, passage) if swing_in else passage

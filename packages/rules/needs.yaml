@@ -61,3 +61,14 @@ zoning:
     work: { value: 30, unit: балл, source: "docs/DECISIONS.md D-020" }
     guest: { value: 20, unit: балл, source: "docs/DECISIONS.md D-020" }
   close_ratio: { value: 0.9, unit: доля, source: "docs/plans/2026-12-11-generator-g2.md", note: "если второй вариант не хуже 90% лучшего, выбирает DeepSeek" }
+
+kitchen_modules:
+  sink: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+  hob: { value: 600, unit: мм, source: "нужно подтверждение Влада", note: "induction4, gas; духовка под варочной" }
+  hob_small: { value: 450, unit: мм, source: "нужно подтверждение Влада", note: "induction2" }
+  dw45: { value: 450, unit: мм, source: "нужно подтверждение Влада" }
+  dw60: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+  fridge_sbs: { value: 900, unit: мм, source: "нужно подтверждение Влада", note: "двухдверный" }
+  washer: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+  min: { value: 150, unit: мм, source: "docs/GENERATOR.md 3, шаг 4" }
+  max: { value: 900, unit: мм, source: "docs/GENERATOR.md 3, шаг 4" }

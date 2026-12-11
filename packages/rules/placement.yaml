@@ -26,6 +26,9 @@ kitchen:
   triangle_side_max: { value: 1500, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
   aisle_one_cook: { value: 1060, unit: мм, source: "https://www.cian.ru/stati-gramotnaja-ergonomika-kuhni-za-8-shagov-343227/" }
   island_clear: { value: 1000, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "1000-1500" }
+  counter_d: { value: 600, unit: мм, source: "нужно подтверждение Влада", note: "глубина нижних модулей и столешницы" }
+  hob_edge_min: { value: 300, unit: мм, source: "нужно подтверждение Влада", note: "плита не в углу и не у торца: столешница с каждой стороны" }
+  run_max: { value: 3600, unit: мм, source: "нужно подтверждение Влада", note: "длина одного ряда гарнитура" }
   module_step: { value: 50, unit: мм, source: "нужно подтверждение Влада", note: "модули 150-900" }
 
 desk:

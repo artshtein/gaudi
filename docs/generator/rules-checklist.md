@@ -65,6 +65,9 @@
 | `placement.kitchen.triangle_side_max` | 1500 мм |  | [ссылка](https://t-j.ru/kukhonnaia-matematika/) | |
 | `placement.kitchen.aisle_one_cook` | 1060 мм |  | [ссылка](https://www.cian.ru/stati-gramotnaja-ergonomika-kuhni-za-8-shagov-343227/) | |
 | `placement.kitchen.island_clear` | 1000 мм | 1000-1500 | [ссылка](https://t-j.ru/kukhonnaia-matematika/) | |
+| `placement.kitchen.counter_d` | 600 мм | глубина нижних модулей и столешницы | нужно подтверждение Влада | |
+| `placement.kitchen.hob_edge_min` | 300 мм | плита не в углу и не у торца: столешница с каждой стороны | нужно подтверждение Влада | |
+| `placement.kitchen.run_max` | 3600 мм | длина одного ряда гарнитура | нужно подтверждение Влада | |
 | `placement.kitchen.module_step` | 50 мм | модули 150-900 | нужно подтверждение Влада | |
 | `placement.desk.chair_clear` | 700 мм | стул и место встать | нужно подтверждение Влада | |
 | `placement.sofa.front_clear` | 800 мм | как комфортный проход | [ссылка](https://t-j.ru/design-checklist/) | |
@@ -135,3 +138,12 @@
 | `needs.zoning.weights.work` | 30 балл |  | docs/DECISIONS.md D-020 | |
 | `needs.zoning.weights.guest` | 20 балл |  | docs/DECISIONS.md D-020 | |
 | `needs.zoning.close_ratio` | 0.9 доля | если второй вариант не хуже 90% лучшего, выбирает DeepSeek | docs/plans/2026-12-11-generator-g2.md | |
+| `needs.kitchen_modules.sink` | 600 мм |  | нужно подтверждение Влада | |
+| `needs.kitchen_modules.hob` | 600 мм | induction4, gas; духовка под варочной | нужно подтверждение Влада | |
+| `needs.kitchen_modules.hob_small` | 450 мм | induction2 | нужно подтверждение Влада | |
+| `needs.kitchen_modules.dw45` | 450 мм |  | нужно подтверждение Влада | |
+| `needs.kitchen_modules.dw60` | 600 мм |  | нужно подтверждение Влада | |
+| `needs.kitchen_modules.fridge_sbs` | 900 мм | двухдверный | нужно подтверждение Влада | |
+| `needs.kitchen_modules.washer` | 600 мм |  | нужно подтверждение Влада | |
+| `needs.kitchen_modules.min` | 150 мм |  | docs/GENERATOR.md 3, шаг 4 | |
+| `needs.kitchen_modules.max` | 900 мм |  | docs/GENERATOR.md 3, шаг 4 | |
