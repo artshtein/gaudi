@@ -38,6 +38,7 @@ PURPOSE = {
     "hood": "вытяжка",
     "hair_dryer": "фен",
     "heater": "обогреватель",
+    "thermostat": "терморегулятор тёплого пола",
 }
 SWITCH_KIND = {"single": "выключатель", "pass": "проходной", "cross": "перекрёстный",
                "master": "мастер-выключатель"}  # fmt: skip
@@ -59,6 +60,8 @@ def _socket_kind(s: Socket) -> str:
         return "слаботочная розетка"
     if s.purpose in ("ac", "hood", "mirror"):
         return "электровывод"
+    if s.purpose == "thermostat":
+        return "терморегулятор"
     return "розетка 220 В"
 
 

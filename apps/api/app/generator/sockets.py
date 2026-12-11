@@ -27,7 +27,9 @@ WET_ITEMS = ("bath", "shower", "bath_sink")
 SOFAS = ("sofa_2", "sofa_3", "sofa_bed")
 BEDS = (*DOUBLE_BEDS, *(b for b in SINGLE_BEDS if b != "cot"))
 # точки, которые не считаются в норму розеток помещения
-OUTPUTS: tuple[SocketPurpose, ...] = ("ac", "hood", "mirror", "lan", "tv_antenna", "router")
+OUTPUTS: tuple[SocketPurpose, ...] = (
+    "ac", "hood", "mirror", "lan", "tv_antenna", "router", "thermostat",
+)  # fmt: skip
 KITCHEN_APPLIANCES = {
     "kitchen_dishwasher": "под посудомойку",
     "kitchen_hob": "под варочную панель",

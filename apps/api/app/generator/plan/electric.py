@@ -18,7 +18,13 @@ from app.generator.walls import from_wall
 INWARD: dict[Side, tuple[int, int]] = {"N": (0, 1), "E": (-1, 0), "S": (0, -1), "W": (1, 0)}
 ALONG: dict[Side, tuple[int, int]] = {"N": (1, 0), "E": (0, 1), "S": (-1, 0), "W": (0, -1)}
 LABEL = 1.8  # высота подписей у знаков, мм на бумаге
-OUTPUT_NAMES = {"ac": "конд.", "hood": "вытяжка", "mirror": "зеркало", "router": "роутер"}
+OUTPUT_NAMES = {
+    "ac": "конд.",
+    "hood": "вытяжка",
+    "mirror": "зеркало",
+    "router": "роутер",
+    "thermostat": "т/рег.",
+}
 
 
 @dataclass(frozen=True)

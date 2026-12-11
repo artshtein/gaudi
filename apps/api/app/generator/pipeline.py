@@ -11,7 +11,7 @@ from typing import Any
 import pymupdf
 
 from app.domain.sheets import sheets_for, sheets_total
-from app.generator import checks, electric, furnish, plumbing
+from app.generator import checks, electric, finish, furnish, plumbing
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
 from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
@@ -75,6 +75,7 @@ def generate(
     electric_notes = electric.run(ctx, furnished)
     design.plumbing, plumbing_todo = plumbing.place(ctx.model, furnished.plans, design, ctx.profile)
     design.designer_todo += plumbing_todo
+    finish_notes = finish.run(ctx, furnished.plans)
     found = checks.hard(design, furnished.plans, ctx)
     hard = [v for v in found if not v.todo] + furnished.missing
     design.designer_todo += [v.text for v in found if v.todo]
@@ -92,7 +93,12 @@ def generate(
     title.render(doc, ctx, meta(1, title.TITLE))
     sheet_list.render(doc, ctx, meta(2, sheet_list.TITLE), plan)
     scale = measure.scale_for(ctx, field_rect())
-    soft = furnished.soft + electric_notes + measure.render(doc, ctx, meta(3, measure.TITLE, scale))
+    soft = (
+        furnished.soft
+        + electric_notes
+        + finish_notes
+        + measure.render(doc, ctx, meta(3, measure.TITLE, scale))
+    )
     soft += zones.render(doc, ctx, meta(5, zones.TITLE, scale))
     soft += furniture.render(doc, ctx, meta(6, furniture.TITLE, scale))
     soft += furniture_dims.render(doc, ctx, meta(7, furniture_dims.TITLE, scale))
