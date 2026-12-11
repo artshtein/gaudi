@@ -26,6 +26,7 @@ class Furnished:
     soft: list[str] = field(default_factory=list)
     missing: list[Violation] = field(default_factory=list)  # обязательное не поместилось
     reviewed: int = 0  # комнат, где вариант выбрала модель
+    why: dict[str, str] = field(default_factory=dict)  # объяснение ревью по комнатам
 
 
 def _furniture(
@@ -213,6 +214,7 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
                 res.soft += [f"«{plan.room.name}»: {n}" for n in p.ref.notes]
         if why:
             res.soft.append(f"«{plan.room.name}»: {why}")
+            res.why[plan.room.id] = why
         res.missing += _dropped(plan, its, v, labels, res.soft)
     if not_reviewed:
         design.designer_todo.append(

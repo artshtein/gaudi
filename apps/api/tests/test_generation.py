@@ -33,27 +33,7 @@ def test_generate_all_cases(template: str, family: str) -> None:
     assert el["sockets"] > 10 and el["switches"] > 3 and el["lights"] > 5 and el["groups"] > 3
     assert r.design.order_id.startswith("0f0e0d0c")
     sheets = {s["number"]: s["rendered"] for s in r.report["sheets"]}
-    assert all(
-        sheets[n]
-        for n in (
-            "1",
-            "2",
-            "3",
-            "5",
-            "6",
-            "7",
-            "12",
-            "13",
-            "14",
-            "15",
-            "16",
-            "17",
-            "18",
-            "19",
-            "20",
-        )
-    )
-    assert not sheets["31"]
+    assert all(sheets.values()), sheets  # G6: собран весь комплект (лист 4 только с перегородками)
     assert not [
         n
         for n in r.report["soft"]
@@ -186,9 +166,8 @@ def test_electric_sheets() -> None:
 
     pkg = build_case("demo-2k-54", "family_2kids_cat")
     r = generate(pkg, LlmClient(NO_LLM))
-    doc = pymupdf.open("pdf", r.pdf)
-    pages = [doc[i].get_text() for i in range(doc.page_count)]
-    light, switches, sockets, table = pages[11:15]
+    by = _pages_by_sheet(r.pdf)
+    light, switches, sockets, table = (by[n] for n in (17, 18, 19, 20))
     assert "Лист 17 из" in light and "План освещения" in light and "точечный светильник" in light
     assert "Лист 18 из" in switches and "проходной выключатель" in switches
     assert "Лист 19 из" in sockets and "Лист 20 из" in table
@@ -211,9 +190,8 @@ def test_engineering_and_surface_sheets() -> None:
 
     pkg = build_case("demo-2k-54", "family_2kids_cat")
     r = generate(pkg, LlmClient(NO_LLM))
-    doc = pymupdf.open("pdf", r.pdf)
-    pages = [doc[i].get_text() for i in range(doc.page_count)]
-    plumb, warm, floors, skirting, ceilings = pages[6:11]
+    by = _pages_by_sheet(r.pdf)
+    plumb, warm, floors, skirting, ceilings = (by[n] for n in (12, 13, 14, 15, 16))
     assert "Лист 12 из" in plumb and "Лист 16 из" in ceilings
     flat = " ".join(plumb.split())
     for p in r.design.plumbing:
@@ -243,13 +221,15 @@ def test_wall_finish_and_elevation_sheets() -> None:
     pages = [doc[i].get_text() for i in range(doc.page_count)]
     numbers = [int(m.group(1)) for t in pages for m in [re.search(r"Лист (\d+) из", t)] if m]
     el_sheets = sorted({int(e.sheet) for e in r.design.elevations})
-    assert numbers[15:] == [21, 22, *el_sheets, 30]
+    tail = numbers[numbers.index(21) :]
+    assert tail == [21, 22, *el_sheets, 29, 30, 31]
     assert el_sheets == list(range(23, 23 + len(el_sheets)))
     ctx = make_context(pkg, r.design)
     _, total = wall_rows(ctx)
     assert abs(total - sum(w.area_m2 for w in r.design.walls_finish)) < 0.011
-    assert f"{total:.2f}".replace(".", ",") in pages[15]
-    elev_text = " ".join(pages[17 : 17 + len(el_sheets)])
+    by = _pages_by_sheet(r.pdf)
+    assert f"{total:.2f}".replace(".", ",") in by[21]
+    elev_text = " ".join(by[n] for n in el_sheets)
     for e in r.design.elevations:
         assert f"{e.number}." in elev_text
     heights = [w for w in elev_text.split() if re.fullmatch(r"(\d×)?h\d+", w)]
@@ -259,7 +239,93 @@ def test_wall_finish_and_elevation_sheets() -> None:
         if any(e.wall_id == s.wall_id and e.room_id == s.room_id for e in r.design.elevations)
     )
     assert len(heights) >= sockets_on_walls
-    assert "Сводная ведомость материалов" in pages[-1] and "Полы" in pages[-1]
+    assert "Сводная ведомость материалов" in by[30] and "Полы" in by[30]
     assert not [
         x for x in r.report["soft"] if re.match(r"Лист (2[1-8]|30)", x)
     ]  # подписи не налезают
+
+
+def _pages_by_sheet(pdf: bytes) -> dict[int, str]:
+    import re
+
+    doc = pymupdf.open("pdf", pdf)
+    out: dict[int, str] = {}
+    for p in doc:
+        t = p.get_text()
+        if m := re.search(r"Лист (\d+) из", t):
+            out[int(m.group(1))] = t
+    return out
+
+
+def test_moodboard_and_collages() -> None:
+    """Листы 8-11: палитра с кодами NCS, материалы, рамки вместо картинок, три коллажа."""
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    pages = _pages_by_sheet(r.pdf)
+    assert {8, 9, 10, 11} <= set(pages)
+    for p in pkg["concept"]["palette"]:
+        assert p["code"] in pages[8] and p["name"] in pages[8]
+    assert pkg["concept"]["materials"]["floor"] in pages[8]
+    assert "Место для фото-референса концепции" in pages[8]  # картинок в библиотеке нет
+    assert any("картинок концепции нет" in t for t in r.design.designer_todo)
+    collages = [pages[n] for n in (9, 10, 11)]
+    assert all("Место для фото-референса помещения" in t for t in collages)
+    assert "кухня" in collages[0].lower() and "санузел" in collages[2].lower()
+    assert any(pkg["concept"]["materials"]["kitchen_fronts"] in t for t in collages)
+    assert not [x for x in r.report["soft"] if x.startswith(("Лист 9", "Лист 10", "Лист 11"))]
+
+
+def test_studio_still_gets_three_collages() -> None:
+    """В студии нет спальни: третий коллаж добирается из других помещений."""
+    r = generate(build_case("demo-studio-27", "single_studio"), LlmClient(NO_LLM))
+    pages = _pages_by_sheet(r.pdf)
+    assert {9, 10, 11} <= set(pages)
+    heads = [pages[n].split("Коллаж помещения: ")[1].split("\n")[0] for n in (9, 10, 11)]
+    assert len(set(heads)) == 3
+
+
+def test_concept_image_inserted(tmp_path, monkeypatch) -> None:
+    """Картинка концепции из apps/web/public встаёт вместо рамки; путь за папку не берётся."""
+    from app.core.config import get_settings
+    from app.generator.sheets import concept
+
+    pkgs = tmp_path / "packages"
+    public = tmp_path / "apps" / "web" / "public" / "concepts"
+    pkgs.mkdir()
+    public.mkdir(parents=True)
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 4, 4), False)
+    pix.save(str(public / "mb.png"))
+    pix.save(str(tmp_path / "apps" / "web" / "secret.png"))
+    monkeypatch.setattr(get_settings(), "packages_dir", str(pkgs))
+    assert concept.image_path({"images": {"moodboard": "/concepts/mb.png"}}, "moodboard")
+    assert concept.image_path({"images": {"moodboard": "/../secret.png"}}, "moodboard") is None
+    assert concept.image_path({}, "moodboard") is None
+
+
+def test_spec_sheet() -> None:
+    """Лист 29: каждая позиция спецификации в таблице, у мебели три уровня."""
+    from app.generator.context import make_context
+    from app.generator.sheets.spec import table_rows
+
+    pkg = build_case("demo-3k-68", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    page = "".join(_pages_by_sheet(r.pdf)[29].split())  # перенос строки в ячейке не мешает
+    rows = table_rows(make_context(pkg, r.design))
+    assert len(rows) >= 15
+    for row in rows:
+        assert "".join(row[1].split()) in page and "".join(row[5].split()) in page
+    assert all(f.tiers.budget and f.tiers.premium for f in r.design.furniture)
+    assert not [x for x in r.report["soft"] if x.startswith("Лист 29")]
+
+
+def test_site_checks_sheet_and_full_set() -> None:
+    """Лист 31 с пунктами и пояснениями; все листы комплекта кроме 4 без перегородок, «из 31»."""
+    r = generate(build_case("demo-2k-54", "family_2kids_cat"), LlmClient(NO_LLM))
+    by = _pages_by_sheet(r.pdf)
+    page = "".join(by[31].split())
+    for c in r.design.site_checks:
+        assert "".join(c.split(": ", 1)[1].split())[:40] in page
+    assert "Почемутак" in page
+    expected = {1, 2, 3, *range(5, 23), 30, 29, 31}
+    assert expected <= set(by) and 4 not in by
+    assert all("из 31" in t for t in by.values())

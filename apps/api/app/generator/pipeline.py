@@ -10,26 +10,29 @@ from typing import Any
 
 import pymupdf
 
-from app.domain.sheets import sheets_for, sheets_total
-from app.generator import checks, electric, elevations, finish, furnish, plumbing
+from app.domain.sheets import sheets_for
+from app.generator import catalog, checks, electric, elevations, finish, furnish, plumbing, texts
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
 from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
 from app.generator.drawing.style import PT_PER_MM
-from app.generator.sheets import electric as electric_sheets
 from app.generator.sheets import (
+    concept,
     elevation,
     engineering,
     furniture,
     furniture_dims,
     measure,
     sheet_list,
+    site_checks,
     sockets_table,
+    spec,
     surfaces,
     title,
     walls,
     zones,
 )
+from app.generator.sheets import electric as electric_sheets
 from app.llm.client import LlmClient
 
 RENDERED = {
@@ -39,6 +42,8 @@ RENDERED = {
     "5",
     "6",
     "7",
+    "8",
+    "9-11",
     "12",
     "13",
     "14",
@@ -51,7 +56,9 @@ RENDERED = {
     "21",
     "22",
     "23-28",
+    "29",
     "30",
+    "31",
 }  # какие листы из SPEC 14 генератор уже умеет
 
 
@@ -94,6 +101,8 @@ def generate(
         ctx.model, furnished.plans, design, (fr.width / PT_PER_MM, fr.height / PT_PER_MM)
     )
     design.designer_todo += elevation_todo
+    catalog.fill(design)
+    texts.run(ctx, furnished.plans, furnished.why, llm)
     found = checks.hard(design, furnished.plans, ctx)
     hard = [v for v in found if not v.todo] + furnished.missing
     design.designer_todo += [v.text for v in found if v.todo]
@@ -103,7 +112,8 @@ def generate(
     doc = new_document()
     concept_name = str(ctx.concept.get("name", ""))
 
-    total = sheets_total(plan)  # «Лист 5 из 31»: номер как в ведомости, всего по комплекту (D-036)
+    # «Лист 5 из 31»: номер как в ведомости, «из» по последнему номеру комплекта (D-036, D-049)
+    total = max(int(str(s["number"]).split("-")[-1]) for s in plan)
 
     def meta(n: int, t: str, scale: int | None = None) -> SheetMeta:
         return SheetMeta(n, total, t, scale, ctx.code, concept_name, ctx.date)
@@ -121,6 +131,13 @@ def generate(
     soft += furniture.render(doc, ctx, meta(6, furniture.TITLE, scale))
     soft += furniture_dims.render(doc, ctx, meta(7, furniture_dims.TITLE, scale))
     numbers = {s["number"] for s in pages}
+    if "8" in numbers and (no_pictures := concept.render_mood(doc, ctx, meta(8, concept.MOOD))):
+        design.designer_todo += no_pictures
+    if "9-11" in numbers:
+        rooms = {r.id: r.name for r in ctx.model.rooms}
+        for i, rid in enumerate(concept.pick_rooms(furnished.plans, design)):
+            title_i = f"{concept.COLLAGE}: {rooms[rid].lower()}"
+            soft += concept.render_collage(doc, ctx, meta(9 + i, title_i), rid)
     sheets = {**engineering.RENDER, **surfaces.RENDER, **electric_sheets.RENDER}
     for n, (sheet_title, render) in sheets.items():
         if n in numbers:
@@ -135,8 +152,12 @@ def generate(
         for sheet_no in sorted({int(e.sheet) for e in design.elevations}):
             el_scale = design.elevations[0].scale
             soft += elevation.render(doc, ctx, meta(sheet_no, elevation.TITLE, el_scale))
+    if "29" in numbers:
+        soft += spec.render(doc, ctx, meta(29, spec.TITLE))
     if "30" in numbers:
         soft += walls.render_summary(doc, ctx, meta(30, walls.SUMMARY))
+    if "31" in numbers:
+        soft += site_checks.render(doc, ctx, meta(31, site_checks.TITLE))
     doc.subset_fonts()
     page_count = doc.page_count
     pdf = doc.tobytes(garbage=3, deflate=True)

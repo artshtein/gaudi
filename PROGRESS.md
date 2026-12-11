@@ -2,7 +2,7 @@
 Обновлено: 2026-12-12, Claude
 
 ## Текущая задача
-Генератор дизайн-проекта в ветке `feat/generator`, параллельно с фронтендером (он работает в main через свои ветки). Спека: docs/GENERATOR.md, план G0: docs/plans/2026-12-11-generator-g0.md. G0-G4 слиты в main (PR #2), G5 готов в ветке `feat/generator-g5`, дальше G6. Решения агента: docs/DECISIONS.md.
+Генератор дизайн-проекта в ветке `feat/generator`, параллельно с фронтендером (он работает в main через свои ветки). Спека: docs/GENERATOR.md, план G0: docs/plans/2026-12-11-generator-g0.md. G0-G4 слиты в main (PR #2), G5 в PR #3 (CI зелёный), G6 в ветке `feat/generator-g6` от G5. Решения агента: docs/DECISIONS.md.
 
 ## Сделано
 - MVP-путь клиента (этапы 1-5) смёржен в main, PR #1
@@ -23,6 +23,7 @@
 - G3 (план docs/plans/2026-12-11-generator-g3.md): точки на стенах (walls), розетки (sockets), свет и выключатели (lighting), группы и проверки H7, H8, H10 (electric), листы 17-20 (sheets/electric, sockets_table, plan/electric). gen-eval: 0 нарушений H на 25 случаях, 10 листов
 - G4 (план docs/plans/2026-12-11-generator-g4.md): выводы сантехники (plumbing), полы, тёплый пол, плинтусы, потолки (finish), листы 12-16 (sheets/engineering, sheets/surfaces, plan/engineering), правила plumbing.yaml и finish.yaml. gen-eval: 0 нарушений H, 15 листов
 - G5 (план docs/plans/2026-12-12-generator-g5.md): отделка стен по зонам (finish.walls), развёртки (elevations.py), листы 21, 22, 23-28, 30 (sheets/walls, sheets/elevation, plan/elevation). Площади стен сходятся с ручным подсчётом на 5 планировках; в PDF 20-24 листа
+- G6 (план docs/plans/2026-12-12-generator-g6.md): листы 8 мудборд и 9-11 коллажи (sheets/concept.py), 29 спецификация по каталогу-заглушке (catalog.py, packages/catalog), 31 «что проверить» и «почему так» (texts.py, sheets/site_checks.py; DeepSeek только переписывает, чужие числа отклоняются). Весь комплект собирается, «Лист N из 31»
 - Журнал решений агента docs/DECISIONS.md (D-001…D-017)
 - Документы: docs/SPEC.md v1.1, docs/BRIEF.md (91 вопрос), docs/EXAMPLES.md (обезличенный разбор 6 проектов), docs/research/designer_process.md, ADR 0001
 - Агенты: AGENTS.md (+ CLAUDE.md), apps/web/AGENTS.md, apps/api/AGENTS.md, 7 скиллов .claude/skills/gaudi-*, 3 субагента .claude/agents, хуки .claude/settings.json + scripts/hooks
@@ -57,7 +58,8 @@
   - тесты: pytest 91, vitest 28, e2e 20 (full-journey.spec.ts: весь путь до заказа и заказ в админке; admin.spec.ts: доступ, очередь планов, шаблоны, обмерщики)
 
 ## Дальше
-- [ ] G6: план в docs/plans/ (мудборд и коллажи, спецификация-заглушка лист 29, «что проверить» лист 31, тексты DeepSeek)
+- [ ] G6 задача 4: PNG на 5 планировках, gen-eval, PR после слияния PR #3
+- [ ] Картинки концепций (images в concepts.yaml) от фронтендера: сейчас на листах 8-11 рамки
 - [ ] PR feat/generator-g5 в main после зелёного CI
 - [ ] Владу: проверить правила электрики в чек-листе (новые числа с пометкой «нужно подтверждение Влада»), листы 12-30 на 5 планировках (в чек-листе 195 правил, новые разделы: сантехника, отделка)
 - [ ] Влад: оценить лист 3 на out/gen-eval (make gen-eval), чек-лист правил
