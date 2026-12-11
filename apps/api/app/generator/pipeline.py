@@ -11,7 +11,7 @@ from typing import Any
 import pymupdf
 
 from app.domain.sheets import sheets_for, sheets_total
-from app.generator import checks, electric, furnish
+from app.generator import checks, electric, furnish, plumbing
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
 from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
@@ -73,6 +73,8 @@ def generate(
     ctx = make_context(package, design)
     furnished = furnish.run(ctx, llm)
     electric_notes = electric.run(ctx, furnished)
+    design.plumbing, plumbing_todo = plumbing.place(ctx.model, furnished.plans, design, ctx.profile)
+    design.designer_todo += plumbing_todo
     found = checks.hard(design, furnished.plans, ctx)
     hard = [v for v in found if not v.todo] + furnished.missing
     design.designer_todo += [v.text for v in found if v.todo]
