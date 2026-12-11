@@ -63,6 +63,7 @@ zoning:
     work: { value: 30, unit: балл, source: "docs/DECISIONS.md D-020" }
     guest: { value: 20, unit: балл, source: "docs/DECISIONS.md D-020" }
   close_ratio: { value: 0.9, unit: доля, source: "docs/plans/2026-12-11-generator-g2.md", note: "если второй вариант не хуже 90% лучшего, выбирает DeepSeek" }
+  retry_options: { value: 3, unit: шт, source: "docs/DECISIONS.md D-037", note: "сколько вариантов зонирования пробовать, если обязательная мебель не помещается" }
 
 kitchen_modules:
   sink: { value: 600, unit: мм, source: "нужно подтверждение Влада" }

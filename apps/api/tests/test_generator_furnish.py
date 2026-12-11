@@ -130,3 +130,12 @@ def test_complex_room_goes_to_designer() -> None:
         furnish.analyze = orig  # type: ignore[assignment]
     assert not [f for f in ctx.design.furniture if f.room_id == bedroom.room.id]
     assert any("сложной формы" in t for t in ctx.design.designer_todo)
+
+
+def test_zoning_retry_fits_required_furniture() -> None:
+    """У пары в двушке стол не помещался в спальне: берётся зонирование, где помещается всё."""
+    ctx = ctx_for("demo-2k-54", "couple_euro2")
+    res = furnish.run(ctx, NO_LLM)
+    assert res.missing == []
+    assert any("помещается вся обязательная мебель" in n for n in res.soft)
+    assert any(f.type == "desk" for f in ctx.design.furniture)

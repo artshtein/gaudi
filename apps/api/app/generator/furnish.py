@@ -99,6 +99,63 @@ def _zones(plan: RoomPlan, items: list[ItemSpec], v: Variant, fns: list[str]) ->
     return out
 
 
+@dataclass
+class _Room:
+    plan: RoomPlan
+    items: list[ItemSpec]
+    fns: list[str]
+    variants: list[Variant]
+
+
+def _required_dropped(r: _Room) -> int:
+    if not r.variants:
+        return 0
+    v = r.variants[0]
+    return sum(
+        1
+        for key in v.dropped
+        if any(it.required for it in r.items if it.id == key or it.alt_group == key)
+    )
+
+
+def _solve(
+    ctx: Context,
+    plans: dict[str, RoomPlan],
+    option: zoning.Option,
+    todo: list[str],
+    cache: dict[str, list[Variant]],
+    quick: bool = False,
+) -> list[_Room]:
+    """Расстановка всех помещений при данном зонировании. Одинаковые задачи из кеша.
+    quick: только оценка (один вариант, половина времени), чтобы сравнить зонирования."""
+    k = 1 if quick else int(rule("placement", "solver.variants"))
+    limit = float(rule("placement", "solver.room_time_limit_s")) * (0.5 if quick else 1)
+    out: list[_Room] = []
+    for rid, its in items_for(ctx, plans, option).items():
+        plan = plans[rid]
+        fns = option.rooms.get(rid, [])
+        if not plan.is_rect:
+            todo.append(f"«{plan.room.name}» сложной формы: мебель расставит дизайнер")
+            continue
+        if "kitchen" in fns:
+            kopts = kitchen.options(plan, ctx.profile)
+            if kopts:
+                its = [kitchen.kitchen_item(plan, kopts), *its]
+            else:
+                todo.append(
+                    f"«{plan.room.name}»: гарнитур не поместился, кухню спроектирует дизайнер"
+                )
+        if not its:
+            continue
+        key = f"{rid}{k}{limit}{its!r}"
+        if key not in cache:
+            cache[key] = place_room(
+                plan, its, room_passage(plan, ctx.profile), k, limit, ctx.design.generator.seed
+            )
+        out.append(_Room(plan, its, fns, cache[key]))
+    return out
+
+
 def run(ctx: Context, llm: LlmClient) -> Furnished:
     design = ctx.design
     plans = analyze(ctx.model)
@@ -110,33 +167,36 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
         )
         return res
     option, _why, _by_llm = zoning.choose(opts, ctx, llm)
+    cache: dict[str, list[Variant]] = {}
+    todo: list[str] = []
+    rooms = _solve(ctx, plans, option, todo, cache)
+    lost = sum(_required_dropped(r) for r in rooms)
+    # обязательное не встало: пробуем другие варианты зонирования (Review Focus 1)
+    for alt in opts[: int(rule("needs", "zoning.retry_options"))]:
+        if lost == 0:
+            break
+        if alt is option:
+            continue
+        alt_rooms = _solve(ctx, plans, alt, [], cache, quick=True)
+        alt_lost = sum(_required_dropped(r) for r in alt_rooms)
+        if alt_lost < lost:
+            alt_todo: list[str] = []
+            alt_rooms = _solve(ctx, plans, alt, alt_todo, cache)
+            alt_lost = sum(_required_dropped(r) for r in alt_rooms)
+        if alt_lost < lost:
+            res.soft.append(
+                f"зонирование «{zoning.describe(alt, {r.id: r for r in ctx.model.rooms})}» "
+                f"выбрано вместо лучшего по оценке: в нём помещается вся обязательная мебель"
+                if alt_lost == 0
+                else "выбрано зонирование, где не помещается меньше обязательной мебели"
+            )
+            option, rooms, todo, lost = alt, alt_rooms, alt_todo, alt_lost
+    design.designer_todo += todo
     res.soft += option.notes
-    items = items_for(ctx, plans, option)
-    k = int(rule("placement", "solver.variants"))
-    limit = float(rule("placement", "solver.room_time_limit_s"))
     labels = names()
     not_reviewed: list[str] = []
-    for rid, its in items.items():
-        plan = plans[rid]
-        fns = option.rooms.get(rid, [])
-        if not plan.is_rect:
-            design.designer_todo.append(
-                f"«{plan.room.name}» сложной формы: мебель расставит дизайнер"
-            )
-            continue
-        if "kitchen" in fns:
-            kopts = kitchen.options(plan, ctx.profile)
-            if kopts:
-                its = [kitchen.kitchen_item(plan, kopts), *its]
-            else:
-                design.designer_todo.append(
-                    f"«{plan.room.name}»: гарнитур не поместился, кухню спроектирует дизайнер"
-                )
-        if not its:
-            continue
-        variants = place_room(
-            plan, its, room_passage(plan, ctx.profile), k, limit, design.generator.seed
-        )
+    for r in rooms:
+        plan, its, variants = r.plan, r.items, r.variants
         if not variants:
             continue
         idx, why = review.pick(plan, variants, llm)
@@ -146,7 +206,7 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
             not_reviewed.append(plan.room.name)
         v = variants[idx]
         design.furniture += _furniture(plan, its, v, _counter_h(design))
-        design.zones += _zones(plan, its, v, fns)
+        design.zones += _zones(plan, its, v, r.fns)
         for p in v.placements:
             if p.type == "kitchen":
                 design.kitchen = Kitchen(layout=p.ref.layout, run=list(p.ref.modules))  # type: ignore[arg-type]
