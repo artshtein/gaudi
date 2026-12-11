@@ -263,6 +263,11 @@
           "title": "Kind",
           "type": "string"
         },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        },
         "rcd_ma": {
           "anyOf": [
             {

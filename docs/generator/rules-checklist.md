@@ -48,6 +48,7 @@
 | `electric.light.cct_work_k` | 4000 K |  | [ссылка](https://t-j.ru/design-checklist/) | |
 | `electric.light.min_scenarios_per_room` | 2 шт |  | [ссылка](https://skillbox.ru/media/design/sdelat-i-pozhalet-realnye-oshibki-v-dizayne-interera/) | |
 | `electric.light.pendant_above_counter_min` | 750 мм |  | [ссылка](https://t-j.ru/kukhonnaia-matematika/) | |
+| `electric.light.spot_step` | 1500 мм | шаг сетки точечных; уже шага помещение получает один ряд | нужно подтверждение Влада | |
 | `electric.light.spot_from_wall` | 500 мм | 450-600 в узкой кухне | [ссылка](https://t-j.ru/kukhonnaia-matematika/) | |
 | `electric.light.bra_h` | 1600 мм | бра у кровати | docs/EXAMPLES.md (Пример A л.18, Пример C л.14) | |
 | `electric.light.counter_strip_h` | 2500 мм | кухонная подсветка под верхними шкафами | docs/EXAMPLES.md (Пример A л.18, Пример C л.14) | |

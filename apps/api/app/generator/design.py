@@ -132,6 +132,7 @@ class Light(_M):
 class Group(_M):
     id: str
     kind: Literal["sockets", "light", "appliance"]
+    title: str = ""
     rcd_ma: int | None = None
 
 

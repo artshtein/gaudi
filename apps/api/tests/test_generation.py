@@ -28,7 +28,9 @@ def test_generate_all_cases(template: str, family: str) -> None:
     assert "Дизайн-проект" in text and "Лист 1 из " in text and "0F0E0D0C" in text
     assert pkg["concept"]["name"] in text
     hard = [v for v in r.report["hard_violations"] if v["code"] != "NEED"]
-    assert hard == [], hard  # H1-H6, H9, H11; NEED: обязательное не поместилось
+    assert hard == [], hard  # H1-H11; NEED: обязательное не поместилось
+    el = r.report["electric"]
+    assert el["sockets"] > 10 and el["switches"] > 3 and el["lights"] > 5 and el["groups"] > 3
     assert r.design.order_id.startswith("0f0e0d0c")
     sheets = {s["number"]: s["rendered"] for s in r.report["sheets"]}
     assert all(sheets[n] for n in ("1", "2", "3", "5", "6", "7")) and not sheets["31"]

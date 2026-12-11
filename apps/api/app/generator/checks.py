@@ -282,7 +282,7 @@ def _kitchen(design: DesignModel, plans: dict[str, RoomPlan]) -> list[Violation]
 
 
 def hard(design: DesignModel, plans: dict[str, RoomPlan], ctx: Any) -> list[Violation]:
-    """Все жёсткие проверки G2. Порядок: по помещениям, затем кухня и перегородки."""
+    """Все жёсткие проверки. Порядок: по помещениям, кухня, электрика (H7, H8, H10), перегородки."""
     profile = ctx.profile
     labels = {**{t: t for t in {f.type for f in design.furniture}}, **names()}
     out: list[Violation] = []
@@ -305,6 +305,9 @@ def hard(design: DesignModel, plans: dict[str, RoomPlan], ctx: Any) -> list[Viol
             continue
         out += _room(plan, items, profile, labels)
     out += _kitchen(design, plans)
+    from app.generator import electric  # электрика импортирует checks: импорт здесь
+
+    out += electric.check(ctx.model, plans, design)
     # H11: перегородки только с разрешения клиента
     allowed = profile.get("spaces", {}).get("partitions_allowed") == "yes"
     if design.partitions and not allowed:
