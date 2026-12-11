@@ -51,6 +51,7 @@
 | `placement.passage.min` | 600 мм |  | [ссылка](https://t-j.ru/design-checklist/) | |
 | `placement.passage.target` | 800 мм | комфортно 700-900 | [ссылка](https://t-j.ru/design-checklist/) | |
 | `placement.passage.elderly` | 1000 мм |  | [ссылка](https://fb.ru/article/259037/planirovka-spalni-obustraivaem-komnatu-dlya-sna-pravilno) | |
+| `placement.passage.wet_max` | 600 мм | в санузле и кладовой проход не шире этого даже для пожилых: типовой санузел 1350-1700 в глубину иначе пуст | нужно подтверждение Влада | |
 | `placement.bed.side_clear` | 600 мм | двуспальная с двух сторон, односпальная с одной | [ссылка](https://fb.ru/article/259037/planirovka-spalni-obustraivaem-komnatu-dlya-sna-pravilno) | |
 | `placement.bed.foot_clear` | 700 мм |  | [ссылка](https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/) | |
 | `placement.wardrobe.depth` | 600 мм |  | [ссылка](https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/) | |
@@ -87,13 +88,31 @@
 | `placement.window.furniture_max_h` | 900 мм | мебель не мешает открыванию окна | [ссылка](https://t-j.ru/design-checklist/) | |
 | `placement.solver.variants` | 8 шт |  | docs/GENERATOR.md 3.1 | |
 | `placement.solver.room_time_limit_s` | 5 с |  | docs/GENERATOR.md 3.1 | |
+| `placement.weights.required` | 1000 балл | обязательный предмет выпадает только если не помещается | docs/plans/2026-12-11-generator-g2.md | |
+| `placement.weights.required_core` | 5000 балл | спальные места, гарнитур, унитаз, раковина, ванна или душ: важнее любой суммы остального в комнате | docs/plans/2026-12-11-generator-g2.md | |
+| `placement.weights.required_work` | 700 балл | рабочее место уступает шкафу, если оба не помещаются | docs/plans/2026-12-11-generator-g2.md | |
+| `placement.weights.optional` | 50 балл |  | docs/plans/2026-12-11-generator-g2.md | |
+| `placement.weights.alt_rank` | 10 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.bed_window_wall` | -40 балл | изголовье у окна | docs/GENERATOR.md 6.2 | |
+| `placement.weights.bed_door_wall` | -20 балл | изголовье на стене с дверью: кровать не видит дверь | docs/GENERATOR.md 6.2 | |
+| `placement.weights.bed_center_per_100mm` | -1 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.tv_facing_sofa` | 30 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.tv_facing_window` | -20 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.sofa_window_wall` | -10 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.desk_light_left` | 25 балл | окно слева от сидящего | docs/GENERATOR.md 6.2 | |
+| `placement.weights.desk_facing_window` | 15 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.desk_from_window_per_100mm` | -1 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.wardrobe_corner` | 10 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.dining_window_wall` | 5 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.sewer_per_100mm` | -1 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.kitchen_score` | 1 балл | множитель оценки варианта кухни | docs/GENERATOR.md 6.2 | |
 
 ## Типоразмеры мебели
 
 | Правило | Значение | Пояснение | Источник | Согласен / поправка |
 |---|---|---|---|---|
-| `needs.furniture.bed_double` | 1600 × 2000 × 1000 мм | спальное место 160×200 плюс изголовье | нужно подтверждение Влада | |
-| `needs.furniture.bed_single` | 900 × 2000 × 900 мм |  | нужно подтверждение Влада | |
+| `needs.furniture.bed_double` | 1600 × 2000 × 550 мм | спальное место 160×200 плюс изголовье; высота по матрасу: окно закрывает только изголовье, это мягкое правило | нужно подтверждение Влада | |
+| `needs.furniture.bed_single` | 900 × 2000 × 550 мм | высота по матрасу | нужно подтверждение Влада | |
 | `needs.furniture.bedside` | 450 × 400 × 550 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.wardrobe` | 1800 × 600 × 2400 мм | глубина 600 | [ссылка](https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/) | |
 | `needs.furniture.sofa_3` | 2200 × 950 × 850 мм |  | нужно подтверждение Влада | |
@@ -101,7 +120,7 @@
 | `needs.furniture.dining_4` | 1200 × 800 × 750 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.desk` | 1200 × 600 × 750 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.tv_unit` | 1800 × 400 × 500 мм |  | нужно подтверждение Влада | |
-| `needs.furniture.kids_bed` | 900 × 1900 × 900 мм |  | нужно подтверждение Влада | |
+| `needs.furniture.kids_bed` | 900 × 1900 × 550 мм | высота по матрасу | нужно подтверждение Влада | |
 | `needs.furniture.washer` | 600 × 600 × 850 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.fridge` | 600 × 650 × 2000 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.hallway_wardrobe` | 1200 × 450 × 2400 мм | узкий шкаф 450 | [ссылка](https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/) | |
@@ -113,9 +132,11 @@
 | `needs.furniture.hallway_bench` | 800 × 350 × 450 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.bath` | 1700 × 700 × 600 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.shower` | 900 × 900 × 2000 мм | поддон со стеклом | нужно подтверждение Влада | |
+| `needs.furniture.shower_small` | 700 × 700 × 2000 мм | минимальный поддон, для тесных санузлов | нужно подтверждение Влада | |
 | `needs.furniture.toilet_wall_hung` | 400 × 550 × 400 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.toilet_floor` | 380 × 650 × 800 мм |  | нужно подтверждение Влада | |
 | `needs.furniture.bath_sink` | 600 × 500 × 850 мм | тумба с раковиной | нужно подтверждение Влада | |
+| `needs.furniture.bath_sink_small` | 450 × 350 × 850 мм | мини-раковина для тесного санузла | нужно подтверждение Влада | |
 | `needs.furniture.rack` | 1000 × 400 × 2000 мм | стеллаж в кладовой | нужно подтверждение Влада | |
 | `needs.wardrobe_width.few` | 1200 мм |  | нужно подтверждение Влада | |
 | `needs.wardrobe_width.medium` | 1800 мм |  | нужно подтверждение Влада | |

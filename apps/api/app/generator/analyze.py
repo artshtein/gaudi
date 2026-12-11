@@ -16,6 +16,7 @@ from app.generator.plan.measure import along, room_inner, wall_dir, wall_normal
 from app.generator.rules import rule
 
 DOOR_KINDS = ("door", "balcony_door", "arch")
+LOW_OBSTACLES = ("radiator", "convector")  # мебель на них нельзя, проходить мимо можно
 SEWER_REACH_MM = 300  # стояк в нише за стеной помещения тоже его
 
 
@@ -42,6 +43,9 @@ class RoomPlan:
     door_zones: list[Rect] = field(default_factory=list)
     window_zones: list[Rect] = field(default_factory=list)
     obstacles: list[Rect] = field(default_factory=list)
+    obstacle_kinds: list[str] = field(
+        default_factory=list
+    )  # тип оборудования, параллельно obstacles
     sewer: tuple[int, int] | None = None
     entry: bool = False
 
@@ -154,6 +158,7 @@ def analyze(m: ApartmentModel) -> dict[str, RoomPlan]:
             part = fr.intersect(rect)
             if part is not None:
                 p.obstacles.append(part)
+                p.obstacle_kinds.append(f.type)
             if f.type == "riser_sewer":
                 dist = fr.distance(rect)
                 if dist <= SEWER_REACH_MM and (best_sewer is None or dist < best_sewer[0]):

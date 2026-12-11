@@ -9,12 +9,15 @@
 
 from dataclasses import dataclass, field
 from math import hypot
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.generator.analyze import RoomPlan
 from app.generator.design import KitchenModule
 from app.generator.geom import SIDES, Rect, Side, local_to_world, side_length, to_side
 from app.generator.rules import rule
+
+if TYPE_CHECKING:
+    from app.generator.needs import ItemSpec
 
 TOP = 6
 STEP = 100  # шаг перебора свободных отрезков, мм (кратно 50)
@@ -208,8 +211,16 @@ def _build(
         for name, w in seq:
             placed.append((name, side, t, t + w))
             t += w
-    opt = KitchenOption(layout=layout, sides=[s for s, _, _ in legs], modules=[], body=[], clear=[],
-                        sink_at=(0, 0), score=0.0, placed=placed)  # fmt: skip
+    opt = KitchenOption(
+        layout=layout,
+        sides=[s for s, _, _ in legs],
+        modules=[],
+        body=[],
+        clear=[],
+        sink_at=(0, 0),
+        score=0.0,
+        placed=placed,
+    )
     aisle = int(rule("placement", "kitchen.aisle_one_cook"))
     depth = int(rule("placement", "kitchen.counter_d"))
     for i, (name, side, t0, t1) in enumerate(placed):
@@ -283,8 +294,10 @@ def _worktop(opt: KitchenOption) -> int:
     return sum(p[3] - p[2] for p in opt.placed[i + 1 : j])
 
 
-DROP_ORDER = (("dishwasher", "посудомойка не поместилась в гарнитур"),
-              ("washer", "стиральная машина не поместилась на кухне"))  # fmt: skip
+DROP_ORDER = (
+    ("dishwasher", "посудомойка не поместилась в гарнитур"),
+    ("washer", "стиральная машина не поместилась на кухне"),
+)
 
 
 def options(plan: RoomPlan, profile: dict[str, Any]) -> list[KitchenOption]:
@@ -367,3 +380,29 @@ def _options(plan: RoomPlan, app: dict[str, int]) -> list[KitchenOption]:
         if len(out) == TOP:
             break
     return out
+
+
+def kitchen_item(plan: RoomPlan, opts: list[KitchenOption]) -> "ItemSpec":
+    """Гарнитур как предмет расстановки: решатель выбирает один из готовых вариантов."""
+    from app.generator.needs import FixedOption, ItemSpec
+
+    fixed = [
+        FixedOption(
+            parts=[(p[0], o.module_rect(i, plan)) for i, p in enumerate(o.placed)],
+            clears=list(o.clear),
+            score=o.score,
+            ref=o,
+        )
+        for o in opts
+    ]
+    return ItemSpec(
+        f"{plan.room.id}-kitchen-1",
+        "kitchen",
+        plan.room.id,
+        "kitchen_work",
+        [],
+        [],
+        anchor="fixed",
+        required=True,
+        fixed=fixed,
+    )

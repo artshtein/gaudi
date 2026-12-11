@@ -319,7 +319,7 @@
         "width": 800,
         "height": 2100,
         "sill_height": 0,
-        "swing": "left_in",
+        "swing": "left_out",
         "radiator_below": false,
         "confidence": null
       },
@@ -331,7 +331,7 @@
         "width": 900,
         "height": 2100,
         "sill_height": 0,
-        "swing": "left_in",
+        "swing": "left_out",
         "radiator_below": false,
         "confidence": null
       },
@@ -343,7 +343,7 @@
         "width": 700,
         "height": 2100,
         "sill_height": 0,
-        "swing": "left_in",
+        "swing": "left_out",
         "radiator_below": false,
         "confidence": null
       },
@@ -355,7 +355,7 @@
         "width": 700,
         "height": 2100,
         "sill_height": 0,
-        "swing": "left_in",
+        "swing": "left_out",
         "radiator_below": false,
         "confidence": null
       },

@@ -44,6 +44,26 @@ def _rect_edges(r: dict) -> dict[str, Seg]:
     }
 
 
+SANITARY = ("bathroom", "toilet", "bathroom_combined")
+
+
+def _default_swing(o: dict[str, Any], w: Wall, rects: dict[str, dict[str, Any]]) -> str:
+    """Дверь между помещениями открывается в комнату, а дверь санузла наружу (в коридор).
+    Входная дверь открывается наружу из квартиры."""
+    if "between" in o:
+        a, b = (rects[x] for x in o["between"])
+        target = a if b.get("type") in SANITARY else b
+        inside = True
+    else:
+        target, inside = rects[o["room"]], False
+    ux, uy = w.end.x - w.start.x, w.end.y - w.start.y
+    nx, ny = -uy, ux
+    cx = (target["x0"] + target["x1"]) / 2 - w.start.x
+    cy = (target["y0"] + target["y1"]) / 2 - w.start.y
+    toward = cx * nx + cy * ny > 0
+    return "left_in" if toward == inside else "left_out"
+
+
 def build(spec: dict[str, Any]) -> ApartmentModel:
     rooms_spec: list[dict] = spec["rooms"]
     xs = sorted({v for r in rooms_spec for v in (r["x0"], r["x1"])})
@@ -179,7 +199,7 @@ def build(spec: dict[str, Any]) -> ApartmentModel:
             width=width,
             height=o.get("height", 1500 if typ == "window" else 2100),
             sill_height=o.get("sill", 850 if typ == "window" else 0),
-            swing=o.get("swing", "none" if is_window else "left_in"),
+            swing=o.get("swing", "none" if is_window else _default_swing(o, w, rects)),
             radiator_below=typ == "window",
         )
         openings.append(op)

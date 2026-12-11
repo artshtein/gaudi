@@ -17,7 +17,7 @@ def test_every_number_has_source(name: str) -> None:
 def test_rule_lookup() -> None:
     assert rule("electric", "socket.default_h") == 300
     assert rule("placement", "passage.min") == 600
-    assert rule("needs", "furniture.bed_double") == [1600, 2000, 1000]
+    assert rule("needs", "furniture.bed_double") == [1600, 2000, 550]
 
 
 def test_unknown_path_is_clear_error() -> None:

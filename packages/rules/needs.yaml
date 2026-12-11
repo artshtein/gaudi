@@ -2,8 +2,8 @@
 # Состав по помещениям: app/generator/needs.py, распределение по комнатам: app/generator/zoning.py.
 
 furniture:
-  bed_double: { value: [1600, 2000, 1000], unit: мм, source: "нужно подтверждение Влада", note: "спальное место 160×200 плюс изголовье" }
-  bed_single: { value: [900, 2000, 900], unit: мм, source: "нужно подтверждение Влада" }
+  bed_double: { value: [1600, 2000, 550], unit: мм, source: "нужно подтверждение Влада", note: "спальное место 160×200 плюс изголовье; высота по матрасу: окно закрывает только изголовье, это мягкое правило" }
+  bed_single: { value: [900, 2000, 550], unit: мм, source: "нужно подтверждение Влада", note: "высота по матрасу" }
   bedside: { value: [450, 400, 550], unit: мм, source: "нужно подтверждение Влада" }
   wardrobe: { value: [1800, 600, 2400], unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/", note: "глубина 600" }
   sofa_3: { value: [2200, 950, 850], unit: мм, source: "нужно подтверждение Влада" }
@@ -11,7 +11,7 @@ furniture:
   dining_4: { value: [1200, 800, 750], unit: мм, source: "нужно подтверждение Влада" }
   desk: { value: [1200, 600, 750], unit: мм, source: "нужно подтверждение Влада" }
   tv_unit: { value: [1800, 400, 500], unit: мм, source: "нужно подтверждение Влада" }
-  kids_bed: { value: [900, 1900, 900], unit: мм, source: "нужно подтверждение Влада" }
+  kids_bed: { value: [900, 1900, 550], unit: мм, source: "нужно подтверждение Влада", note: "высота по матрасу" }
   washer: { value: [600, 600, 850], unit: мм, source: "нужно подтверждение Влада" }
   fridge: { value: [600, 650, 2000], unit: мм, source: "нужно подтверждение Влада" }
   hallway_wardrobe: { value: [1200, 450, 2400], unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/", note: "узкий шкаф 450" }
@@ -23,9 +23,11 @@ furniture:
   hallway_bench: { value: [800, 350, 450], unit: мм, source: "нужно подтверждение Влада" }
   bath: { value: [1700, 700, 600], unit: мм, source: "нужно подтверждение Влада" }
   shower: { value: [900, 900, 2000], unit: мм, source: "нужно подтверждение Влада", note: "поддон со стеклом" }
+  shower_small: { value: [700, 700, 2000], unit: мм, source: "нужно подтверждение Влада", note: "минимальный поддон, для тесных санузлов" }
   toilet_wall_hung: { value: [400, 550, 400], unit: мм, source: "нужно подтверждение Влада" }
   toilet_floor: { value: [380, 650, 800], unit: мм, source: "нужно подтверждение Влада" }
   bath_sink: { value: [600, 500, 850], unit: мм, source: "нужно подтверждение Влада", note: "тумба с раковиной" }
+  bath_sink_small: { value: [450, 350, 850], unit: мм, source: "нужно подтверждение Влада", note: "мини-раковина для тесного санузла" }
   rack: { value: [1000, 400, 2000], unit: мм, source: "нужно подтверждение Влада", note: "стеллаж в кладовой" }
 
 wardrobe_width:

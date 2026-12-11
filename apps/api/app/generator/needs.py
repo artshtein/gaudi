@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from app.generator.analyze import RoomPlan
 from app.generator.context import Context
+from app.generator.geom import Rect
 from app.generator.rules import rule
 from app.generator.zoning import Option
 
@@ -28,6 +29,16 @@ class Part:
 
 
 @dataclass
+class FixedOption:
+    """Готовое положение предмета в координатах плана (вариант кухни)."""
+
+    parts: list[tuple[str, Rect]]
+    clears: list[Rect]
+    score: float = 0.0
+    ref: Any = None
+
+
+@dataclass
 class ItemSpec:
     id: str
     type: str
@@ -39,6 +50,7 @@ class ItemSpec:
     required: bool = True
     prefer: dict[str, Any] = field(default_factory=dict)
     alt_group: str | None = None  # из предметов одной группы ставится ровно один
+    fixed: list[FixedOption] = field(default_factory=list)  # для anchor = "fixed"
 
     @property
     def w(self) -> int:
@@ -63,6 +75,17 @@ def size(name: str) -> tuple[int, int, int]:
 def passage(profile: dict[str, Any]) -> int:
     elderly = int(profile.get("household", {}).get("elderly_count") or 0)
     return int(rule("placement", "passage.elderly" if elderly else "passage.min"))
+
+
+NARROW_ROOMS = ("bathroom", "toilet", "bathroom_combined", "laundry", "storage")
+
+
+def room_passage(plan: RoomPlan, profile: dict[str, Any]) -> int:
+    """Ширина прохода для H2 в помещении: в санузлах и кладовых не больше passage.wet_max."""
+    p = passage(profile)
+    if plan.room.type in NARROW_ROOMS:
+        return min(p, int(rule("placement", "passage.wet_max")))
+    return p
 
 
 def clear(x: int, y: int, w: int, d: int) -> Part:
@@ -154,6 +177,18 @@ def wardrobe(
     )
 
 
+def wardrobes(ids: _Ids, room_id: str, width: int) -> list[ItemSpec]:
+    """Шкаф распашной или купе (проход перед купе меньше): решатель выбирает, распашной первым."""
+    hinged = wardrobe(ids, room_id, width)
+    sliding = wardrobe(ids, room_id, width, clear_key="wardrobe.front_clear_sliding")
+    sliding.type = "wardrobe_sliding"
+    sliding.parts = [Part("wardrobe_sliding", p.x, p.y, p.w, p.d, p.h) for p in sliding.parts]
+    hinged.alt_group = sliding.alt_group = hinged.id
+    hinged.prefer = {**hinged.prefer, "rank": 0}
+    sliding.prefer = {**sliding.prefer, "rank": 1}
+    return [hinged, sliding]
+
+
 def desk(ids: _Ids, room_id: str, kind: str = "desk", required: bool = True) -> ItemSpec:
     w, d, h = size(kind)
     chair = int(rule("placement", "desk.chair_clear"))
@@ -198,7 +233,8 @@ def tv(ids: _Ids, room_id: str, sofa_id: str) -> ItemSpec:
     )
 
 
-def dining(ids: _Ids, room_id: str, seats: int, required: bool = True) -> ItemSpec:
+def dining(ids: _Ids, room_id: str, seats: int, required: bool = True) -> list[ItemSpec]:
+    """Стол у стены: стулья с трёх сторон, а если тесно, в углу со стульями с двух сторон."""
     kind = (
         "dining_2"
         if seats <= int(rule("needs", "dining.seats_2"))
@@ -208,16 +244,26 @@ def dining(ids: _Ids, room_id: str, seats: int, required: bool = True) -> ItemSp
     )
     w, d, h = size(kind)
     c = int(rule("placement", "dining.chair_clear"))
-    return ItemSpec(
-        ids("dining"),
-        kind,
-        room_id,
-        "dining",
-        [Part(kind, 0, 0, w, d, h)],
-        [clear(-c, 0, c, d), clear(w, 0, c, d), clear(-c, d, w + 2 * c, c)],
-        required=required,
-        prefer={"near_window": True},
-    )
+    group = ids("dining")
+    variants = {
+        "a": [clear(-c, 0, c, d), clear(w, 0, c, d), clear(-c, d, w + 2 * c, c)],
+        "l": [clear(w, 0, c, d), clear(0, d, w + c, c)],
+        "r": [clear(-c, 0, c, d), clear(-c, d, w + c, c)],
+    }
+    return [
+        ItemSpec(
+            f"{group}{name}",
+            kind,
+            room_id,
+            "dining",
+            [Part(kind, 0, 0, w, d, h)],
+            clears,
+            required=required,
+            prefer={"near_window": True, "rank": 0 if name == "a" else 1},
+            alt_group=group,
+        )
+        for name, clears in variants.items()
+    ]
 
 
 def free_zone(ids: _Ids, room_id: str, kind: str, zone: str, w: int, d: int) -> ItemSpec:
@@ -250,7 +296,7 @@ def _bath(ids: _Ids, room_id: str, plan: RoomPlan, profile: dict[str, Any]) -> l
                 "bath",
                 [Part("bath", 0, 0, bw, bd, bh)],
                 [clear(0, bd, bw, front_bath)],
-                alt_group=group if kind == "auto" else None,
+                alt_group=group,
                 prefer={"corner": True, "rank": 0 if want_bath else 1},
             )
         )
@@ -263,8 +309,21 @@ def _bath(ids: _Ids, room_id: str, plan: RoomPlan, profile: dict[str, Any]) -> l
                 "bath",
                 [Part("shower", 0, 0, sw, sd, sh)],
                 [clear(0, sd, sw, front_bath)],
-                alt_group=group if kind == "auto" else None,
+                alt_group=group,
                 prefer={"corner": True, "rank": 1 if want_bath else 0},
+            )
+        )
+        qw, qd, qh = size("shower_small")
+        out.append(
+            ItemSpec(
+                f"{group}q",
+                "shower",
+                room_id,
+                "bath",
+                [Part("shower_small", 0, 0, qw, qd, qh)],
+                [clear(0, qd, qw, front_bath)],
+                alt_group=group,
+                prefer={"corner": True, "rank": 2},
             )
         )
     t_kind = (
@@ -287,18 +346,25 @@ def _bath(ids: _Ids, room_id: str, plan: RoomPlan, profile: dict[str, Any]) -> l
             prefer={"sewer_max": int(rule("placement", "riser.toilet_max"))},
         )
     )
+    small_w, small_d, small_h = size("bath_sink_small")
     for _ in range(int(profile.get("bath", {}).get("sinks") or 1)):
-        out.append(
-            ItemSpec(
-                ids("sink"),
-                "bath_sink",
-                room_id,
-                "bath",
-                [Part("bath_sink", 0, 0, sink_w, sink_d, sink_h)],
-                [clear(0, sink_d, sink_w, front_sink)],
-                prefer={"sewer_max": int(rule("placement", "riser.sink_max"))},
+        group = ids("sink")
+        for suffix, (w, d, h), rank in (
+            ("", (sink_w, sink_d, sink_h), 0),
+            ("m", (small_w, small_d, small_h), 1),
+        ):
+            out.append(
+                ItemSpec(
+                    f"{group}{suffix}",
+                    "bath_sink",
+                    room_id,
+                    "bath",
+                    [Part("bath_sink", 0, 0, w, d, h)],
+                    [clear(0, d, w, front_sink)],
+                    prefer={"sewer_max": int(rule("placement", "riser.sink_max")), "rank": rank},
+                    alt_group=group,
+                )
             )
-        )
     place = profile.get("laundry", {}).get("washer_place", "auto")
     if place in ("bathroom", "auto"):
         ww, wd, wh = size("washer")
@@ -387,13 +453,11 @@ def items_for(
                     not has_wardrobe_room
                     and profile.get("bedroom", {}).get("wardrobe") != "wardrobe_room"
                 ):
-                    items.append(
-                        wardrobe(ids, rid, int(rule("needs", f"wardrobe_width.{clothes}")))
-                    )
+                    items += wardrobes(ids, rid, int(rule("needs", f"wardrobe_width.{clothes}")))
             elif fn == "sleep_elderly":
                 for _ in range(max(elderly, 1)):
                     items += single_beds(ids, rid, "bed_single")
-                items.append(wardrobe(ids, rid, int(rule("needs", "wardrobe_width.few"))))
+                items += wardrobes(ids, rid, int(rule("needs", "wardrobe_width.few")))
             elif fn == "kids":
                 ages = kids_by_room.get(rid, [])
                 items += _kids_beds(ids, rid, ages, profile)
@@ -401,7 +465,7 @@ def items_for(
                 for a in ages:
                     if a >= desk_from:
                         items.append(desk(ids, rid, "kids_desk"))
-                items.append(wardrobe(ids, rid, int(rule("needs", "wardrobe_width.few"))))
+                items += wardrobes(ids, rid, int(rule("needs", "wardrobe_width.few")))
                 if "play" in profile.get("kids", {}).get("zones", []) and ages and min(ages) < 10:
                     z = int(rule("needs", "kids.play_zone"))
                     items.append(free_zone(ids, rid, "play", "kids_play", z, z))
@@ -414,7 +478,7 @@ def items_for(
                 if profile.get("living", {}).get("screen", "tv55") not in ("none", "projector"):
                     items.append(tv(ids, rid, s.id))
             elif fn == "dining":
-                items.append(dining(ids, rid, dining_seats, required="living" not in fns))
+                items += dining(ids, rid, dining_seats, required="living" not in fns)
             elif fn == "work":
                 items.append(desk(ids, rid))
             elif fn == "guest" and "living" not in fns:

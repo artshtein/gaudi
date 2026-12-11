@@ -7,7 +7,14 @@ from app.generator.analyze import analyze
 from app.generator.cases import build_case, case_ids
 from app.generator.context import make_context
 from app.generator.design import empty_design
-from app.generator.needs import ItemSpec, double_bed, items_for, passage, sleep_capacity
+from app.generator.needs import (
+    ItemSpec,
+    double_bed,
+    items_for,
+    passage,
+    room_passage,
+    sleep_capacity,
+)
 from app.generator.rules import rule
 from app.generator.zoning import choose, options, wants
 from app.llm.client import LlmClient
@@ -129,3 +136,44 @@ def test_notes_are_unique_and_shared_kids_room_is_named() -> None:
     o = options(ctx, plans)[0]
     assert len(o.notes) == len(set(o.notes))
     assert any(n.startswith("дети вместе в одной детской") for n in o.notes)
+
+
+def _groups(items: list[ItemSpec]) -> dict[str, list[ItemSpec]]:
+    out: dict[str, list[ItemSpec]] = {}
+    for it in items:
+        if it.alt_group:
+            out.setdefault(it.alt_group, []).append(it)
+    return out
+
+
+def test_alternatives_for_tight_rooms() -> None:
+    """Шкаф распашной или купе, стол со стульями с трёх или двух сторон,
+    раковина обычная или мини, ванна или душ разных размеров: одна группа, один предмет."""
+    ctx, plans = setup("demo-2k-54", "family_2kids_cat")
+    flat = [it for its in items_for(ctx, plans, options(ctx, plans)[0]).values() for it in its]
+    groups = _groups(flat)
+    wardrobe = next(g for g in groups.values() if g[0].type == "wardrobe")
+    assert {it.type for it in wardrobe} == {"wardrobe", "wardrobe_sliding"}
+    assert wardrobe[0].clears[0].d > wardrobe[1].clears[0].d, "перед купе проход меньше"
+    dining = next(g for g in groups.values() if g[0].type.startswith("dining"))
+    assert sorted(len(it.clears) for it in dining) == [2, 2, 3]
+    sinks = next(g for g in groups.values() if g[0].type == "bath_sink")
+    assert sinks[0].w > sinks[1].w and sinks[0].prefer["rank"] < sinks[1].prefer["rank"]
+    wash = next(g for g in groups.values() if g[0].type in ("bath", "shower"))
+    assert len(wash) == 3
+
+
+def test_room_passage_capped_in_bathroom() -> None:
+    ctx, plans = setup("demo-2k-54", "couple_euro2")
+    ctx.profile.setdefault("household", {})["elderly_count"] = 1
+    bath = next(p for p in plans.values() if p.room.type == "bathroom_combined")
+    room = next(p for p in plans.values() if p.room.type == "bedroom")
+    assert room_passage(room, ctx.profile) == rule("placement", "passage.elderly")
+    assert room_passage(bath, ctx.profile) == rule("placement", "passage.wet_max")
+
+
+def test_default_door_swing_into_rooms_and_out_of_bathrooms() -> None:
+    _, plans = setup("demo-2k-54", "couple_euro2")
+    doors = {p.room.type: [g.swing_in for g in p.gaps if g.kind == "door"] for p in plans.values()}
+    assert doors["bedroom"] == [True]
+    assert doors["bathroom_combined"] == [False]
