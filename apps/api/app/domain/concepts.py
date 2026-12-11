@@ -32,12 +32,13 @@ TONE_LABEL = {"light": "светлый", "medium": "средний", "dark": "т
 
 def with_collages(c: Concept) -> Concept:
     m = c["materials"]
+    images = c.get("images") or {}
     c = dict(c)
     c["collages"] = [
         {
             "room": room,
             "title": title,
-            "image": None,
+            "image": images.get(room),
             "callouts": [
                 {"x": SPOTS[i][0], "y": SPOTS[i][1], "label": m[k]} for i, k in enumerate(keys)
             ],

@@ -6,6 +6,8 @@
 # accents (none|some|bold), tiers (budget|mid|premium), mood, material_tags (id из q_materials),
 # palette [{hex, name, code}], materials {floor, walls, kitchen_fronts, backsplash, bath_tile,
 # textile, metal}, description (300-500 знаков).
+# Необязательно: images {moodboard, kitchen_living, bedroom, bathroom}, пути от apps/web/public
+# (например /concepts/scandi-warm/moodboard.jpg). Без них в коллаже плейсхолдер с выносками.
 # Коды NCS подобраны по оттенку на глаз: перед печатью листов сверить по веерам.
 
 concepts:

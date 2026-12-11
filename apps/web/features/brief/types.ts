@@ -39,7 +39,7 @@ export type Block = { id: string; title: string; show_if?: Rule; questions: Ques
 
 export type BriefConfig = {
   version: number
-  styles: { id: string; label: string }[]
+  styles: { id: string; label: string; image?: string | null }[]
   style_pairs: [string, string][]
   palette: { id: string; label: string; hex: string }[]
   blocks: Block[]

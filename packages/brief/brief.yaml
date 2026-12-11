@@ -5,7 +5,8 @@
 #   id, type (single|multi|scale|people|rooms|rank|palette|pairs|text), text, hint
 #   options: [{id, label, value?, image?, exclusive?, show_if?}]  value уходит в профиль вместо id
 #   options_from: styles|palette   варианты берутся из общего списка
-#   images: true                   у вариантов будут картинки (в MVP плейсхолдер)
+#   images: true                   у вариантов будут картинки: image у варианта или стиля, путь от public/
+#                                  (например /brief/q_finish_state/white_box.jpg); без image плейсхолдер
 #   limit                          максимум выбранных (multi, rank, palette)
 #   required: true                 нельзя пропустить и выбрать «на усмотрение»
 #   default / default_if           значение, если пропущено или «на усмотрение» (default_if: JSONLogic)

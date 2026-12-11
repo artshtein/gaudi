@@ -13,6 +13,7 @@ export function Choice({
   selected,
   onClick,
   image,
+  src,
   role = "radio",
   disabled,
   badge,
@@ -22,6 +23,8 @@ export function Choice({
   selected: boolean
   onClick: () => void
   image?: boolean
+  /** путь к картинке варианта из brief.yaml (поле image), без него плейсхолдер */
+  src?: string | null
   role?: "radio" | "checkbox"
   disabled?: boolean
   badge?: string
@@ -41,11 +44,15 @@ export function Choice({
         disabled && !selected && "opacity-40",
       )}
     >
-      {image && (
-        <span className="flex aspect-[4/3] w-full items-center justify-center bg-muted text-muted-foreground">
-          <ImageIcon className="size-6" aria-hidden />
-        </span>
-      )}
+      {image &&
+        (src ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={src} alt="" className="aspect-[4/3] w-full object-cover" />
+        ) : (
+          <span className="flex aspect-[4/3] w-full items-center justify-center bg-muted text-muted-foreground">
+            <ImageIcon className="size-6" aria-hidden />
+          </span>
+        ))}
       {swatch && (
         <span
           className="size-5 shrink-0 rounded-full border"

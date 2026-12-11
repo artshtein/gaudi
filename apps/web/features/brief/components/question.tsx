@@ -33,6 +33,7 @@ function Single({ q, value, onChange, ctx }: Props) {
           key={o.id}
           label={o.label}
           image={q.images}
+          src={o.image}
           selected={value === o.id}
           onClick={() => onChange(o.id)}
         />
@@ -59,6 +60,7 @@ function Multi({ q, value, onChange, ctx }: Props) {
           role="checkbox"
           label={o.label}
           image={q.images}
+          src={o.image}
           swatch={o.hex}
           selected={cur.includes(o.id)}
           disabled={full}
@@ -278,6 +280,7 @@ function Pairs({ q, value, onChange, ctx, cfg }: Props) {
             <Choice
               key={s}
               image
+              src={cfg.styles.find((x) => x.id === s)?.image}
               label={label(s)}
               selected={cur[i] === s}
               onClick={() => {
