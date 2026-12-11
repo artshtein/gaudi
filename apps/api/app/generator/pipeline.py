@@ -7,14 +7,24 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+import pymupdf
+
 from app.domain.sheets import sheets_for
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
-from app.generator.drawing.sheet import SheetMeta, new_document
-from app.generator.sheets import sheet_list, title
+from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
+from app.generator.sheets import measure, sheet_list, title
 from app.llm.client import LlmClient
 
-RENDERED = {"1", "2"}  # какие листы из SPEC 14 генератор уже умеет
+RENDERED = {"1", "2", "3"}  # какие листы из SPEC 14 генератор уже умеет
+
+
+def field_rect() -> pymupdf.Rect:
+    """Поле чертежа стандартного листа (для подбора масштаба до отрисовки)."""
+    probe = new_document()
+    _, lay = new_sheet(probe, SheetMeta(1, 1, "", None, "", "", ""))
+    probe.close()
+    return lay.field
 
 
 @dataclass
@@ -45,11 +55,13 @@ def generate(
     doc = new_document()
     concept_name = str(ctx.concept.get("name", ""))
 
-    def meta(n: int, t: str) -> SheetMeta:
-        return SheetMeta(n, len(pages), t, None, ctx.code, concept_name, ctx.date)
+    def meta(n: int, t: str, scale: int | None = None) -> SheetMeta:
+        return SheetMeta(n, len(pages), t, scale, ctx.code, concept_name, ctx.date)
 
     title.render(doc, ctx, meta(1, title.TITLE))
     sheet_list.render(doc, ctx, meta(2, sheet_list.TITLE), plan)
+    scale = measure.scale_for(ctx, field_rect())
+    soft = measure.render(doc, ctx, meta(3, measure.TITLE, scale))
     doc.subset_fonts()
     pdf = doc.tobytes(garbage=3, deflate=True)
     doc.close()
@@ -64,7 +76,7 @@ def generate(
             {"number": s["number"], "title": s["title"], "rendered": s["rendered"]} for s in plan
         ],
         "hard_violations": [],
-        "soft": [],
+        "soft": soft,
         "designer_todo": design.designer_todo,
         "llm": design.generator.llm.model_dump(),
         "ms": int((time.monotonic() - t0) * 1000),

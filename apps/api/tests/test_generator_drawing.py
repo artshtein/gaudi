@@ -90,3 +90,40 @@ def test_preview_png() -> None:
     new_sheet(doc, meta())
     pngs = preview_png(doc.tobytes(), dpi=40)
     assert len(pngs) == 1 and pngs[0][:4] == b"\x89PNG"
+
+
+def test_path_with_hole_and_rotated_text() -> None:
+    from app.generator.drawing.primitives import Path, arc_points
+
+    ring = [(0, 0), (4000, 0), (4000, 3000), (0, 3000)]
+    hole = [(200, 200), (3800, 200), (3800, 2800), (200, 2800)]
+    d = Drawing(
+        [
+            Path([ring, hole], "wall_bearing"),
+            Text((100, 1500), "3600", 2.5, anchor="middle", angle=90),
+            Poly(arc_points((0, 0), 900, 0, 1.5708), "thin", closed=False),
+        ]
+    )
+    svg = to_svg(d, 50)
+    assert 'fill-rule="evenodd"' in svg and "rotate(-90" in svg
+    doc = new_document()
+    page, layout = new_sheet(doc, meta())
+    place(page, d, layout.field, 50)
+    p = pymupdf.open("pdf", doc.tobytes())[0]
+    fills = [g for g in p.get_drawings() if g.get("fill") and g.get("even_odd")]
+    assert fills, "контур с дырой залит по even-odd"
+    vertical = [
+        b
+        for b in p.get_text("dict")["blocks"]
+        if b.get("lines") and b["lines"][0]["dir"] == (0.0, -1.0)
+    ]
+    assert vertical, "текст размера по вертикальной стене повёрнут снизу вверх"
+
+
+def test_arc_points_ends() -> None:
+    from math import pi
+
+    from app.generator.drawing.primitives import arc_points
+
+    pts = arc_points((0, 0), 1000, 0, pi / 2, steps=4)
+    assert pts[0] == (1000, 0) and pts[-1] == (0, 1000) and len(pts) == 5

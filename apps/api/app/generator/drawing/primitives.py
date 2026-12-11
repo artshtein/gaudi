@@ -23,6 +23,14 @@ class Poly:
 
 
 @dataclass(frozen=True)
+class Path:
+    """Несколько замкнутых контуров одной фигурой, заливка even-odd (стена с проёмами и дырами)."""
+
+    rings: list[list[P]]
+    style: str = "thin"
+
+
+@dataclass(frozen=True)
 class Circle:
     center: P
     r: int
@@ -37,9 +45,10 @@ class Text:
     style: str = "text"
     anchor: Anchor = "start"
     bold: bool = False
+    angle: float = 0  # градусы против часовой стрелки на листе; 90 = текст снизу вверх
 
 
-Item = Line | Poly | Circle | Text
+Item = Line | Poly | Path | Circle | Text
 
 
 @dataclass
@@ -61,6 +70,9 @@ class Drawing:
             elif isinstance(it, Poly):
                 xs += [p[0] for p in it.points]
                 ys += [p[1] for p in it.points]
+            elif isinstance(it, Path):
+                xs += [p[0] for r in it.rings for p in r]
+                ys += [p[1] for r in it.rings for p in r]
             elif isinstance(it, Circle):
                 xs += [it.center[0] - it.r, it.center[0] + it.r]
                 ys += [it.center[1] - it.r, it.center[1] + it.r]
@@ -70,3 +82,16 @@ class Drawing:
         if not xs:
             return None
         return (min(xs), min(ys), max(xs), max(ys))
+
+
+def arc_points(center: P, r: int, a0: float, a1: float, steps: int = 16) -> list[P]:
+    """Точки дуги окружности от угла a0 до a1 (радианы, в координатах модели)."""
+    from math import cos, sin
+
+    return [
+        (
+            round(center[0] + r * cos(a0 + (a1 - a0) * i / steps)),
+            round(center[1] + r * sin(a0 + (a1 - a0) * i / steps)),
+        )
+        for i in range(steps + 1)
+    ]

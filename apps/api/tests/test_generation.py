@@ -23,14 +23,20 @@ def test_generate_all_cases(template: str, family: str) -> None:
     pkg = build_case(template, family)
     r = generate(pkg, LlmClient(NO_LLM), order_id="0f0e0d0c-0000-4000-8000-000000000000")
     doc = pymupdf.open("pdf", r.pdf)
-    assert doc.page_count == r.report["pages"] == 2
+    assert doc.page_count == r.report["pages"] == 3
     text = doc[0].get_text()
-    assert "Дизайн-проект" in text and "Лист 1 из 2" in text and "0F0E0D0C" in text
+    assert "Дизайн-проект" in text and "Лист 1 из 3" in text and "0F0E0D0C" in text
     assert pkg["concept"]["name"] in text
     assert r.report["hard_violations"] == []
     assert r.design.order_id.startswith("0f0e0d0c")
     sheets = {s["number"]: s["rendered"] for s in r.report["sheets"]}
-    assert sheets["1"] and sheets["2"] and not sheets["31"]
+    assert sheets["1"] and sheets["2"] and sheets["3"] and not sheets["31"]
+    assert r.report["soft"] == []
+    plan = doc[2].get_text()
+    assert "Обмерный план" in plan and "Экспликация помещений" in plan and "1:50" in plan
+    model = pkg["apartment"]["model"]
+    for room in model["rooms"]:
+        assert room["name"] in plan
 
 
 def test_no_client_pii_in_pdf() -> None:
@@ -75,7 +81,7 @@ def test_order_queues_job_and_worker_builds_versions(client, make_client, s3) ->
     generation.run(str(jobs[0].id))
     d = op.get(f"{API}/admin/orders/{oid}/design").json()
     assert d["job"]["status"] == "done" and d["design"]["version"] == 1
-    assert d["design"]["pdf_url"] and d["design"]["report"]["pages"] == 2
+    assert d["design"]["pdf_url"] and d["design"]["report"]["pages"] == 3
     pdf = storage.get_bytes(f"designs/{oid}/v1.pdf")
     assert pdf.startswith(b"%PDF")
 

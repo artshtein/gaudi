@@ -1,8 +1,11 @@
 """Вывод чертежа на страницу PDF в заданном масштабе (1:scale), по центру области."""
 
+from math import cos, radians, sin
+from typing import Any
+
 import pymupdf
 
-from app.generator.drawing.primitives import Circle, Drawing, Line, Poly, Text
+from app.generator.drawing.primitives import Circle, Drawing, Line, Path, Poly, Text
 from app.generator.drawing.style import PT_PER_MM, Style, font_path, rgb, style
 
 SCALES = (50, 75, 100)
@@ -62,6 +65,9 @@ def place(page: pymupdf.Page, d: Drawing, area: pymupdf.Rect, scale: int) -> Non
             shape.draw_polyline(
                 [pt(p) for p in it.points] + ([pt(it.points[0])] if it.closed else [])
             )
+        elif isinstance(it, Path):
+            for ring in it.rings:
+                shape.draw_polyline([pt(p) for p in ring] + [pt(ring[0])])
         elif isinstance(it, Circle):
             shape.draw_circle(pt(it.center), it.r * k)
         kw = _stroke_kwargs(st)
@@ -71,6 +77,7 @@ def place(page: pymupdf.Page, d: Drawing, area: pymupdf.Rect, scale: int) -> Non
             width=kw["width"],
             dashes=kw["dashes"],
             closePath=False,
+            even_odd=isinstance(it, Path),
         )
     shape.commit()
 
@@ -79,12 +86,22 @@ def place(page: pymupdf.Page, d: Drawing, area: pymupdf.Rect, scale: int) -> Non
             size = it.size_mm * PT_PER_MM
             p = pt(it.at)
             tw = text_width_pt(it.text, size, it.bold)
-            dx = {"start": 0.0, "middle": -tw / 2, "end": -tw}[it.anchor]
+            shift = {"start": 0.0, "middle": -tw / 2, "end": -tw}[it.anchor]
+            a = radians(it.angle)
+            # направление строки на листе (ось Y вниз): угол против часовой
+            ux, uy = cos(a), -sin(a)
+            start = pymupdf.Point(p.x + ux * shift, p.y + uy * shift)
             st = style(it.style)
+            tkw: dict[str, Any] = {}
+            if it.angle % 90 == 0:
+                tkw["rotate"] = int(it.angle) % 360
+            else:
+                tkw["morph"] = (start, pymupdf.Matrix(it.angle))
             page.insert_text(
-                pymupdf.Point(p.x + dx, p.y),
+                start,
                 it.text,
                 fontsize=size,
                 fontname=FONTS[it.bold][0],
                 color=rgb(st.fill or "#000000"),
+                **tkw,
             )

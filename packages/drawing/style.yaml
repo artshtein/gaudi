@@ -36,4 +36,12 @@ styles:                 # stroke и fill: цвет или null; width: толщ�
   riser_sewer: { stroke: "#000000", width: 0.18, fill: "#9a9a9a" }
   vent: { stroke: "#000000", width: 0.18, fill: "#000000" }
   panel: { stroke: "#000000", width: 0.18, fill: "#c8d84a" }
+  panel_low: { stroke: "#000000", width: 0.18, fill: "#bae6fd" }
+  riser_water: { stroke: "#000000", width: 0.18, fill: "#1f2937" }
+  gas: { stroke: "#000000", width: 0.18, fill: "#fde68a" }
+  column: { stroke: "#000000", width: 0.25, fill: "#6b6b6b" }
+  opening: { stroke: "#000000", width: 0.25, fill: null }
+  swing: { stroke: "#000000", width: 0.13, fill: null, dash: [1.5, 1] }
+  paper: { stroke: null, width: 0, fill: "#ffffff" }
+  muted_text: { stroke: null, width: 0, fill: "#555555" }
   text: { stroke: null, width: 0, fill: "#000000" }
