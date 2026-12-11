@@ -1,0 +1,51 @@
+# Расстановка и эргономика (docs/GENERATOR.md 3.1, 6.1). Каждое число с источником.
+# Источники: docs/research/designer_process.md, раздел 4.
+
+passage:
+  min: { value: 600, unit: мм, source: "https://t-j.ru/design-checklist/" }
+  target: { value: 800, unit: мм, source: "https://t-j.ru/design-checklist/", note: "комфортно 700-900" }
+  elderly: { value: 1000, unit: мм, source: "https://fb.ru/article/259037/planirovka-spalni-obustraivaem-komnatu-dlya-sna-pravilno" }
+
+bed:
+  side_clear: { value: 600, unit: мм, source: "https://fb.ru/article/259037/planirovka-spalni-obustraivaem-komnatu-dlya-sna-pravilno", note: "двуспальная с двух сторон, односпальная с одной" }
+  foot_clear: { value: 700, unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/" }
+
+wardrobe:
+  depth: { value: 600, unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/" }
+  depth_narrow: { value: 450, unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/" }
+  front_clear_hinged: { value: 700, unit: мм, source: "https://fb.ru/article/259037/planirovka-spalni-obustraivaem-komnatu-dlya-sna-pravilno" }
+  front_clear_sliding: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+
+kitchen:
+  counter_h: { value: 900, unit: мм, source: "https://www.cian.ru/stati-gramotnaja-ergonomika-kuhni-za-8-shagov-343227/", note: "850-900" }
+  tier_gap: { value: 600, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "450-600, меньше 450 нельзя" }
+  sink_hob_min: { value: 400, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "комфортно ~800" }
+  sink_fridge_min: { value: 400, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
+  triangle_side_min: { value: 900, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
+  triangle_side_max: { value: 1500, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
+  aisle_one_cook: { value: 1060, unit: мм, source: "https://www.cian.ru/stati-gramotnaja-ergonomika-kuhni-za-8-shagov-343227/" }
+  island_clear: { value: 1000, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "1000-1500" }
+  module_step: { value: 50, unit: мм, source: "нужно подтверждение Влада", note: "модули 150-900" }
+
+dining:
+  per_person_w: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+  chair_clear: { value: 750, unit: мм, source: "нужно подтверждение Влада", note: "от края стола до стены, 750-900" }
+
+bathroom:
+  front_of_toilet: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+  front_of_sink: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+  front_of_bath: { value: 700, unit: мм, source: "нужно подтверждение Влада" }
+  toilet_axis_from_wall: { value: 400, unit: мм, source: "нужно подтверждение Влада", note: "350-400" }
+
+riser:
+  sink_max: { value: 3000, unit: мм, source: "нужно подтверждение Влада", note: "GENERATOR §11 вопрос 1; уклон канализации" }
+  toilet_max: { value: 1000, unit: мм, source: "нужно подтверждение Влада", note: "без насоса" }
+  washer_max: { value: 3000, unit: мм, source: "нужно подтверждение Влада" }
+  dishwasher_max: { value: 2000, unit: мм, source: "нужно подтверждение Влада" }
+
+window:
+  furniture_max_h: { value: 900, unit: мм, source: "https://t-j.ru/design-checklist/", note: "мебель не мешает открыванию окна" }
+
+solver:
+  variants: { value: 8, unit: шт, source: "docs/GENERATOR.md 3.1" }
+  room_time_limit_s: { value: 5, unit: с, source: "docs/GENERATOR.md 3.1" }

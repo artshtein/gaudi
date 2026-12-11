@@ -1,0 +1,17 @@
+# Типоразмеры мебели по умолчанию (docs/GENERATOR.md шаг 2). Ширина × глубина × высота, мм.
+# Состав по помещениям и выбор по профилю появятся на этапе G2.
+
+furniture:
+  bed_double: { value: [1600, 2000, 1000], unit: мм, source: "нужно подтверждение Влада", note: "спальное место 160×200 плюс изголовье" }
+  bed_single: { value: [900, 2000, 900], unit: мм, source: "нужно подтверждение Влада" }
+  bedside: { value: [450, 400, 550], unit: мм, source: "нужно подтверждение Влада" }
+  wardrobe: { value: [1800, 600, 2400], unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/", note: "глубина 600" }
+  sofa_3: { value: [2200, 950, 850], unit: мм, source: "нужно подтверждение Влада" }
+  sofa_2: { value: [1700, 900, 850], unit: мм, source: "нужно подтверждение Влада" }
+  dining_4: { value: [1200, 800, 750], unit: мм, source: "нужно подтверждение Влада" }
+  desk: { value: [1200, 600, 750], unit: мм, source: "нужно подтверждение Влада" }
+  tv_unit: { value: [1800, 400, 500], unit: мм, source: "нужно подтверждение Влада" }
+  kids_bed: { value: [900, 1900, 900], unit: мм, source: "нужно подтверждение Влада" }
+  washer: { value: [600, 600, 850], unit: мм, source: "нужно подтверждение Влада" }
+  fridge: { value: [600, 650, 2000], unit: мм, source: "нужно подтверждение Влада" }
+  hallway_wardrobe: { value: [1200, 450, 2400], unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/", note: "узкий шкаф 450" }

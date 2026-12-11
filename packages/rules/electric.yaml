@@ -1,0 +1,48 @@
+# Электрика и свет (docs/GENERATOR.md 3.2). Каждое число с источником.
+# Формат листа: {value, unit, source, note?}. Высоты: мм от чистового пола до центра.
+# Источники: docs/research/designer_process.md, раздел 3.
+# «нужно подтверждение Влада» значит: число ходовое, но в источниках не подтверждено.
+
+socket:
+  default_h: { value: 300, unit: мм, source: "https://t-j.ru/guide/socket/" }
+  desk_h: { value: 900, unit: мм, source: "https://t-j.ru/guide/socket/" }
+  bedside_h: { value: 650, unit: мм, source: "https://t-j.ru/guide/socket/", note: "650-700, или 300 у тумбы" }
+  kitchen_counter_h: { value: 1050, unit: мм, source: "https://t-j.ru/guide/socket/", note: "1000-1050 от пола при столешнице 900" }
+  builtin_appliance_h: { value: 300, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "100-300, в соседнем модуле, не за прибором" }
+  hood_above_counter: { value: 1100, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "над столешницей" }
+  tv_wall_h: { value: 1100, unit: мм, source: "нужно подтверждение Влада", note: "за настенным ТВ, 1000-1200" }
+  from_corner_min: { value: 100, unit: мм, source: "https://t-j.ru/guide/socket/", note: "от угла, наличника, откоса" }
+  from_water_min: { value: 600, unit: мм, source: "https://t-j.ru/guide/socket/", note: "от ванны, душа, смесителя; СП 256.1325800.2016 по iEK" }
+  from_sink_kitchen_min: { value: 300, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
+  from_gas_pipe_min: { value: 500, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "другой гид Т-Ж даёт 400; берём больше" }
+
+count:
+  room_per_perimeter_m: { value: 3, unit: м, source: "https://t-j.ru/guide/socket/", note: "не меньше одной розетки на 3 м периметра" }
+  corridor_per_area_m2: { value: 10, unit: м², source: "https://t-j.ru/guide/socket/" }
+  kitchen_counter_min: { value: 4, unit: шт, source: "https://t-j.ru/guide/socket/", note: "сдвоенная на кухне считается за две" }
+  per_window: { value: 2, unit: шт, source: "https://skillbox.ru/media/design/sdelat-i-pozhalet-realnye-oshibki-v-dizayne-interera/" }
+  tv_power: { value: 2, unit: шт, source: "https://t-j.ru/guide/socket/", note: "плюс ТВ и LAN" }
+  bedside_each_side: { value: 2, unit: шт, source: "https://t-j.ru/design-checklist/" }
+  desk_power: { value: 3, unit: шт, source: "нужно подтверждение Влада", note: "плюс LAN" }
+
+switch:
+  h: { value: 900, unit: мм, source: "https://realty.rbc.ru/news/641036e59a794772d22de18f" }
+  from_casing_min: { value: 100, unit: мм, source: "https://t-j.ru/guide/socket/" }
+  max_keys: { value: 2, unit: шт, source: "https://t-j.ru/design-checklist/", note: "трёхклавишных нет" }
+  from_water_min: { value: 600, unit: мм, source: "https://realty.rbc.ru/news/641036e59a794772d22de18f" }
+  pass_corridor_min_len: { value: 4000, unit: мм, source: "нужно подтверждение Влада", note: "длиннее этого коридор получает проходные" }
+
+safety:
+  rcd_wet_ma: { value: 30, unit: мА, source: "https://t-j.ru/guide/socket/", note: "ванная, санузел, кухня, стиральная машина" }
+  ip_wet: { value: IP44, unit: "", source: "https://t-j.ru/guide/socket/" }
+
+light:
+  cct_rest_k: { value: 2700, unit: K, source: "https://t-j.ru/design-checklist/", note: "спальня, гостиная 2700-3000" }
+  cct_kitchen_bath_k: { value: 3500, unit: K, source: "https://t-j.ru/design-checklist/", note: "3000-4000" }
+  cct_work_k: { value: 4000, unit: K, source: "https://t-j.ru/design-checklist/" }
+  min_scenarios_per_room: { value: 2, unit: шт, source: "https://skillbox.ru/media/design/sdelat-i-pozhalet-realnye-oshibki-v-dizayne-interera/" }
+  pendant_above_counter_min: { value: 750, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
+  spot_from_wall: { value: 500, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "450-600 в узкой кухне" }
+  lux_living: { value: 150, unit: лк, source: "СП 52.13330.2011, прил. К, п. 79", note: "сверить с редакцией 2016" }
+  lux_kitchen: { value: 150, unit: лк, source: "СП 52.13330.2011, прил. К, п. 80" }
+  lux_corridor_bath: { value: 50, unit: лк, source: "СП 52.13330.2011, прил. К, п. 81" }

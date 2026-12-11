@@ -37,7 +37,7 @@ dev-web:
 	$(WEB) pnpm dev
 
 gen:
-	$(API) uv run python scripts/export_openapi.py
+	$(API) uv run python scripts/export_openapi.py && uv run python scripts/rules_checklist.py
 	$(WEB) pnpm gen:api
 
 check: check-api check-web
@@ -63,3 +63,4 @@ migration:
 
 recog-eval:
 	@echo "Распознавание появится на этапе 6 (docs/SPEC.md, раздел 6)" && exit 1
+

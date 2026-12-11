@@ -42,9 +42,8 @@
   - тесты: pytest 91, vitest 28, e2e 20 (full-journey.spec.ts: весь путь до заказа и заказ в админке; admin.spec.ts: доступ, очередь планов, шаблоны, обмерщики)
 
 ## Дальше
-- [ ] G0: packages/design-schema (DesignModel v1), миграция designs/generation_jobs/llm_calls, app/llm (клиент DeepSeek, кеш, replay, llm_payload без ПДн), packages/rules, packages/drawing (стиль, шрифты PT Sans, рамка, штамп), PDF через WeasyPrint, scripts/delegate/imagegen.py, make gen-eval
+- [ ] G0: packages/design-schema (DesignModel v1), миграция designs/generation_jobs/llm_calls, app/llm (клиент DeepSeek, кеш, replay, llm_payload без ПДн), packages/rules, packages/drawing (стиль, шрифты PT Sans, рамка, штамп), PDF через PyMuPDF, make gen-eval
 - [ ] Влад: чек-лист правил docs/generator/rules-checklist.md, эталон оформления листа, расстояния от стояка (GENERATOR §11)
-- [ ] Картинки концепций и вариантов анкеты делегированием ChatGPT (параллельно G1-G5)
 - [ ] Артём добавляет фронтендера в репозиторий (Settings → Collaborators, роль Write)
 - [ ] Письма «Заказ принят» клиенту и команде (P1, нужен почтовый провайдер)
 - [ ] Админка P1: пользователи и проекты, воронка
@@ -56,7 +55,7 @@
 ## Решения и грабли
 - Генератор первым, распознавание позже: на пилоте планы обводит инженер в админке (решение Артёма 11.12). Каталог мебели в v1 заглушка
 - DeepSeek (OpenAI-совместимый API): модели deepseek-flash и deepseek-v4-pro, обе рассуждают перед ответом (1-2 тыс. токенов на короткий вопрос), JSON-режим работает. Ключ в infra/.env и apps/api/.env
-- Картинки: `codex exec` + встроенный image_gen через вход ChatGPT, без ключа OpenAI. Проверено: ~1 мин и ~50 тыс. токенов Codex на картинку, PNG 1448×1086
+- Картинки сайта и библиотеки делает фронтендер (решение 11.12). Если картинка понадобится функционалу: `codex exec` + встроенный image_gen через вход ChatGPT, ~1 мин на картинку
 - Фронт и API на одном origin через rewrites Next.js, см. docs/adr/0001
 - shadcn теперь на Base UI: кнопка-ссылка через `render={<Link />}`; init поставил пакет `cn` вместо clsx + tailwind-merge, заменено
 - openapi-typescript без `--default-non-nullable false` делает поля с default обязательными

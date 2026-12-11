@@ -1,0 +1,1039 @@
+{
+  "$defs": {
+    "Ceiling": {
+      "additionalProperties": false,
+      "properties": {
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "paint",
+            "stretch",
+            "gkl"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "level_mm": {
+          "exclusiveMinimum": 0,
+          "title": "Level Mm",
+          "type": "integer"
+        },
+        "cove": {
+          "default": false,
+          "title": "Cove",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "room_id",
+        "type",
+        "level_mm"
+      ],
+      "title": "Ceiling",
+      "type": "object"
+    },
+    "Color": {
+      "additionalProperties": false,
+      "properties": {
+        "hex": {
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "title": "Hex",
+          "type": "string"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code"
+        }
+      },
+      "required": [
+        "hex"
+      ],
+      "title": "Color",
+      "type": "object"
+    },
+    "Electric": {
+      "additionalProperties": false,
+      "properties": {
+        "sockets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Socket"
+          },
+          "title": "Sockets",
+          "type": "array"
+        },
+        "switches": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Switch"
+          },
+          "title": "Switches",
+          "type": "array"
+        },
+        "lights": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Light"
+          },
+          "title": "Lights",
+          "type": "array"
+        },
+        "groups": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "title": "Groups",
+          "type": "array"
+        }
+      },
+      "title": "Electric",
+      "type": "object"
+    },
+    "Floor": {
+      "additionalProperties": false,
+      "properties": {
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "material": {
+          "title": "Material",
+          "type": "string"
+        },
+        "direction_deg": {
+          "default": 0,
+          "enum": [
+            0,
+            90
+          ],
+          "title": "Direction Deg",
+          "type": "integer"
+        },
+        "warm": {
+          "default": false,
+          "title": "Warm",
+          "type": "boolean"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        }
+      },
+      "required": [
+        "room_id",
+        "material"
+      ],
+      "title": "Floor",
+      "type": "object"
+    },
+    "Furniture": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "zone_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Zone Id"
+        },
+        "position": {
+          "$ref": "#/$defs/Point",
+          "description": "левый верхний угол до поворота, мм"
+        },
+        "rotation": {
+          "default": 0,
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "title": "Rotation",
+          "type": "integer"
+        },
+        "size": {
+          "$ref": "#/$defs/Size3"
+        },
+        "against_wall": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Against Wall"
+        },
+        "tiers": {
+          "$ref": "#/$defs/Tiers",
+          "default": {
+            "budget": "",
+            "mid": "",
+            "premium": ""
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "room_id",
+        "position",
+        "size"
+      ],
+      "title": "Furniture",
+      "type": "object"
+    },
+    "GeneratorInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "default": "0.1.0",
+          "title": "Version",
+          "type": "string"
+        },
+        "seed": {
+          "default": 42,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "llm": {
+          "$ref": "#/$defs/LlmUsage",
+          "default": {
+            "provider": "none",
+            "calls": 0,
+            "tokens": 0
+          }
+        }
+      },
+      "title": "GeneratorInfo",
+      "type": "object"
+    },
+    "Group": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "sockets",
+            "light",
+            "appliance"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "rcd_ma": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rcd Ma"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "title": "Group",
+      "type": "object"
+    },
+    "Kitchen": {
+      "additionalProperties": false,
+      "properties": {
+        "layout": {
+          "enum": [
+            "linear",
+            "corner",
+            "u",
+            "parallel",
+            "island"
+          ],
+          "title": "Layout",
+          "type": "string"
+        },
+        "run": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/KitchenModule"
+          },
+          "title": "Run",
+          "type": "array"
+        },
+        "counter_h": {
+          "default": 900,
+          "title": "Counter H",
+          "type": "integer"
+        },
+        "upper_h": {
+          "default": 720,
+          "title": "Upper H",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "layout"
+      ],
+      "title": "Kitchen",
+      "type": "object"
+    },
+    "KitchenModule": {
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "title": "Module",
+          "type": "string"
+        },
+        "w": {
+          "exclusiveMinimum": 0,
+          "title": "W",
+          "type": "integer"
+        },
+        "wall": {
+          "title": "Wall",
+          "type": "string"
+        },
+        "offset": {
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "module",
+        "w",
+        "wall",
+        "offset"
+      ],
+      "title": "KitchenModule",
+      "type": "object"
+    },
+    "Light": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "ceiling",
+            "spot",
+            "pendant",
+            "track",
+            "wall",
+            "led_strip",
+            "floor"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/Point"
+        },
+        "scenario": {
+          "default": "general",
+          "enum": [
+            "general",
+            "work",
+            "local",
+            "evening"
+          ],
+          "title": "Scenario",
+          "type": "string"
+        },
+        "cct_k": {
+          "default": 3000,
+          "maximum": 6500,
+          "minimum": 2200,
+          "title": "Cct K",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "room_id",
+        "kind",
+        "position"
+      ],
+      "title": "Light",
+      "type": "object"
+    },
+    "LlmUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "default": "none",
+          "title": "Provider",
+          "type": "string"
+        },
+        "calls": {
+          "default": 0,
+          "title": "Calls",
+          "type": "integer"
+        },
+        "tokens": {
+          "default": 0,
+          "title": "Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "LlmUsage",
+      "type": "object"
+    },
+    "Note": {
+      "additionalProperties": false,
+      "properties": {
+        "sheet": {
+          "title": "Sheet",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sheet",
+        "text"
+      ],
+      "title": "Note",
+      "type": "object"
+    },
+    "Partition": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/Point"
+        },
+        "end": {
+          "$ref": "#/$defs/Point"
+        },
+        "thickness": {
+          "exclusiveMinimum": 0,
+          "title": "Thickness",
+          "type": "integer"
+        },
+        "kind": {
+          "default": "gkl",
+          "enum": [
+            "gkl",
+            "wardrobe"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "start",
+        "end",
+        "thickness"
+      ],
+      "title": "Partition",
+      "type": "object"
+    },
+    "Plumbing": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "fixture": {
+          "enum": [
+            "sink",
+            "toilet",
+            "shower",
+            "bath",
+            "washer",
+            "dishwasher",
+            "kitchen_sink",
+            "boiler"
+          ],
+          "title": "Fixture",
+          "type": "string"
+        },
+        "position": {
+          "$ref": "#/$defs/Point"
+        },
+        "riser_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Riser Id"
+        },
+        "outlet_h": {
+          "minimum": 0,
+          "title": "Outlet H",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "fixture",
+        "position",
+        "outlet_h"
+      ],
+      "title": "Plumbing",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Point",
+      "type": "object"
+    },
+    "Size3": {
+      "additionalProperties": false,
+      "properties": {
+        "w": {
+          "exclusiveMinimum": 0,
+          "title": "W",
+          "type": "integer"
+        },
+        "d": {
+          "exclusiveMinimum": 0,
+          "title": "D",
+          "type": "integer"
+        },
+        "h": {
+          "exclusiveMinimum": 0,
+          "title": "H",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "w",
+        "d",
+        "h"
+      ],
+      "title": "Size3",
+      "type": "object"
+    },
+    "Skirting": {
+      "additionalProperties": false,
+      "properties": {
+        "wall_id": {
+          "title": "Wall Id",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "h": {
+          "exclusiveMinimum": 0,
+          "title": "H",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wall_id",
+        "type",
+        "h"
+      ],
+      "title": "Skirting",
+      "type": "object"
+    },
+    "Socket": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "wall_id": {
+          "title": "Wall Id",
+          "type": "string"
+        },
+        "offset": {
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "h": {
+          "minimum": 0,
+          "title": "H",
+          "type": "integer"
+        },
+        "count": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "ip": {
+          "default": "IP20",
+          "enum": [
+            "IP20",
+            "IP44"
+          ],
+          "title": "Ip",
+          "type": "string"
+        },
+        "purpose": {
+          "default": "general",
+          "enum": [
+            "bedside",
+            "desk",
+            "tv",
+            "kitchen_counter",
+            "appliance",
+            "general",
+            "window",
+            "router",
+            "vacuum",
+            "washer",
+            "boiler",
+            "ac",
+            "lan",
+            "tv_antenna"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "why": {
+          "default": "",
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "room_id",
+        "wall_id",
+        "offset",
+        "h"
+      ],
+      "title": "Socket",
+      "type": "object"
+    },
+    "Switch": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "wall_id": {
+          "title": "Wall Id",
+          "type": "string"
+        },
+        "offset": {
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "h": {
+          "default": 900,
+          "title": "H",
+          "type": "integer"
+        },
+        "keys": {
+          "default": 1,
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Keys",
+          "type": "integer"
+        },
+        "kind": {
+          "default": "single",
+          "enum": [
+            "single",
+            "pass",
+            "cross",
+            "master"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "controls": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Controls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "room_id",
+        "wall_id",
+        "offset"
+      ],
+      "title": "Switch",
+      "type": "object"
+    },
+    "Tiers": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "default": "",
+          "title": "Budget",
+          "type": "string"
+        },
+        "mid": {
+          "default": "",
+          "title": "Mid",
+          "type": "string"
+        },
+        "premium": {
+          "default": "",
+          "title": "Premium",
+          "type": "string"
+        }
+      },
+      "title": "Tiers",
+      "type": "object"
+    },
+    "WallFinish": {
+      "additionalProperties": false,
+      "properties": {
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "wall_id": {
+          "title": "Wall Id",
+          "type": "string"
+        },
+        "material": {
+          "title": "Material",
+          "type": "string"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Color"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "area_m2": {
+          "minimum": 0,
+          "title": "Area M2",
+          "type": "number"
+        },
+        "tile_h": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tile H"
+        }
+      },
+      "required": [
+        "room_id",
+        "wall_id",
+        "material",
+        "area_m2"
+      ],
+      "title": "WallFinish",
+      "type": "object"
+    },
+    "Zone": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "sleep",
+            "living",
+            "dining",
+            "work",
+            "kids_play",
+            "storage",
+            "kitchen_work",
+            "entry"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "polygon": {
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "minItems": 3,
+          "title": "Polygon",
+          "type": "array"
+        },
+        "why": {
+          "default": "",
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "room_id",
+        "kind",
+        "polygon"
+      ],
+      "title": "Zone",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "order_id": {
+      "title": "Order Id",
+      "type": "string"
+    },
+    "apartment_version": {
+      "title": "Apartment Version",
+      "type": "integer"
+    },
+    "profile_version": {
+      "title": "Profile Version",
+      "type": "integer"
+    },
+    "concept_slug": {
+      "title": "Concept Slug",
+      "type": "string"
+    },
+    "zones": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Zone"
+      },
+      "title": "Zones",
+      "type": "array"
+    },
+    "partitions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Partition"
+      },
+      "title": "Partitions",
+      "type": "array"
+    },
+    "furniture": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Furniture"
+      },
+      "title": "Furniture",
+      "type": "array"
+    },
+    "kitchen": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Kitchen"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "electric": {
+      "$ref": "#/$defs/Electric",
+      "default": {
+        "sockets": [],
+        "switches": [],
+        "lights": [],
+        "groups": []
+      }
+    },
+    "floors": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Floor"
+      },
+      "title": "Floors",
+      "type": "array"
+    },
+    "ceilings": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Ceiling"
+      },
+      "title": "Ceilings",
+      "type": "array"
+    },
+    "skirting": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Skirting"
+      },
+      "title": "Skirting",
+      "type": "array"
+    },
+    "walls_finish": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/WallFinish"
+      },
+      "title": "Walls Finish",
+      "type": "array"
+    },
+    "plumbing": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Plumbing"
+      },
+      "title": "Plumbing",
+      "type": "array"
+    },
+    "notes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Note"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "site_checks": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Site Checks",
+      "type": "array"
+    },
+    "designer_todo": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Designer Todo",
+      "type": "array"
+    },
+    "generator": {
+      "$ref": "#/$defs/GeneratorInfo",
+      "default": {
+        "version": "0.1.0",
+        "seed": 42,
+        "llm": {
+          "calls": 0,
+          "provider": "none",
+          "tokens": 0
+        }
+      }
+    }
+  },
+  "required": [
+    "order_id",
+    "apartment_version",
+    "profile_version",
+    "concept_slug"
+  ],
+  "title": "DesignModel v1 (мм, ось Y вниз)",
+  "type": "object",
+  "$id": "https://gaudi/design.schema.json"
+}
