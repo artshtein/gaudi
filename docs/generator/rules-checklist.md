@@ -47,6 +47,7 @@
 
 | Правило | Значение | Пояснение | Источник | Согласен / поправка |
 |---|---|---|---|---|
+| `placement.passage.door_margin` | 50 мм | запас у откосов двери под наличник и выключатель | нужно подтверждение Влада | |
 | `placement.passage.min` | 600 мм |  | [ссылка](https://t-j.ru/design-checklist/) | |
 | `placement.passage.target` | 800 мм | комфортно 700-900 | [ссылка](https://t-j.ru/design-checklist/) | |
 | `placement.passage.elderly` | 1000 мм |  | [ссылка](https://fb.ru/article/259037/planirovka-spalni-obustraivaem-komnatu-dlya-sna-pravilno) | |
@@ -75,6 +76,7 @@
 | `placement.riser.toilet_max` | 1000 мм | без насоса | нужно подтверждение Влада | |
 | `placement.riser.washer_max` | 3000 мм |  | нужно подтверждение Влада | |
 | `placement.riser.dishwasher_max` | 2000 мм |  | нужно подтверждение Влада | |
+| `placement.window.front_clear` | 500 мм | полоса перед окном, куда не ставим мебель выше furniture_max_h | нужно подтверждение Влада | |
 | `placement.window.furniture_max_h` | 900 мм | мебель не мешает открыванию окна | [ссылка](https://t-j.ru/design-checklist/) | |
 | `placement.solver.variants` | 8 шт |  | docs/GENERATOR.md 3.1 | |
 | `placement.solver.room_time_limit_s` | 5 с |  | docs/GENERATOR.md 3.1 | |
