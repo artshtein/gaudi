@@ -6,11 +6,11 @@ import pymupdf
 
 from app.generator.drawing.pdf import ensure_fonts, text_width_pt
 from app.generator.drawing.style import PT_PER_MM, config, rgb, style
+from app.generator.drawing.text import fit_text
 
 # штамп: колонки и строки в мм (сумма колонок = stamp_w, строки = stamp_h)
 STAMP_COLS = (30, 70, 30, 55)
 STAMP_ROWS = (10, 10, 10, 10)
-MIN_FONT_PT = 4.5
 
 
 @dataclass(frozen=True)
@@ -43,20 +43,6 @@ def new_document() -> pymupdf.Document:
     return doc
 
 
-def _fit_text(page: pymupdf.Page, rect: pymupdf.Rect, text: str, size: float, bold: bool) -> bool:
-    """Пишет текст в ячейку, уменьшая шрифт, пока не влезет. False, если не влез и на минимуме."""
-    pad_x, pad_top, pad_bottom = 1.2 * PT_PER_MM, 0.8 * PT_PER_MM, 0.5 * PT_PER_MM
-    box = pymupdf.Rect(rect.x0 + pad_x, rect.y0 + pad_top, rect.x1 - pad_x, rect.y1 - pad_bottom)
-    font = "gnb" if bold else "gn"
-    while True:
-        shape = page.new_shape()
-        rest = shape.insert_textbox(box, text, fontsize=size, fontname=font)
-        if rest >= 0 or size <= MIN_FONT_PT:
-            shape.commit()
-            return rest >= 0
-        size -= 0.5
-
-
 def _stamp(page: pymupdf.Page, r: pymupdf.Rect, m: SheetMeta) -> bool:
     xs = [r.x0]
     for w in STAMP_COLS:
@@ -73,11 +59,11 @@ def _stamp(page: pymupdf.Page, r: pymupdf.Rect, m: SheetMeta) -> bool:
             ys[(r1 if r1 is not None else r0) + 1],
         )
 
-    scale = f"1:{m.scale}" if m.scale else "без масштаба"
+    scale = f"Масштаб 1:{m.scale}" if m.scale else "Без масштаба"
     cells = [
         (cell(0, 0, 0, 1), "gAudI", 12.0, True),
         (cell(1, 0, 3, 0), m.title, 10.0, True),
-        (cell(1, 1), f"Масштаб {scale}", 8.0, False),
+        (cell(1, 1), scale, 8.0, False),
         (cell(2, 1, 3, 1), f"Лист {m.number} из {m.total}", 8.0, False),
         (cell(0, 2), "Проект", 8.0, False),
         (cell(1, 2), f"№ {m.project_code}", 8.0, False),
@@ -90,7 +76,7 @@ def _stamp(page: pymupdf.Page, r: pymupdf.Rect, m: SheetMeta) -> bool:
     fits = True
     for rect, text, size, bold in cells:
         page.draw_rect(rect, color=rgb(thin.stroke or "#000000"), width=thin.width * PT_PER_MM)
-        fits = _fit_text(page, rect, text, size, bold) and fits
+        fits = fit_text(page, rect, text, size, bold) and fits
     fr = style("frame")
     page.draw_rect(r, color=rgb(fr.stroke or "#000000"), width=fr.width * PT_PER_MM)
     return fits

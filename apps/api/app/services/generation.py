@@ -1,0 +1,85 @@
+"""Задача генерации проекта по заказу (docs/GENERATOR.md 7): очередь RQ, запись Design, PDF в S3."""
+
+import logging
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core import storage
+from app.core.config import get_settings
+from app.db.base import session_scope
+from app.db.models import Design, GenerationJob, Order
+from app.generator.pipeline import generate
+from app.llm.client import LlmClient
+from app.llm.store import DbStore
+
+log = logging.getLogger(__name__)
+QUEUE = "generation"
+JOB_TIMEOUT_S = 600
+
+
+def enqueue(db: Session, order: Order) -> GenerationJob:
+    """Ставит генерацию в очередь. Коммитит сессию: воркер должен увидеть задачу."""
+    job = GenerationJob(order_id=order.id)
+    db.add(job)
+    db.commit()
+    s = get_settings()
+    if s.redis_url:
+        from redis import Redis
+        from rq import Queue
+
+        Queue(QUEUE, connection=Redis.from_url(s.redis_url)).enqueue(
+            "app.services.generation.run", str(job.id), job_timeout=JOB_TIMEOUT_S
+        )
+    elif s.generation_inline:
+        run(str(job.id))
+        db.refresh(job)
+    return job
+
+
+def pdf_key(order_id: uuid.UUID, version: int) -> str:
+    return f"designs/{order_id}/v{version}.pdf"
+
+
+def run(job_id: str) -> None:
+    """Выполняет задачу. Любая ошибка: job failed с текстом, исключение наружу не идёт."""
+    jid = uuid.UUID(job_id)
+    with session_scope() as db:
+        job = db.get(GenerationJob, jid)
+        if job is None:
+            log.warning("generation: нет задачи %s", job_id)
+            return
+        job.status, job.started_at, job.error = "running", datetime.now(UTC), None
+    try:
+        with session_scope() as db:
+            job = db.get(GenerationJob, jid)
+            assert job is not None
+            order = db.get(Order, job.order_id)
+            if order is None:
+                raise RuntimeError("заказ удалён")
+            llm = LlmClient(store=DbStore(db))
+            result = generate(order.package, llm, order_id=str(order.id))
+            last = db.scalar(select(func.max(Design.version)).where(Design.order_id == order.id))
+            version = (last or 0) + 1
+            key = pdf_key(order.id, version)
+            storage.put_bytes(key, result.pdf, "application/pdf")
+            design = Design(
+                order_id=order.id,
+                version=version,
+                model=result.design.model_dump(mode="json"),
+                pdf_key=key,
+                report=result.report,
+            )
+            db.add(design)
+            db.flush()
+            job.status, job.design_id = "done", design.id
+            job.llm_tokens, job.finished_at = llm.used_tokens, datetime.now(UTC)
+    except Exception as e:
+        log.exception("generation %s упала", job_id)
+        with session_scope() as db:
+            job = db.get(GenerationJob, jid)
+            if job is not None:
+                job.status, job.error = "failed", f"{type(e).__name__}: {e}"[:2000]
+                job.finished_at = datetime.now(UTC)

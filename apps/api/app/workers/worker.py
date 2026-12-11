@@ -1,11 +1,11 @@
-"""RQ-воркер. Задачи распознавания появятся на этапе 6 (SPEC раздел 6)."""
+"""RQ-воркер: генерация проектов (docs/GENERATOR.md 7); распознавание появится на этапе 6."""
 
 import os
 
 from redis import Redis
 from rq import Queue, Worker
 
-QUEUES = ["recognition", "default"]
+QUEUES = ["generation", "recognition", "default"]
 
 
 def main() -> None:

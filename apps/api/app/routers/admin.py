@@ -7,10 +7,13 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
 
+from app.core import storage
 from app.core.errors import ApiError, not_found
 from app.db.models import (
     Apartment,
+    Design,
     Event,
+    GenerationJob,
     MeasurerRequest,
     Order,
     PlanSource,
@@ -37,11 +40,15 @@ from app.schemas import (
     ApartmentCheckOut,
     ApartmentOut,
     ApartmentSave,
+    DesignVersionOut,
     DetectedRooms,
     ErrorResponse,
+    GenerationJobOut,
     IssueOut,
+    OrderDesignOut,
     StatusIn,
 )
+from app.services import generation
 from app.services.projects import latest_apartment
 
 STAFF = ("operator", "admin")
@@ -322,6 +329,64 @@ def patch_order(order_id: uuid.UUID, body: StatusIn, staff: Staff, db: DB) -> Ad
     o.status = body.status
     db.commit()
     return _admin_order(o, _project(db, o.project_id))
+
+
+# ------------------------------------------------------------------ проект заказа (генератор)
+def _order_design(db: DB, o: Order) -> OrderDesignOut:
+    job = db.scalar(
+        select(GenerationJob)
+        .where(GenerationJob.order_id == o.id)
+        .order_by(GenerationJob.created_at.desc())
+        .limit(1)
+    )
+    designs = db.scalars(
+        select(Design).where(Design.order_id == o.id).order_by(Design.version.desc())
+    ).all()
+    d = designs[0] if designs else None
+    return OrderDesignOut(
+        order_id=o.id,
+        job=GenerationJobOut.model_validate(job, from_attributes=True) if job else None,
+        design=DesignVersionOut(
+            id=d.id,
+            version=d.version,
+            status=d.status,  # type: ignore[arg-type]
+            author=d.author,  # type: ignore[arg-type]
+            report=d.report,
+            pdf_url=storage.presign_get(d.pdf_key) if d.pdf_key else None,
+            created_at=d.created_at,
+        )
+        if d
+        else None,
+        versions=len(designs),
+    )
+
+
+@router.get("/orders/{order_id}/design", responses=ERR)
+def order_design(order_id: uuid.UUID, staff: Staff, db: DB) -> OrderDesignOut:
+    """Проект заказа: статус генерации, последняя версия, ссылка на PDF."""
+    del staff
+    o = db.get(Order, order_id)
+    if o is None:
+        raise not_found("Заказ не найден")
+    return _order_design(db, o)
+
+
+@router.post("/orders/{order_id}/regenerate", responses=ERR)
+def regenerate(order_id: uuid.UUID, staff: Staff, db: DB) -> OrderDesignOut:
+    """Новая генерация: старые версии остаются, появится следующая."""
+    del staff
+    o = db.get(Order, order_id)
+    if o is None:
+        raise not_found("Заказ не найден")
+    running = db.scalar(
+        select(GenerationJob).where(
+            GenerationJob.order_id == o.id, GenerationJob.status.in_(("queued", "running"))
+        )
+    )
+    if running is not None:
+        raise ApiError(409, "generation_running", "Генерация уже идёт")
+    generation.enqueue(db, o)
+    return _order_design(db, o)
 
 
 # ------------------------------------------------------------------ заявки на обмер

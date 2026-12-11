@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     llm_timeout_s: int = 60
     llm_tokens_per_project: int = 60_000
     llm_max_output_tokens: int = 8000
+    # без Redis (тесты, скрипты) задача генерации выполняется сразу в процессе API
+    generation_inline: bool = False
     llm_record: bool = False  # с deepseek пишет ответы в фикстуры replay (make llm-record)
 
     login_ip_limit_per_minute: int = 10
