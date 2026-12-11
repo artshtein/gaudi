@@ -3,7 +3,7 @@ COMPOSE := docker compose -f infra/docker-compose.yml
 API := cd apps/api &&
 WEB := cd apps/web &&
 
-.PHONY: help install up down logs dev-api dev-web gen check check-api check-web test-api e2e migrate migration recog-eval
+.PHONY: help install up down logs dev-api dev-web gen check check-api check-web test-api e2e migrate migration recog-eval llm-record gen-eval
 
 help:
 	@echo "install   поставить зависимости (uv + pnpm)"
@@ -15,6 +15,8 @@ help:
 	@echo "check     линт + типы + тесты бэка и фронта"
 	@echo "e2e       Playwright: сквозной путь клиента"
 	@echo "migrate   применить миграции"
+	@echo "llm-record проверить связь с DeepSeek и записать фикстуру replay"
+	@echo "gen-eval  прогнать генератор на 25 тестовых случаях (out/gen-eval)"
 
 install:
 	$(API) uv sync
@@ -64,3 +66,6 @@ migration:
 recog-eval:
 	@echo "Распознавание появится на этапе 6 (docs/SPEC.md, раздел 6)" && exit 1
 
+
+llm-record:
+	$(API) uv run python scripts/llm_smoke.py

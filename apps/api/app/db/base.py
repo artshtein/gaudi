@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 from sqlalchemy import JSON, create_engine
 from sqlalchemy.dialects.postgresql import JSONB
@@ -43,3 +44,19 @@ def reset_engine() -> None:
     if _engine is not None:
         _engine.dispose()
     _engine, _SessionLocal = None, None
+
+
+@contextmanager
+def session_scope() -> Iterator[Session]:
+    """Сессия вне запроса (воркер, скрипты): commit при успехе, rollback при ошибке."""
+    get_engine()
+    assert _SessionLocal is not None
+    db = _SessionLocal()
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()

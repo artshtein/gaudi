@@ -21,5 +21,5 @@ def test_rule_lookup() -> None:
 
 
 def test_unknown_path_is_clear_error() -> None:
-    with pytest.raises(KeyError, match="electric.socket.nope"):
+    with pytest.raises(KeyError, match=r"electric\.socket\.nope"):
         rule("electric", "socket.nope")

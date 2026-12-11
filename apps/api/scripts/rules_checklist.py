@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from app.generator.rules import iter_leaves, load_rules  # noqa: E402
+from app.generator.rules import iter_leaves, load_rules
 
 ROOT = Path(__file__).parents[3]
 OUT = ROOT / "docs/generator/rules-checklist.md"
@@ -30,7 +30,12 @@ lines = [
 ]
 total = 0
 for name, title in TITLES.items():
-    lines += [f"## {title}", "", "| Правило | Значение | Пояснение | Источник | Согласен / поправка |", "|---|---|---|---|---|"]
+    lines += [
+        f"## {title}",
+        "",
+        "| Правило | Значение | Пояснение | Источник | Согласен / поправка |",
+        "|---|---|---|---|---|",
+    ]
     for path, leaf in iter_leaves(load_rules(name)):
         src = str(leaf.get("source", ""))
         src = f"[ссылка]({src})" if src.startswith("http") else src

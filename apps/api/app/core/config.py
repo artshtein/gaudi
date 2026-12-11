@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     llm_model_smart: str = "deepseek-v4-pro"
     llm_timeout_s: int = 60
     llm_tokens_per_project: int = 60_000
+    llm_max_output_tokens: int = 8000
+    llm_record: bool = False  # с deepseek пишет ответы в фикстуры replay (make llm-record)
 
     login_ip_limit_per_minute: int = 10
     login_email_max_failures: int = 5
