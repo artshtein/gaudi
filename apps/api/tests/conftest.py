@@ -17,6 +17,10 @@ if not TEST_DB:
     TEST_DB = f"sqlite:///{db_file}"
 os.environ["DATABASE_URL"] = TEST_DB
 os.environ.pop("REDIS_URL", None)
+# в apps/api/.env может лежать настоящий ключ DeepSeek: тесты в сеть не ходят никогда
+os.environ["LLM_PROVIDER"] = "none"
+os.environ["DEEPSEEK_API_KEY"] = ""
+os.environ.pop("LLM_RECORD", None)
 
 from app.core.config import get_settings  # noqa: E402
 from app.db.base import Base, get_engine, reset_engine  # noqa: E402

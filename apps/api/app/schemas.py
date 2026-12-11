@@ -429,3 +429,31 @@ class AdminMeasurerOut(BaseModel):
 
 class StatusIn(BaseModel):
     status: str = Field(max_length=20)
+
+
+class GenerationJobOut(BaseModel):
+    id: uuid.UUID
+    status: Literal["queued", "running", "done", "failed"]
+    error: str | None
+    llm_tokens: int
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class DesignVersionOut(BaseModel):
+    id: uuid.UUID
+    version: int
+    status: Literal["review", "approved"]
+    author: Literal["generator", "designer"]
+    report: dict[str, Any]
+    pdf_url: str | None
+    created_at: datetime
+
+
+class OrderDesignOut(BaseModel):
+    """Проект заказа для админки: последняя задача генерации и последняя версия проекта."""
+
+    order_id: uuid.UUID
+    job: GenerationJobOut | None
+    design: DesignVersionOut | None
+    versions: int

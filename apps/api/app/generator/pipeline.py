@@ -1,0 +1,148 @@
+"""Генерация проекта из заказа (docs/GENERATOR.md 3).
+
+G0: титул и ведомость, G1: обмерный план, G2: зонирование и расстановка (шаги 1-5).
+Шаги 6-11 появятся на этапах G3-G6; каждый добавляет данные в DesignModel и свои листы.
+"""
+
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import pymupdf
+
+from app.domain.sheets import sheets_for, sheets_total
+from app.generator import checks, electric, finish, furnish, plumbing
+from app.generator.context import Context, make_context
+from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
+from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
+from app.generator.sheets import electric as electric_sheets
+from app.generator.sheets import (
+    engineering,
+    furniture,
+    furniture_dims,
+    measure,
+    sheet_list,
+    sockets_table,
+    surfaces,
+    title,
+    zones,
+)
+from app.llm.client import LlmClient
+
+RENDERED = {
+    "1",
+    "2",
+    "3",
+    "5",
+    "6",
+    "7",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+}  # какие листы из SPEC 14 генератор уже умеет
+
+
+def field_rect() -> pymupdf.Rect:
+    """Поле чертежа стандартного листа (для подбора масштаба до отрисовки)."""
+    probe = new_document()
+    _, lay = new_sheet(probe, SheetMeta(1, 1, "", None, "", "", ""))
+    probe.close()
+    return lay.field
+
+
+@dataclass
+class GenerationResult:
+    design: DesignModel
+    pdf: bytes
+    report: dict[str, Any]
+
+
+def sheet_plan(ctx: Context) -> list[dict[str, Any]]:
+    return [{**s, "rendered": s["number"] in RENDERED} for s in sheets_for(ctx.profile)]
+
+
+def generate(
+    package: dict[str, Any], llm: LlmClient, order_id: str | None = None
+) -> GenerationResult:
+    t0 = time.monotonic()
+    design = empty_design(
+        order_id=order_id or str(package.get("project_id", "")),
+        apartment_version=int(package["apartment"]["version"]),
+        profile_version=int(package["brief_profile"]["version"]),
+        concept_slug=str((package.get("concept") or {}).get("slug", "")),
+    )
+    ctx = make_context(package, design)
+    furnished = furnish.run(ctx, llm)
+    electric_notes = electric.run(ctx, furnished)
+    design.plumbing, plumbing_todo = plumbing.place(ctx.model, furnished.plans, design, ctx.profile)
+    design.designer_todo += plumbing_todo
+    finish_notes = finish.run(ctx, furnished.plans)
+    found = checks.hard(design, furnished.plans, ctx)
+    hard = [v for v in found if not v.todo] + furnished.missing
+    design.designer_todo += [v.text for v in found if v.todo]
+    plan = sheet_plan(ctx)
+    pages = [s for s in plan if s["rendered"]]
+
+    doc = new_document()
+    concept_name = str(ctx.concept.get("name", ""))
+
+    total = sheets_total(plan)  # «Лист 5 из 31»: номер как в ведомости, всего по комплекту (D-036)
+
+    def meta(n: int, t: str, scale: int | None = None) -> SheetMeta:
+        return SheetMeta(n, total, t, scale, ctx.code, concept_name, ctx.date)
+
+    title.render(doc, ctx, meta(1, title.TITLE))
+    sheet_list.render(doc, ctx, meta(2, sheet_list.TITLE), plan)
+    scale = measure.scale_for(ctx, field_rect())
+    soft = (
+        furnished.soft
+        + electric_notes
+        + finish_notes
+        + measure.render(doc, ctx, meta(3, measure.TITLE, scale))
+    )
+    soft += zones.render(doc, ctx, meta(5, zones.TITLE, scale))
+    soft += furniture.render(doc, ctx, meta(6, furniture.TITLE, scale))
+    soft += furniture_dims.render(doc, ctx, meta(7, furniture_dims.TITLE, scale))
+    numbers = {s["number"] for s in pages}
+    sheets = {**engineering.RENDER, **surfaces.RENDER, **electric_sheets.RENDER}
+    for n, (sheet_title, render) in sheets.items():
+        if n in numbers:
+            soft += render(doc, ctx, meta(int(n), sheet_title, scale))
+    if "20" in numbers:
+        soft += sockets_table.render(doc, ctx, meta(20, sockets_table.TITLE))
+    doc.subset_fonts()
+    pdf = doc.tobytes(garbage=3, deflate=True)
+    doc.close()
+
+    design.generator = GeneratorInfo(
+        llm=LlmUsage(provider=llm.provider, calls=llm.calls, tokens=llm.used_tokens)
+    )
+    report = {
+        "generator_version": design.generator.version,
+        "pages": len(pages),
+        "sheets": [
+            {"number": s["number"], "title": s["title"], "rendered": s["rendered"]} for s in plan
+        ],
+        "hard_violations": [
+            {"code": v.code, "room_id": v.room_id, "text": v.text, "items": list(v.item_ids)}
+            for v in hard
+        ],
+        "reviewed_rooms": furnished.reviewed,
+        "electric": {
+            "sockets": len(design.electric.sockets),
+            "switches": len(design.electric.switches),
+            "lights": len(design.electric.lights),
+            "groups": len(design.electric.groups),
+        },
+        "soft": soft,
+        "designer_todo": design.designer_todo,
+        "llm": design.generator.llm.model_dump(),
+        "ms": int((time.monotonic() - t0) * 1000),
+    }
+    return GenerationResult(design=design, pdf=pdf, report=report)

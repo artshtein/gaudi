@@ -1,0 +1,94 @@
+# Оформление листов (docs/GENERATOR.md 4, скилл gaudi-drawing). Размеры в мм на бумаге.
+# Толщины линий и цвета взяты из правил скилла gaudi-drawing (по примерам docs/EXAMPLES.md).
+
+sheet:
+  w: 420
+  h: 297
+  margin_left: 20       # поле подшивки
+  margin: 5             # остальные поля
+  side_column_w: 110    # условные обозначения и примечание
+  stamp_w: 185
+  stamp_h: 40
+  title_h: 12           # заголовок листа сверху по центру поля
+
+fonts:
+  regular: PT_Sans-Web-Regular.ttf
+  bold: PT_Sans-Web-Bold.ttf
+  narrow: PT_Sans-Narrow-Web-Regular.ttf
+  narrow_bold: PT_Sans-Narrow-Web-Bold.ttf
+
+text:                   # высота шрифта, мм на бумаге
+  dim: 2.5
+  label: 3.0
+  note: 3.0
+  title: 5.0
+
+styles:                 # stroke и fill: цвет или null; width: толщина линии, мм
+  frame: { stroke: "#000000", width: 0.7, fill: null }
+  frame_thin: { stroke: "#000000", width: 0.25, fill: null }
+  wall_bearing: { stroke: "#000000", width: 0.5, fill: "#6b6b6b" }
+  wall_partition: { stroke: "#000000", width: 0.5, fill: "#9a9a9a" }
+  wall_new: { stroke: "#000000", width: 0.5, fill: "#e0a96d" }
+  dim: { stroke: "#000000", width: 0.18, fill: null }
+  furniture: { stroke: "#000000", width: 0.25, fill: null }
+  axis: { stroke: "#000000", width: 0.13, fill: null, dash: [3, 1.5] }
+  thin: { stroke: "#000000", width: 0.18, fill: null }
+  riser_sewer: { stroke: "#000000", width: 0.18, fill: "#9a9a9a" }
+  vent: { stroke: "#000000", width: 0.18, fill: "#000000" }
+  panel: { stroke: "#000000", width: 0.18, fill: "#c8d84a" }
+  panel_low: { stroke: "#000000", width: 0.18, fill: "#bae6fd" }
+  riser_water: { stroke: "#000000", width: 0.18, fill: "#1f2937" }
+  gas: { stroke: "#000000", width: 0.18, fill: "#fde68a" }
+  column: { stroke: "#000000", width: 0.25, fill: "#6b6b6b" }
+  opening: { stroke: "#000000", width: 0.25, fill: null }
+  swing: { stroke: "#000000", width: 0.13, fill: null, dash: [1.5, 1] }
+  paper: { stroke: null, width: 0, fill: "#ffffff" }
+  muted_text: { stroke: null, width: 0, fill: "#555555" }
+  text: { stroke: null, width: 0, fill: "#000000" }
+  # зоны листа 5: светлая заливка под стенами и мебелью, контур цветом зоны
+  zone_sleep: { stroke: "#6d8fb3", width: 0.18, fill: "#dbe7f3" }
+  zone_living: { stroke: "#c08a3e", width: 0.18, fill: "#f6e6cc" }
+  zone_dining: { stroke: "#b96b5a", width: 0.18, fill: "#f4dcd5" }
+  zone_work: { stroke: "#5f8f6a", width: 0.18, fill: "#dcecdf" }
+  zone_kids_play: { stroke: "#b07fb3", width: 0.18, fill: "#efdff0" }
+  zone_storage: { stroke: "#8a8a8a", width: 0.18, fill: "#e6e6e6" }
+  zone_kitchen_work: { stroke: "#c9a227", width: 0.18, fill: "#f7efc9" }
+  zone_entry: { stroke: "#8b7d6b", width: 0.18, fill: "#ece6dc" }
+  zone_bath: { stroke: "#4f9aa8", width: 0.18, fill: "#d6edf0" }
+  zone_laundry: { stroke: "#4f9aa8", width: 0.18, fill: "#e3f2f4" }
+  underlay: { stroke: "#9a9a9a", width: 0.13, fill: null }
+  el_socket: { stroke: "#000000", width: 0.25, fill: "#ffffff" }
+  el_socket_wet: { stroke: "#000000", width: 0.25, fill: "#38bdf8" }
+  el_low: { stroke: "#000000", width: 0.25, fill: "#ffffff", dash: [0.8, 0.5] }
+  el_output: { stroke: "#b91c1c", width: 0.25, fill: "#ffffff" }
+  el_switch: { stroke: "#000000", width: 0.25, fill: "#ffffff" }
+  el_switch_master: { stroke: "#000000", width: 0.25, fill: "#000000" }
+  el_light: { stroke: "#000000", width: 0.25, fill: "#ffffff" }
+  el_light_fill: { stroke: "#000000", width: 0.25, fill: "#fde047" }
+  el_track: { stroke: "#000000", width: 0.5, fill: null }
+  el_led: { stroke: "#ca8a04", width: 0.5, fill: null, dash: [1.5, 0.8] }
+  link_0: { stroke: "#2563eb", width: 0.25, fill: null, dash: [1.2, 0.8] }
+  link_1: { stroke: "#dc2626", width: 0.25, fill: null, dash: [1.2, 0.8] }
+  link_2: { stroke: "#16a34a", width: 0.25, fill: null, dash: [1.2, 0.8] }
+  link_3: { stroke: "#9333ea", width: 0.25, fill: null, dash: [1.2, 0.8] }
+  link_4: { stroke: "#ea580c", width: 0.25, fill: null, dash: [1.2, 0.8] }
+  link_5: { stroke: "#0891b2", width: 0.25, fill: null, dash: [1.2, 0.8] }
+  # листы 12-16
+  pl_cold: { stroke: "#000000", width: 0.18, fill: "#2563eb" }
+  pl_hot: { stroke: "#000000", width: 0.18, fill: "#dc2626" }
+  pl_sewer: { stroke: "#000000", width: 0.18, fill: "#6b7280" }
+  pl_link: { stroke: "#6b7280", width: 0.18, fill: "#ffffff", dash: [0.8, 0.5] }
+  warm: { stroke: "#ea580c", width: 0.25, fill: "#fed7aa", dash: [1.5, 0.8] }
+  threshold: { stroke: "#000000", width: 0.8, fill: null }
+  skirting: { stroke: "#7c3aed", width: 0.6, fill: null }
+  arrow: { stroke: "#000000", width: 0.25, fill: "#000000" }
+  niche: { stroke: "#0f766e", width: 0.35, fill: null, dash: [2, 1] }
+  floor_0: { stroke: null, width: 0, fill: "#f3e3c3" }
+  floor_1: { stroke: null, width: 0, fill: "#d9e2ea" }
+  floor_2: { stroke: null, width: 0, fill: "#dce9d5" }
+  floor_3: { stroke: null, width: 0, fill: "#ead8e6" }
+  floor_4: { stroke: null, width: 0, fill: "#f2d7c9" }
+  floor_5: { stroke: null, width: 0, fill: "#e4e4e4" }
+  ceil_stretch: { stroke: null, width: 0, fill: "#e0f2fe" }
+  ceil_paint: { stroke: null, width: 0, fill: "#ffffff" }
+  ceil_gkl: { stroke: null, width: 0, fill: "#e7e5e4" }

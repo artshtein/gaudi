@@ -1,5 +1,6 @@
 """Итог и заказ (SPEC 5.8): «Создать проект» собирает пакет, генерации в MVP нет."""
 
+import logging
 import uuid
 from typing import Any
 
@@ -16,8 +17,10 @@ from app.domain.concepts import rank
 from app.domain.project_status import ProjectStatus as S
 from app.domain.sheets import sheets_for, sheets_total
 from app.schemas import ConceptOut, ErrorResponse, FinishOut, OrderOut, SheetOut
+from app.services import generation
 from app.services.order import build_package, ready_state
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/projects/{project_id}", tags=["order"])
 ERR: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse},
@@ -70,6 +73,10 @@ def create_order(project_id: uuid.UUID, user: CurrentUser, db: DB) -> OrderOut:
         p.status = S.order_queued
         db.add(Event(user_id=user.id, project_id=p.id, name="order_created", props={}))
         db.commit()
+        try:
+            generation.enqueue(db, order)
+        except Exception:  # очередь недоступна: заказ создан, инженер перезапустит из админки
+            log.exception("не удалось поставить генерацию заказа %s", order.id)
     return _order_out(order)
 
 

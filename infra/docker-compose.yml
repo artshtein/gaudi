@@ -48,6 +48,9 @@ services:
       S3_BUCKET: gaudi
       JWT_SECRET: local-dev-secret-local-dev-secret-local
       COOKIE_SECURE: "false"
+      # LLM генератора: значения из infra/.env (не в git), по умолчанию выключено
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
     ports: ["8000:8000"]
     depends_on:
       postgres: { condition: service_healthy }

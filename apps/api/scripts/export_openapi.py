@@ -27,6 +27,17 @@ schema["title"] = "ApartmentModel v1 (мм, ось Y вниз)"
 schema_path.write_text(json.dumps(schema, ensure_ascii=False, indent=2) + "\n")
 print(f"JSON Schema → {schema_path}")
 
+# DesignModel генератора (docs/GENERATOR.md 2.1)
+from app.generator.design import DesignModel  # noqa: E402
+
+design_path = Path(__file__).parents[3] / "packages/design-schema/design.schema.json"
+design_path.parent.mkdir(parents=True, exist_ok=True)
+dschema = DesignModel.model_json_schema()
+dschema["$id"] = "https://gaudi/design.schema.json"
+dschema["title"] = "DesignModel v1 (мм, ось Y вниз)"
+design_path.write_text(json.dumps(dschema, ensure_ascii=False, indent=2) + "\n")
+print(f"JSON Schema → {design_path}")
+
 # Общие фикстуры геометрии: фронт сверяет свой расчёт площадей с бэкендом (features/editor/geometry)
 import yaml  # noqa: E402
 

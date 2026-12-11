@@ -1,10 +1,28 @@
 # Прогресс
-Обновлено: 2026-12-11, Claude
+Обновлено: 2026-12-11 23:59, Claude
 
 ## Текущая задача
-Полный путь клиента (SPEC этапы 1-5) до кнопки «Создать PDF» в ветке `feat/cjm`. Путь клиента собран целиком (этапы 1-5), PR #1 переводится в ready. Дальше распознавание планов и дизайн фронта.
+Генератор дизайн-проекта в ветке `feat/generator`, параллельно с фронтендером (он работает в main через свои ветки). Спека: docs/GENERATOR.md, план G0: docs/plans/2026-12-11-generator-g0.md. G0-G4 готовы, дальше G5 (по GENERATOR.md 10). Решения агента: docs/DECISIONS.md.
 
 ## Сделано
+- MVP-путь клиента (этапы 1-5) смёржен в main, PR #1
+- Спека генератора v1: docs/GENERATOR.md (DesignModel, пайплайн из 12 шагов, CP-SAT, правила электрики, проверки H1-H11, DeepSeek под капотом, делегирование картинок ChatGPT через Codex, этапы G0-G7, что нужно от Влада); ссылка из SPEC 13
+- Настройки LLM: app/core/config.py, .env.example, infra/docker-compose.yml (ключ из infra/.env, не в git); pre-commit ловит ключи API и .env-файлы (scripts/hooks/check-pii.sh)
+- Скиллы gaudi-generator и gaudi-delegation, строки в AGENTS.md
+- G0 генератора готов: заказ → очередь RQ `generation` → воркер → Design v1 + PDF A3 в S3 (проверено в docker через e2e)
+  - DesignModel v1: app/generator/design.py, packages/design-schema
+  - правила с источниками: packages/rules/*.yaml, app/generator/rules.py; чек-лист для Влада docs/generator/rules-checklist.md (78 правил, 27 ждут подтверждения)
+  - таблицы designs, generation_jobs, llm_calls (миграция 0003)
+  - DeepSeek: app/llm (client, payload без ПДн, кеш в llm_calls, replay-фикстуры), make llm-record
+  - лист: packages/drawing (style.yaml, PT Sans), app/generator/drawing (примитивы → PDF и SVG, рамка, штамп, таблицы)
+  - листы 1 (титул) и 2 (ведомость чертежей с примечанием): app/generator/sheets
+  - админка API: GET /admin/orders/{id}/design, POST /admin/orders/{id}/regenerate (экран делает фронтендер)
+  - 25 тестовых случаев: app/generator/cases.py, make gen-eval → out/gen-eval
+- G1: лист 3 «Обмерный план с экспликацией» (app/generator/plan/measure.py, plan/draw.py, sheets/measure.py): залитые стены с вырезанными проёмами, окна, двери с дугой, внутренние цепочки размеров с округлением до 5 мм, подписи h ок / h под / h пр, оборудование, метки помещений, экспликация, условные обозначения, примечание; подписи раскладываются без наложений (тест на 5 планировках в 1:50 и 1:75)
+- G2 (план docs/plans/2026-12-11-generator-g2.md): разбор помещений (analyze), зонирование с выбором DeepSeek при близких вариантах (zoning), потребности (needs), варианты гарнитура (kitchen), расстановка CP-SAT (place), проверки H1-H6, H9, H11 (checks), сборка и ревью DeepSeek (furnish, review), листы 5, 6, 7 (sheets/zones, furniture, furniture_dims, plan/furniture). gen-eval: 0 нарушений H на 25 случаях, до 11 с на квартиру без LLM; если обязательное не встало, пробуется другое зонирование (D-037)
+- G3 (план docs/plans/2026-12-11-generator-g3.md): точки на стенах (walls), розетки (sockets), свет и выключатели (lighting), группы и проверки H7, H8, H10 (electric), листы 17-20 (sheets/electric, sockets_table, plan/electric). gen-eval: 0 нарушений H на 25 случаях, 10 листов
+- G4 (план docs/plans/2026-12-11-generator-g4.md): выводы сантехники (plumbing), полы, тёплый пол, плинтусы, потолки (finish), листы 12-16 (sheets/engineering, sheets/surfaces, plan/engineering), правила plumbing.yaml и finish.yaml. gen-eval: 0 нарушений H, 15 листов
+- Журнал решений агента docs/DECISIONS.md (D-001…D-017)
 - Документы: docs/SPEC.md v1.1, docs/BRIEF.md (91 вопрос), docs/EXAMPLES.md (обезличенный разбор 6 проектов), docs/research/designer_process.md, ADR 0001
 - Агенты: AGENTS.md (+ CLAUDE.md), apps/web/AGENTS.md, apps/api/AGENTS.md, 7 скиллов .claude/skills/gaudi-*, 3 субагента .claude/agents, хуки .claude/settings.json + scripts/hooks
 - API (apps/api): регистрация с согласием 152-ФЗ, вход, refresh с ротацией, выход, /me, лимиты входа, CSRF-заголовок, проекты (CRUD, 404 для чужих, шаг из статуса), события воронки; миграция 0001; 27 тестов (SQLite и Postgres)
@@ -38,7 +56,12 @@
   - тесты: pytest 91, vitest 28, e2e 20 (full-journey.spec.ts: весь путь до заказа и заказ в админке; admin.spec.ts: доступ, очередь планов, шаблоны, обмерщики)
 
 ## Дальше
-- [ ] Артём мержит PR #1 в main и добавляет фронтендера в репозиторий (Settings → Collaborators, роль Write)
+- [ ] G5: план в docs/plans/ по GENERATOR.md 10
+- [ ] Владу: проверить правила электрики в чек-листе (новые числа с пометкой «нужно подтверждение Влада»), листы 12-20 на 5 планировках (в чек-листе 195 правил, новые разделы: сантехника, отделка)
+- [ ] Влад: оценить лист 3 на out/gen-eval (make gen-eval), чек-лист правил
+- [ ] Фронтендеру: экран «Проект заказа» в админке на новых эндпоинтах (статус генерации, ссылка на PDF, «Перегенерировать»), завести issue с меткой frontend-needs
+- [ ] Влад: чек-лист правил docs/generator/rules-checklist.md, эталон оформления листа, расстояния от стояка (GENERATOR §11)
+- [ ] Артём добавляет фронтендера в репозиторий (Settings → Collaborators, роль Write)
 - [ ] Письма «Заказ принят» клиенту и команде (P1, нужен почтовый провайдер)
 - [ ] Админка P1: пользователи и проекты, воронка
 - [ ] Шаблоны: правка геометрии шаблона прямо в админке (сейчас через проект инженера и «обновить из проекта»)
@@ -47,6 +70,19 @@
 - [ ] Восстановление пароля (P1, нужен почтовый провайдер)
 
 ## Решения и грабли
+- DeepSeek: `deepseek-v4-pro` на ревью комнаты не уложился в 60 с, `deepseek-flash` отвечает за ~10 с, но рассуждает на 3-15 тыс. токенов. Фикстура ревью: `make llm-record` (спальня demo-2k-54), ключ запроса меняется при правке промпта или вариантов
+- Сверка решателя с проверками (scratch cross.py): на 25 случаях 0 нарушений H1-H6
+- CP-SAT в расстановке: постоянные прямоугольники (стояк, зона двери) нельзя класть в одну NoOverlap2D, если они пересекаются: модель сразу INFEASIBLE. Группы непересекающихся (`_consts`). Зоны обслуживания одного предмета тоже пересекаются (углы гарнитура), поэтому NoOverlap2D на каждый индекс зоны отдельно
+- Решатель по часам (`max_time_in_seconds`) даёт разный результат под нагрузкой: в тестах на время брать `max_deterministic_time`, часы только страховка
+- Выпадения на 25 случаях (scratch all_place.py): у больших семей в студии и однушке не помещаются диван, стол, шкаф в прихожей. Это честный результат, его покажет проверка задачи 5
+- Правки файлов через python str.replace молча не применяются, если ruff format успел переразбить строку: так пропала заливка стен (Path не рисовался). Проверять результат, для многострочных правок брать Edit
+- PDF собирает PyMuPDF, не WeasyPrint: тому нужен системный pango. Текст в SVG MuPDF рисует шрифтом Times, поэтому чертёж идёт своими примитивами прямо в PDF. Штамп через insert_htmlbox разъезжается на объединённых ячейках, рисуем сеткой с подгонкой шрифта
+- httpx нужен в рантайме (клиент LLM), а стоял только в dev: тесты не ловили, упал образ api. Проверять docker после новых импортов
+- В apps/api/.env лежит настоящий ключ DeepSeek: conftest ставит LLM_PROVIDER=none, тесты в сеть не ходят
+- Подбор концепции в тестовых случаях у всех семей даёт scandi-warm: в families.yaml нет ответов про стиль. Для G6 дописать стиль в фикстуры
+- Генератор первым, распознавание позже: на пилоте планы обводит инженер в админке (решение Артёма 11.12). Каталог мебели в v1 заглушка
+- DeepSeek (OpenAI-совместимый API): модели deepseek-flash и deepseek-v4-pro, обе рассуждают перед ответом (1-2 тыс. токенов на короткий вопрос), JSON-режим работает. Ключ в infra/.env и apps/api/.env
+- Картинки сайта и библиотеки делает фронтендер (решение 11.12). Если картинка понадобится функционалу: `codex exec` + встроенный image_gen через вход ChatGPT, ~1 мин на картинку
 - Фронт и API на одном origin через rewrites Next.js, см. docs/adr/0001
 - shadcn теперь на Base UI: кнопка-ссылка через `render={<Link />}`; init поставил пакет `cn` вместо clsx + tailwind-merge, заменено
 - openapi-typescript без `--default-non-nullable false` делает поля с default обязательными

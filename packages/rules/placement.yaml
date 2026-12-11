@@ -1,0 +1,88 @@
+# Расстановка и эргономика (docs/GENERATOR.md 3.1, 6.1). Каждое число с источником.
+# Источники: docs/research/designer_process.md, раздел 4.
+
+passage:
+  door_margin: { value: 50, unit: мм, source: "нужно подтверждение Влада", note: "запас у откосов двери под наличник и выключатель" }
+  min: { value: 600, unit: мм, source: "https://t-j.ru/design-checklist/" }
+  target: { value: 800, unit: мм, source: "https://t-j.ru/design-checklist/", note: "комфортно 700-900" }
+  elderly: { value: 1000, unit: мм, source: "https://fb.ru/article/259037/planirovka-spalni-obustraivaem-komnatu-dlya-sna-pravilno" }
+  wet_max: { value: 600, unit: мм, source: "нужно подтверждение Влада", note: "в санузле и кладовой проход не шире этого даже для пожилых: типовой санузел 1350-1700 в глубину иначе пуст" }
+
+bed:
+  side_clear: { value: 600, unit: мм, source: "https://fb.ru/article/259037/planirovka-spalni-obustraivaem-komnatu-dlya-sna-pravilno", note: "двуспальная с двух сторон, односпальная с одной" }
+  foot_clear: { value: 700, unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/" }
+
+wardrobe:
+  depth: { value: 600, unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/" }
+  depth_narrow: { value: 450, unit: мм, source: "https://t-j.ru/vopros-dizaineru-kak-raspolozhit-vse/" }
+  front_clear_hinged: { value: 700, unit: мм, source: "https://fb.ru/article/259037/planirovka-spalni-obustraivaem-komnatu-dlya-sna-pravilno" }
+  front_clear_sliding: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+
+kitchen:
+  counter_h: { value: 900, unit: мм, source: "https://www.cian.ru/stati-gramotnaja-ergonomika-kuhni-za-8-shagov-343227/", note: "850-900" }
+  tier_gap: { value: 600, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "450-600, меньше 450 нельзя" }
+  sink_hob_min: { value: 400, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "комфортно ~800" }
+  sink_fridge_min: { value: 400, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
+  triangle_side_min: { value: 900, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
+  triangle_side_max: { value: 1500, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/" }
+  aisle_one_cook: { value: 1060, unit: мм, source: "https://www.cian.ru/stati-gramotnaja-ergonomika-kuhni-za-8-shagov-343227/" }
+  island_clear: { value: 1000, unit: мм, source: "https://t-j.ru/kukhonnaia-matematika/", note: "1000-1500" }
+  counter_d: { value: 600, unit: мм, source: "нужно подтверждение Влада", note: "глубина нижних модулей и столешницы" }
+  hob_edge_min: { value: 300, unit: мм, source: "нужно подтверждение Влада", note: "плита не в углу и не у торца: столешница с каждой стороны" }
+  run_max: { value: 3600, unit: мм, source: "нужно подтверждение Влада", note: "длина одного ряда гарнитура" }
+  module_step: { value: 50, unit: мм, source: "нужно подтверждение Влада", note: "модули 150-900" }
+
+desk:
+  chair_clear: { value: 700, unit: мм, source: "нужно подтверждение Влада", note: "стул и место встать" }
+
+sofa:
+  front_clear: { value: 800, unit: мм, source: "https://t-j.ru/design-checklist/", note: "как комфортный проход" }
+  bed_front_clear: { value: 1100, unit: мм, source: "нужно подтверждение Влада", note: "разложенный диван-кровать" }
+
+hallway:
+  front_clear: { value: 600, unit: мм, source: "нужно подтверждение Влада", note: "перед шкафом-купе в прихожей" }
+
+dining:
+  per_person_w: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+  chair_clear: { value: 750, unit: мм, source: "нужно подтверждение Влада", note: "от края стола до стены, 750-900" }
+
+bathroom:
+  front_of_toilet: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+  front_of_sink: { value: 600, unit: мм, source: "нужно подтверждение Влада" }
+  front_of_bath: { value: 700, unit: мм, source: "нужно подтверждение Влада" }
+  toilet_axis_from_wall: { value: 400, unit: мм, source: "нужно подтверждение Влада", note: "350-400" }
+
+riser:
+  sink_max: { value: 3000, unit: мм, source: "нужно подтверждение Влада", note: "GENERATOR §11 вопрос 1; уклон канализации" }
+  toilet_max: { value: 1000, unit: мм, source: "нужно подтверждение Влада", note: "без насоса" }
+  washer_max: { value: 3000, unit: мм, source: "нужно подтверждение Влада" }
+  dishwasher_max: { value: 2000, unit: мм, source: "нужно подтверждение Влада" }
+
+window:
+  front_clear: { value: 500, unit: мм, source: "нужно подтверждение Влада", note: "полоса перед окном, куда не ставим мебель выше furniture_max_h" }
+  furniture_max_h: { value: 900, unit: мм, source: "https://t-j.ru/design-checklist/", note: "мебель не мешает открыванию окна" }
+
+solver:
+  variants: { value: 8, unit: шт, source: "docs/GENERATOR.md 3.1" }
+  room_time_limit_s: { value: 5, unit: с, source: "docs/GENERATOR.md 3.1" }
+
+# Веса мягких правил расстановки (баллы; цель решателя: сумма). docs/GENERATOR.md 6.2.
+weights:
+  required: { value: 1000, unit: балл, source: "docs/plans/2026-12-11-generator-g2.md", note: "обязательный предмет выпадает только если не помещается" }
+  required_core: { value: 5000, unit: балл, source: "docs/plans/2026-12-11-generator-g2.md", note: "спальные места, гарнитур, унитаз, раковина, ванна или душ: важнее любой суммы остального в комнате" }
+  required_work: { value: 700, unit: балл, source: "docs/plans/2026-12-11-generator-g2.md", note: "рабочее место уступает шкафу, если оба не помещаются" }
+  optional: { value: 50, unit: балл, source: "docs/plans/2026-12-11-generator-g2.md" }
+  alt_rank: { value: 10, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  bed_window_wall: { value: -40, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада", note: "изголовье у окна" }
+  bed_door_wall: { value: -20, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада", note: "изголовье на стене с дверью: кровать не видит дверь" }
+  bed_center_per_100mm: { value: -1, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  tv_facing_sofa: { value: 30, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  tv_facing_window: { value: -20, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  sofa_window_wall: { value: -10, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  desk_light_left: { value: 25, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада", note: "окно слева от сидящего" }
+  desk_facing_window: { value: 15, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  desk_from_window_per_100mm: { value: -1, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  wardrobe_corner: { value: 10, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  dining_window_wall: { value: 5, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  sewer_per_100mm: { value: -1, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  kitchen_score: { value: 1, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада", note: "множитель оценки варианта кухни" }

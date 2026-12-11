@@ -1,0 +1,229 @@
+import uuid
+
+import pymupdf
+import pytest
+from sqlalchemy import select
+
+from app.core import storage
+from app.core.config import Settings
+from app.db.base import session_scope
+from app.db.models import Design, GenerationJob
+from app.generator.cases import build_case, case_ids
+from app.generator.pipeline import generate
+from app.llm.client import LlmClient
+from app.services import generation
+from tests.conftest import API, register
+from tests.test_order_admin import staff, to_concept_selected
+
+NO_LLM = Settings(llm_provider="none")
+
+
+@pytest.mark.parametrize(("template", "family"), case_ids())
+def test_generate_all_cases(template: str, family: str) -> None:
+    pkg = build_case(template, family)
+    r = generate(pkg, LlmClient(NO_LLM), order_id="0f0e0d0c-0000-4000-8000-000000000000")
+    doc = pymupdf.open("pdf", r.pdf)
+    assert doc.page_count == r.report["pages"] == 15
+    text = doc[0].get_text()
+    assert "Дизайн-проект" in text and "Лист 1 из " in text and "0F0E0D0C" in text
+    assert pkg["concept"]["name"] in text
+    hard = [v for v in r.report["hard_violations"] if v["code"] != "NEED"]
+    assert hard == [], hard  # H1-H11; NEED: обязательное не поместилось
+    el = r.report["electric"]
+    assert el["sockets"] > 10 and el["switches"] > 3 and el["lights"] > 5 and el["groups"] > 3
+    assert r.design.order_id.startswith("0f0e0d0c")
+    sheets = {s["number"]: s["rendered"] for s in r.report["sheets"]}
+    assert all(
+        sheets[n]
+        for n in (
+            "1",
+            "2",
+            "3",
+            "5",
+            "6",
+            "7",
+            "12",
+            "13",
+            "14",
+            "15",
+            "16",
+            "17",
+            "18",
+            "19",
+            "20",
+        )
+    )
+    assert not sheets["31"]
+    assert not [
+        n
+        for n in r.report["soft"]
+        if n.startswith(("Лист 3", "Лист 5", "Лист 6", "Лист 1", "Лист 20"))
+    ]
+    assert r.design.furniture, "мебель расставлена"
+    assert r.report["ms"] < 40_000
+    plan = doc[2].get_text()
+    assert "Обмерный план" in plan and "Экспликация помещений" in plan and "1:50" in plan
+    model = pkg["apartment"]["model"]
+    for room in model["rooms"]:
+        assert room["name"] in plan
+
+
+def test_no_client_pii_in_pdf() -> None:
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    text = "".join(p.get_text() for p in pymupdf.open("pdf", r.pdf))
+    assert pkg["client"]["user_id"] not in text.replace("case-", "")
+    assert "@" not in text
+
+
+def _ordered(client, make_client) -> tuple[str, object]:
+    register(client)
+    pid, slug = to_concept_selected(client)
+    client.post(f"{API}/projects/{pid}/concepts/select", json={"slug": slug})
+    assert client.post(f"{API}/projects/{pid}/order").status_code == 200
+    op = staff(make_client)
+    oid = op.get(f"{API}/admin/orders").json()[0]["id"]
+    return oid, op
+
+
+def _jobs(oid: str) -> list[GenerationJob]:
+    with session_scope() as db:
+        return list(
+            db.scalars(
+                select(GenerationJob)
+                .where(GenerationJob.order_id == uuid.UUID(oid))
+                .order_by(GenerationJob.created_at)
+            )
+        )
+
+
+def test_order_queues_job_and_worker_builds_versions(client, make_client, s3) -> None:
+    oid, op = _ordered(client, make_client)
+    jobs = _jobs(oid)
+    assert len(jobs) == 1 and jobs[0].status == "queued"
+
+    d = op.get(f"{API}/admin/orders/{oid}/design").json()
+    assert d["job"]["status"] == "queued" and d["design"] is None and d["versions"] == 0
+    # пока задача в очереди, вторую не ставим
+    assert op.post(f"{API}/admin/orders/{oid}/regenerate").status_code == 409
+
+    generation.run(str(jobs[0].id))
+    d = op.get(f"{API}/admin/orders/{oid}/design").json()
+    assert d["job"]["status"] == "done" and d["design"]["version"] == 1
+    assert d["design"]["pdf_url"] and d["design"]["report"]["pages"] == 15
+    pdf = storage.get_bytes(f"designs/{oid}/v1.pdf")
+    assert pdf.startswith(b"%PDF")
+
+    r = op.post(f"{API}/admin/orders/{oid}/regenerate")
+    assert r.status_code == 200 and r.json()["job"]["status"] == "queued"
+    generation.run(str(_jobs(oid)[-1].id))
+    d = op.get(f"{API}/admin/orders/{oid}/design").json()
+    assert d["design"]["version"] == 2 and d["versions"] == 2
+    with session_scope() as db:
+        assert len(db.scalars(select(Design)).all()) == 2
+
+
+def test_storage_failure_marks_job_failed(client, make_client, monkeypatch) -> None:
+    oid, op = _ordered(client, make_client)
+
+    def boom(*a, **kw):
+        raise RuntimeError("S3 недоступно")
+
+    monkeypatch.setattr(storage, "put_bytes", boom)
+    generation.run(str(_jobs(oid)[0].id))
+    d = op.get(f"{API}/admin/orders/{oid}/design").json()
+    assert d["job"]["status"] == "failed" and "S3 недоступно" in d["job"]["error"]
+    assert d["design"] is None
+    # после сбоя можно перезапустить
+    assert op.post(f"{API}/admin/orders/{oid}/regenerate").status_code == 200
+
+
+def test_inline_generation(client, make_client, s3, monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "generation_inline", True)
+    oid, op = _ordered(client, make_client)
+    d = op.get(f"{API}/admin/orders/{oid}/design").json()
+    assert d["job"]["status"] == "done" and d["design"]["version"] == 1
+
+
+def test_design_endpoints_staff_only(client, make_client) -> None:
+    oid, op = _ordered(client, make_client)
+    assert client.get(f"{API}/admin/orders/{oid}/design").status_code == 403
+    assert client.post(f"{API}/admin/orders/{oid}/regenerate").status_code == 403
+    missing = "00000000-0000-4000-8000-000000000000"
+    assert op.get(f"{API}/admin/orders/{missing}/design").status_code == 404
+    assert op.post(f"{API}/admin/orders/{missing}/regenerate").status_code == 404
+
+
+def test_unknown_job_is_ignored() -> None:
+    generation.run("00000000-0000-4000-8000-000000000000")  # не падает
+
+
+def test_furniture_sheets_show_every_position() -> None:
+    """Лист 6: у каждой позиции спецификации есть номер на плане; лист 5: легенда зон."""
+    from app.generator.sheets.furniture import positions
+
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    doc = pymupdf.open("pdf", r.pdf)
+    titles = [doc[i].get_text() for i in range(doc.page_count)]
+    zones_page, furn_page, dims_page = titles[3], titles[4], titles[5]  # листы 5, 6, 7
+    assert "Зона сна" in zones_page and "Детская" in zones_page
+    assert "Лист 5 из" in zones_page and "Лист 6 из" in furn_page and "Лист 7 из" in dims_page
+    from app.generator.context import make_context
+
+    ctx = make_context(pkg, r.design)
+    words = furn_page.split()
+    for p in positions(ctx):
+        assert words.count(str(p.num)) >= 2, p.name  # в таблице и на плане
+    assert any(w.isdigit() and int(w) % 5 == 0 and int(w) > 20 for w in dims_page.split())
+
+
+def test_electric_sheets() -> None:
+    """Листы 17-20: светильники, выключатели, у каждой розетки высота, итог ведомости."""
+    from app.generator.sheets.sockets_table import rows
+
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    doc = pymupdf.open("pdf", r.pdf)
+    pages = [doc[i].get_text() for i in range(doc.page_count)]
+    light, switches, sockets, table = pages[11:15]
+    assert "Лист 17 из" in light and "План освещения" in light and "точечный светильник" in light
+    assert "Лист 18 из" in switches and "проходной выключатель" in switches
+    assert "Лист 19 из" in sockets and "Лист 20 из" in table
+    el = r.design.electric
+    heights = [w for w in sockets.split() if w.startswith(("h", "2×h", "3×h"))]
+    assert len(heights) >= len(el.sockets)
+    from app.generator.context import make_context
+
+    ctx = make_context(pkg, r.design)
+    total = len(el.sockets) + len(el.switches)
+    assert len(rows(ctx)) == total
+    assert f"Всего блоков: {total}" in table
+
+
+def test_engineering_and_surface_sheets() -> None:
+    """Листы 12-16: подпись высоты у каждого вывода, итог полов, отметка у каждого помещения."""
+    from app.generator.context import make_context
+    from app.generator.plan.engineering import plumbing_label
+    from app.generator.sheets.surfaces import floor_rows, level_text
+
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    doc = pymupdf.open("pdf", r.pdf)
+    pages = [doc[i].get_text() for i in range(doc.page_count)]
+    plumb, warm, floors, skirting, ceilings = pages[6:11]
+    assert "Лист 12 из" in plumb and "Лист 16 из" in ceilings
+    flat = " ".join(plumb.split())
+    for p in r.design.plumbing:
+        assert plumbing_label(p) in flat, plumbing_label(p)
+    assert r.design.warm_floors and "ТП " in warm and "т/рег. h900" in warm
+    ctx = make_context(pkg, r.design)
+    _, total = floor_rows(ctx)
+    assert abs(total - sum(f.area_m2 for f in r.design.floors)) < 0.011
+    assert f"{total:.2f}".replace(".", ",") in floors
+    assert "Итого" in skirting
+    levels = [w for w in ceilings.split() if w.startswith("+")]
+    assert len(levels) >= 2 * len(r.design.ceilings)  # на плане и в ведомости
+    assert all(level_text(c.level_mm) in levels for c in r.design.ceilings)
