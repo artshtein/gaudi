@@ -367,3 +367,57 @@ def test_tile_step_and_colors() -> None:
     assert concept.tile_step("керамогранит 60x120", "tile") == (600, 1200)
     assert concept.tile_step("микроцемент графит", "tile") is None
     assert concept.tile_step("плитка кабанчик белая", "backsplash") == (300, 75)
+    assert concept.tile_step("кабанчик 7,5×30", "backsplash") == (300, 75)
+
+
+def test_collage_shortage_reported_by_pipeline(monkeypatch) -> None:
+    from app.generator.sheets import concept
+
+    real = concept.pick_rooms
+    monkeypatch.setattr(concept, "pick_rooms", lambda plans, design: real(plans, design)[:2])
+    r = generate(build_case("demo-2k-54", "family_2kids_cat"), LlmClient(NO_LLM))
+    assert 11 not in _pages_by_sheet(r.pdf)
+    assert any(x.startswith("Листы 11: не хватило") for x in r.report["soft"])
+    assert any("собрано 2 из 3" in t for t in r.design.designer_todo)
+
+
+def test_backsplash_drawn_over_wall_paint() -> None:
+    """Фартук на коллаже кухни в цвет своего материала, а не краски стены (зона main снизу)."""
+    from collections import Counter
+
+    from app.domain.concepts import with_collages
+    from app.generator.cases import _concepts
+    from app.generator.context import make_context
+    from app.generator.sheets import concept
+
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    pkg["concept"] = with_collages(next(c for c in _concepts() if c["slug"] == "minimal-graphite"))
+    r = generate(pkg, LlmClient(NO_LLM))
+    ctx = make_context(pkg, r.design)
+    plans = concept.analyze(ctx.model)
+    kid = next(k for k, p in plans.items() if p.room.type in ("kitchen", "kitchen_living"))
+    v = concept.main_wall(ctx.model, plans[kid], ctx.design)
+    z = next(z for z in v.zones if z.kind == "backsplash")
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=400)
+    area = pymupdf.Rect(0, 0, 600, 400)
+    right, _ = concept._draw_wall(page, ctx, v, area, "пол", False)
+    k = right / v.length
+    base = (area.height - (v.height + concept.FLOOR_H) * k) / 2 + v.height * k
+    pix = page.get_pixmap(dpi=144)
+    zoom = 2.0
+    samples = Counter(
+        "{:02x}{:02x}{:02x}".format(
+            *pix.pixel(
+                round((z.x0 + (z.x1 - z.x0) * fx) * k * zoom),
+                round((base - (z.y0 + (z.y1 - z.y0) * fy) * k) * zoom),
+            )
+        )
+        for fx in (0.13, 0.37, 0.61, 0.83)
+        for fy in (0.21, 0.47, 0.73)
+    )
+    mat = next(w.material for w in ctx.design.walls_finish if w.code == z.label)
+    assert (
+        samples.most_common(1)[0][0]
+        == concept.material_color(mat, ctx, "#000000").lstrip("#").lower()
+    )

@@ -297,8 +297,13 @@ def tile_step(material: str, kind: str) -> tuple[int, int] | None:
     if m:
         a, b = (round(float(g.replace(",", ".")) * 10) for g in m.groups())
         if a >= 50 and b >= 50:
-            return a, b
+            return _hog((a, b), t)
     return (300, 75) if kind == "backsplash" or "кабанчик" in t else (150, 150)
+
+
+def _hog(step: tuple[int, int], material: str) -> tuple[int, int]:
+    """Кабанчик кладут горизонтально: большая сторона вдоль стены."""
+    return (max(step), min(step)) if "кабанчик" in material.lower() else step
 
 
 def _fill(kind: str, ctx: Context, pal: list[str]) -> str:
@@ -333,9 +338,13 @@ def _callouts(ctx: Context, v: View, floor_text: str) -> list[tuple[tuple[int, i
             text += f", {w.color.code}"
         # точка там, где над мебелью и проёмами больше всего зоны
         covers = [
-            *v.furniture,
-            *v.openings,
-            *(o for o in v.zones if o.kind != "main" and o is not z and z.kind == "main"),
+            b
+            for b in [
+                *v.furniture,
+                *v.openings,
+                *(o for o in v.zones if o.kind != "main" and o is not z and z.kind == "main"),
+            ]
+            if z.kind == "main" or (b.y0 < z.y1 and b.y1 > z.y0 and b.y0 <= z.y0 + 50)
         ]
         mid = (z.x0 + z.x1) // 2
         spots = [
@@ -388,7 +397,7 @@ def _draw_wall(
     rect(R(0, -FLOOR_H, v.length, 0), material_color(floor_text, ctx, _pal(pal, 1 if tiled else 3)))
     rect(R(0, 0, v.length, v.height), _pal(pal, 0))
     grid = rgb("#c9c6c0")
-    for z in v.zones:
+    for z in sorted(v.zones, key=lambda z: z.kind != "main"):  # фартук и плитка поверх стены
         base_c = colors.get(z.label, _pal(pal, 0))
         tiled_zone = z.kind in ("backsplash", "tile")
         mat = mats.get(z.label, "")
@@ -502,6 +511,13 @@ def _mini_plan(
     place(page, d, r, scale)
 
 
+def elevation_sheets(ctx: Context) -> str:
+    nums = sorted({int(e.sheet) for e in ctx.design.elevations})
+    if not nums:
+        return "листы 23-28"
+    return f"лист {nums[0]}" if len(nums) == 1 else f"листы {nums[0]}-{nums[-1]}"
+
+
 def collage_image(ctx: Context, plan: RoomPlan) -> Path | None:
     key = "bathroom" if plan.room.type in BATH_ROOMS else IMAGE_KEY.get(plan.room.type, "moodboard")
     return image_path(ctx.concept, key)
@@ -549,7 +565,7 @@ def render_collage(doc: pymupdf.Document, ctx: Context, meta: SheetMeta, room_id
     notes = [
         "1. Коллаж показывает стиль: цвета и материалы концепции на главной стене помещения.",
         "2. Мебель условная, модели и цены по уровням на листе 29.",
-        "3. Размеры, розетки и выводы на развёртках, листы 23-28.",
+        f"3. Размеры, розетки и выводы на развёртках, {elevation_sheets(ctx)}.",
     ]
     side_text(page, sx, side.y0 + 160 * MM, sw, side.y1 - 2 * MM, "Примечание", notes)
     return [] if fits else [f"Лист {meta.number}: выноски материалов не поместились по высоте"]

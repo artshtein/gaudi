@@ -116,6 +116,10 @@ def test_review_text_filtered() -> None:
     res2.why[rid] = "Проходы ~1000 мм"
     texts.run(ctx2, res2.plans, res2.why, LlmClient(NO_LLM))
     assert not any("1000" in n.text for n in ctx2.design.notes)
+    ctx4, res4 = _ctx()
+    res4.why[rid] = "Кровать у стены E"
+    texts.run(ctx4, res4.plans, res4.why, LlmClient(NO_LLM))
+    assert not any("стены E" in n.text for n in ctx4.design.notes)
     ctx3, res3 = _ctx()
     res3.why[rid] = "Кровать изголовьем к глухой стене, у окна рабочее место"
     texts.run(ctx3, res3.plans, res3.why, LlmClient(NO_LLM))

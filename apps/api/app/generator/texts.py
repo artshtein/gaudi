@@ -35,7 +35,7 @@ SYSTEM = (
 )
 ZONE_WORDS = {k: v.lower() for k, v in ZONE_NAMES.items()}
 # стороны света в ответе ревью шага 5: на листах стены пронумерованы от двери, такой текст не берём
-CARDINAL = re.compile(r"(север|южн|\bюг|восто[кч]|запад)", re.IGNORECASE)
+CARDINAL = re.compile(r"(север|южн|\bюг|восто[кч]|запад)|\b[NESW]\b", re.IGNORECASE)
 ALIAS_LETTERS = "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ"
 
 
@@ -81,8 +81,7 @@ def reasons(ctx: Context, plan: RoomPlan, bad: set[str]) -> list[str]:
             f"между мойкой и плитой не меньше {need} мм столешницы, плита не в углу и не у окна"
         )
     if plan.door_zones and mine:
-        to = "к окну и мебели" if plan.window_zones else "к мебели"
-        out.append(f"зона открывания двери свободна, от двери есть проход {to}")
+        out.append("зона открывания двери свободна, от двери есть проход к мебели")
     return out
 
 
@@ -93,6 +92,25 @@ def _review(text: str, room: dict[str, Any]) -> str:
     if not text or CARDINAL.search(text) or not numbers_ok(text, room):
         return ""
     return text
+
+
+def _pairs(
+    d: Any, plans: dict[str, RoomPlan], title: dict[str, str], by_name: dict[str, str]
+) -> list[str]:
+    """Стыки покрытий: пары помещений без повторов (по id), одинаковые названия с номером."""
+    label, seen = {}, dict[str, int]()
+    for rid in plans:
+        seen[title[rid]] = seen.get(title[rid], 0) + 1
+        label[rid] = title[rid] if seen[title[rid]] == 1 else f"{title[rid]} ({seen[title[rid]]})"
+    out: dict[frozenset[str], str] = {}
+    for x in d.floors:
+        if not x.threshold or x.room_id not in plans:
+            continue
+        for other in re.findall(r"«([^»]+)»", x.threshold):
+            oid = by_name.get(other, other)
+            key = frozenset((x.room_id, oid))
+            out.setdefault(key, f"«{label[x.room_id]}» и «{label.get(oid, title.get(oid, other))}»")
+    return list(out.values())
 
 
 def facts(ctx: Context, plans: dict[str, RoomPlan], review_why: dict[str, str]) -> dict[str, Any]:
@@ -136,14 +154,7 @@ def facts(ctx: Context, plans: dict[str, RoomPlan], review_why: dict[str, str]) 
         ],
         "risers": [title[p.room.id] for p in wet if p.sewer is not None],
         "warm": [title[w.room_id] for w in d.warm_floors if w.room_id in title],
-        "thresholds": list(
-            dict.fromkeys(
-                f"«{title[x.room_id]}» и «{title.get(by_name.get(other, ''), other)}»"
-                for x in d.floors
-                if x.threshold and x.room_id in plans
-                for other in re.findall(r"«([^»]+)»", x.threshold)
-            )
-        ),
+        "thresholds": _pairs(d, plans, title, by_name),
         "kitchen": {"layout": d.kitchen.layout, "length_mm": sum(x.w for x in d.kitchen.run)}
         if d.kitchen
         else None,
@@ -204,7 +215,7 @@ def site_checks(f: dict[str, Any]) -> list[tuple[str, str]]:
         out.append(
             (
                 "Инженерия",
-                f"Тёплый пол ({', '.join(f['warm'])}): отдельная линия от щита и "
+                f"Тёплый пол ({', '.join(f'«{w}»' for w in f['warm'])}): отдельная линия от щита и "
                 "место терморегулятора.",
             )
         )
@@ -282,8 +293,9 @@ def aliases(names: list[str]) -> dict[str, str]:
 
 
 def _swap(text: str, mapping: dict[str, str]) -> str:
+    """Названия помещений в шаблонах стоят в «»: меняем только их, «Детская кровать» не трогаем."""
     for a, b in sorted(mapping.items(), key=lambda kv: -len(kv[0])):
-        text = text.replace(a, b)
+        text = text.replace(f"«{a}»", f"«{b}»").replace(f"«{a} (", f"«{b} (")
     return text
 
 
