@@ -6,7 +6,6 @@
 анкете с отметкой от чистого пола и нишей для штор.
 """
 
-import re
 from typing import Any
 
 from shapely.geometry import Polygon, box
@@ -373,7 +372,7 @@ def run(ctx: Any, plans: dict[str, RoomPlan]) -> list[str]:
     d.skirting = skirting(m, plans, d)
     d.ceilings, c_notes = ceilings(m, plans, ctx)
     d.walls_finish = walls(m, plans, d, ctx)
-    _, wall_todo = wall_material((ctx.concept or {}).get("materials", {}))
+    *_, wall_todo = wall_finish(ctx.concept or {})
     d.designer_todo += wall_todo
     d.designer_todo += [
         f"«{p.room.name}»: помещение сложной формы, отделку стен и развёртки сделает дизайнер"
@@ -386,8 +385,6 @@ def run(ctx: Any, plans: dict[str, RoomPlan]) -> list[str]:
 # ── стены ────────────────────────────────────────────────────────────────────
 
 WALL_ZONE_ORDER = ("tile", "backsplash", "accent", "main")  # кто кого перекрывает на стене
-# слова цвета в названии материала: у акцента их нет, цвет берётся из палитры
-COLOR_WORDS = r"(бел|молочн|сер|чёрн|черн|бежев|песочн|зелён|зелен|син|голуб|графит|тёпл|тепл)"
 COUNTER_MAX_H = 1000  # модуль гарнитура ниже этого стоит под столешницей
 
 
@@ -443,24 +440,33 @@ def counter_spans(plan: RoomPlan, side: Side, design: DesignModel) -> list[tuple
     return _runs(spans)
 
 
-def wall_material(mats: dict[str, Any]) -> tuple[str, list[str]]:
-    """Материал стен для ведомости: первая фраза materials.walls концепции. Если в концепции
-    варианты по комнатам («…, в спальне песочная»), они уходят дизайнеру задачей."""
-    full = str(mats.get("walls") or "краска матовая")
-    main, _, rest = full.partition(",")
-    if not re.search(r"\bв (спальн|кухн|гостин|детск|прихож|санузл|кабинет)", rest):
-        return full, []  # после запятой не варианты по комнатам, а уточнение материала
-    return main.strip(), [
-        f"в концепции стены с вариантами («{full}»): в ведомость взято «{main.strip()}», варианты по комнатам разнести"
-    ]
+def wall_finish(concept: dict[str, Any]) -> tuple[str, Color | None, str, Color | None, list[str]]:
+    """Материалы и цвета основных и акцентной стен из concept.wall_finish (номера цветов в palette).
+    Без блока берём materials.walls целиком и первый и второй цвет палитры, дизайнеру задача."""
+    palette = concept.get("palette") or []
+    wf = concept.get("wall_finish") or {}
 
+    def color(i: int) -> Color | None:
+        if not palette:
+            return None
+        p = palette[min(max(i, 0), len(palette) - 1)]
+        return Color(hex=p["hex"], code=p.get("code"))
 
-def accent_material(wall_mat: str, color_name: str) -> str:
-    """Акцентная стена тем же материалом, цвет из палитры, без цвета основной стены в названии.
-    «краска матовая белая» и «Песочный» дают «краска матовая, акцентный цвет «Песочный»»."""
-    words = [w for w in wall_mat.split() if not re.match(COLOR_WORDS, w.lower())]
-    base = " ".join(words) or wall_mat
-    return f"{base}, акцентный цвет «{color_name}»" if color_name else f"{base}, акцентный цвет"
+    todo: list[str] = []
+    main = wf.get("main")
+    if not main:
+        main = str((concept.get("materials") or {}).get("walls") or "краска матовая")
+        todo.append(
+            f"у концепции нет разбивки материалов стен, в ведомость взято «{main}»: проверить"
+        )
+    accent = wf.get("accent") or main
+    return (
+        main,
+        color(int(wf.get("main_color", 0))),
+        accent,
+        color(int(wf.get("accent_color", 1))),
+        todo,
+    )
 
 
 def _accent_side(plan: RoomPlan, design: DesignModel) -> Side | None:
@@ -481,13 +487,9 @@ def walls(
 ) -> list[WallFinish]:
     concept = ctx.concept or {}
     mats = concept.get("materials", {})
-    palette = concept.get("palette") or []
-    main_c = Color(hex=palette[0]["hex"], code=palette[0].get("code")) if palette else None
-    acc_c = Color(hex=palette[1]["hex"], code=palette[1].get("code")) if len(palette) > 1 else None
+    wall_mat, main_c, acc_mat, acc_c, _ = wall_finish(concept)
     accents = concept.get("accents", "none") != "none" and acc_c is not None
-    wall_mat, _ = wall_material(mats)
     accent_rooms = tuple(rule("finish", "walls.accent_rooms"))
-    acc_mat = accent_material(wall_mat, str(palette[1].get("name", "")) if len(palette) > 1 else "")
     counter_h = design.kitchen.counter_h if design.kitchen else 900
     splash_h = _r("walls.backsplash_h")
     out: list[WallFinish] = []
