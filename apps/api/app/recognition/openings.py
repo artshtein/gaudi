@@ -17,14 +17,16 @@ from app.recognition.scale import Scale
 from app.recognition.types import Prims
 from app.recognition.walls import AXIS_MM, WallCand
 
-DOOR_R = (500, 1100)
+DOOR_R = (500, 1300)  # входные и балконные двери шире межкомнатных
 GAP = (500, 2500)
 FACE_MM = 150  # центр дуги от грани стены не дальше
 ALONG_SHARE = 0.3  # конец дуги «вдоль стены»: поперечное смещение меньше доли радиуса
+LEAF_SHARE = 0.4  # конец дуги на полотне: полотно открыто хотя бы на ~25°
 WINDOW_LINES = (2, 4)
 WINDOW_MIN = 300
 SAME_MM = 30
 FACE_GAP = 15
+FRAME_INSET = 200  # рама окна внутри проёма отступает от откосов не больше
 CONF = {"door": 0.9, "window": 0.9, "balcony_door": 0.85, "arch": 0.4}
 
 
@@ -100,11 +102,14 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
             if face > FACE_MM or face < -line.thickness / 2 - SAME_MM:
                 continue
             split = [_split(e, line.hor) for e in ends]
+            # один конец дуги лежит вдоль стены (второй откос), другой на полотне:
+            # полотно рисуют открытым на 90° или приоткрытым, важна только сторона
             along = [e for e in split if abs(e[1] - cn) < ALONG_SHARE * r]
-            across = [e for e in split if abs(e[0] - ca) < ALONG_SHARE * r]
+            across = [e for e in split if abs(e[1] - cn) >= LEAF_SHARE * r]
             if len(along) != 1 or len(across) != 1:
                 continue
-            lo, hi = sorted((ca, along[0][0]))
+            lo, hi = min(ca, along[0][0]), max(ca, along[0][0])
+            lo, hi = _gap_around(line, lo, hi, _faces(line, lines))
             if line.covered((lo + hi) / 2):
                 continue
             if best is None or face < best[0]:
@@ -114,6 +119,45 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
         if best is not None:
             found.append(best[1:])
     return found
+
+
+def _faces(line: _Line, lines: list[_Line]) -> list[float]:
+    """Грани поперечных стен, которые пересекают линию: там кончается кусок, но не откос."""
+    out = []
+    for o in lines:
+        if o.hor == line.hor:
+            continue
+        if any(lo - SAME_MM <= line.axis <= hi + SAME_MM for lo, hi, _ in o.pieces):
+            out += [o.axis - o.thickness / 2, o.axis + o.thickness / 2]
+    return out
+
+
+def _gap_around(
+    line: _Line, lo: float, hi: float, faces: list[float] | None = None
+) -> tuple[float, float]:
+    """Рама окна (и полотно двери) рисуется внутри проёма с отступом: проём это разрыв
+    между кусками стены, если он чуть шире рамы. У угла соседнего куска нет, тогда отступ
+    берём симметричный. Для двери (faces задан) только симметричный разрыв между двумя
+    откосами: кусок, оборванный гранью поперечной стены, откосом не считается."""
+    left = max((p_hi for _, p_hi, _ in line.pieces if p_hi <= lo + SAME_MM), default=None)
+    right = min((p_lo for p_lo, _, _ in line.pieces if p_lo >= hi - SAME_MM), default=None)
+    d_left = lo - left if left is not None and lo - left <= FRAME_INSET else None
+    d_right = right - hi if right is not None and right - hi <= FRAME_INSET else None
+    if faces is not None and (  # дверь: разрыв берём, только если с обеих сторон откосы
+        left is None
+        or right is None
+        or d_left is None
+        or d_right is None
+        or abs(d_left - d_right) > SAME_MM
+        or any(abs(f - x) <= SAME_MM for f in faces for x in (left, right))
+    ):
+        return lo, hi
+    # у угла простенка нет: отступ рамы с той стороны такой же, как с другой
+    if d_left is None and d_right is not None:
+        d_left = d_right
+    if d_right is None and d_left is not None:
+        d_right = d_left
+    return lo - (d_left or 0), hi + (d_right or 0)
 
 
 def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, float, float, int]]:
@@ -143,6 +187,7 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
             if any(abs(lo - a) <= SAME_MM and abs(hi - b) <= SAME_MM for a, b in seen):
                 continue
             seen.append((lo, hi))
+            lo, hi = _gap_around(line, lo, hi)
             found.append((line, lo, hi, n))
     return found
 

@@ -27,8 +27,8 @@ GROW_MAX = 1000
 BRIDGE_STEP = 50  # шаг проверки заливки на оси между кусками, мм
 OPENING_MAX = 3000  # проём шире не бывает: соседние куски через него одна стена
 TOUCH_MM = 50  # торец перегородки ближе к соседней стене: примыкание
-MAIN_LEN = 1500  # куски длиннее задают рамку плана; вне рамки легенда и штамп
-FRAME_PAD = 1000
+MAIN_LEN = 1500  # куски длиннее: ядро плана, от них растёт связность
+NEAR_MM = 1300  # кусок ближе к плану часть плана: простенок за окном 1200 мм у угла
 
 
 @dataclass(frozen=True)
@@ -217,10 +217,24 @@ def _covered(c: WallCand, others: list[WallCand]) -> bool:
     return False
 
 
+def _in_line(c: WallCand, o: WallCand) -> bool:
+    """Одна ось и толщина, между кусками не больше проёма."""
+    hor = c.a[1] == c.b[1]
+    if (o.a[1] == o.b[1]) != hor:
+        return False
+    ax = 1 if hor else 0
+    if abs(o.a[ax] - c.a[ax]) > AXIS_MM or abs(o.thickness - c.thickness) > AXIS_MM:
+        return False
+    lo, hi = sorted((c.a[1 - ax], c.b[1 - ax]))
+    olo, ohi = sorted((o.a[1 - ax], o.b[1 - ax]))
+    return max(olo - hi, lo - ohi) <= OPENING_MAX
+
+
 def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
     """Залитые значки (вентшахта, щит) дают короткие толстые куски, образцы в легенде лежат
-    вне плана. Кусок остаётся, если он внутри рамки длинных стен и длиннее толщины
-    в ASPECT раз, а отдельно стоящий контур без длинной стены в ASPECT_ALONE раз."""
+    вне плана. Кусок остаётся, если он связан с длинными стенами (примыкает или стоит
+    в линию через проём) и длиннее толщины в ASPECT раз (отдельно стоящий контур без
+    длинной стены в ASPECT_ALONE раз), а короткий только в линию с другой стеной."""
 
     def length(c: WallCand) -> int:
         return abs(c.b[0] - c.a[0]) + abs(c.b[1] - c.a[1])
@@ -229,13 +243,8 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
         mid = ((c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2)
         return next((k for k, p in enumerate(polys) if _inside(mid, p)), -1)
 
-    main = [c for c in cands if length(c) >= MAIN_LEN]
-    if not main:
+    if not any(length(c) >= MAIN_LEN for c in cands):
         return []
-    x0 = min(min(c.a[0], c.b[0]) for c in main) - FRAME_PAD
-    x1 = max(max(c.a[0], c.b[0]) for c in main) + FRAME_PAD
-    y0 = min(min(c.a[1], c.b[1]) for c in main) - FRAME_PAD
-    y1 = max(max(c.a[1], c.b[1]) for c in main) + FRAME_PAD
     owners = [owner(c) for c in cands]
     with_long = {owners[k] for k, c in enumerate(cands) if length(c) >= MAIN_LEN}
 
@@ -246,6 +255,28 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
         return (c.a[0] - h, min(c.a[1], c.b[1]), c.a[0] + h, max(c.a[1], c.b[1]))
 
     rects = [rect(c) for c in cands]
+
+    def near(i: int, j: int) -> bool:
+        a, b = rects[i], rects[j]
+        return (
+            a[0] - NEAR_MM <= b[2]
+            and b[0] - NEAR_MM <= a[2]
+            and a[1] - NEAR_MM <= b[3]
+            and b[1] - NEAR_MM <= a[3]
+        )
+
+    # план: длинные куски и всё, что к ним примыкает или стоит с ними в линию через проём.
+    # Образцы в легенде и штампе лежат отдельно и в план не попадают
+    in_plan = {k for k, c in enumerate(cands) if length(c) >= MAIN_LEN}
+    grown = True
+    while grown:
+        grown = False
+        for k in range(len(cands)):
+            if k in in_plan:
+                continue
+            if any(near(k, m) or _in_line(cands[k], cands[m]) for m in in_plan):
+                in_plan.add(k)
+                grown = True
 
     def abuts(k: int) -> bool:
         """Торец куска упирается в другую стену (перегородка), а не висит у стены (щит)."""
@@ -261,23 +292,11 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
 
     def collinear(k: int) -> bool:
         """Простенок между окнами: та же ось и толщина, что у соседнего куска через проём."""
-        c = cands[k]
-        hor = c.a[1] == c.b[1]
-        ax = 1 if hor else 0
-        lo, hi = sorted((c.a[1 - ax], c.b[1 - ax]))
-        for m, o in enumerate(cands):
-            if m == k or (o.a[1] == o.b[1]) != hor:
-                continue
-            if abs(o.a[ax] - c.a[ax]) > AXIS_MM or abs(o.thickness - c.thickness) > AXIS_MM:
-                continue
-            olo, ohi = sorted((o.a[1 - ax], o.b[1 - ax]))
-            if max(olo - hi, lo - ohi) <= OPENING_MAX:
-                return True
-        return False
+        return any(m != k and _in_line(cands[k], o) for m, o in enumerate(cands))
 
     out = []
     for k, c in enumerate(cands):
-        if not (x0 <= (c.a[0] + c.b[0]) / 2 <= x1 and y0 <= (c.a[1] + c.b[1]) / 2 <= y1):
+        if k not in in_plan:
             continue
         if length(c) < ASPECT * c.thickness:
             if collinear(k):

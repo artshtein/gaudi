@@ -1,0 +1,752 @@
+{
+ "schema_version": "1.0",
+ "units": "mm",
+ "meta": {
+  "source": "template",
+  "template_id": null,
+  "ceiling_height": 2700,
+  "ceiling_height_ref": "rough_floor",
+  "declared_area_m2": 55.52,
+  "floor": null,
+  "north_angle_deg": null,
+  "underlay": null
+ },
+ "walls": [
+  {
+   "id": "w1",
+   "start": {
+    "x": 0,
+    "y": 0
+   },
+   "end": {
+    "x": 0,
+    "y": 4000
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w2",
+   "start": {
+    "x": 0,
+    "y": 0
+   },
+   "end": {
+    "x": 3400,
+    "y": 0
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w3",
+   "start": {
+    "x": 0,
+    "y": 4000
+   },
+   "end": {
+    "x": 0,
+    "y": 6600
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w4",
+   "start": {
+    "x": 0,
+    "y": 4000
+   },
+   "end": {
+    "x": 2400,
+    "y": 4000
+   },
+   "thickness": 200,
+   "height": null,
+   "kind": "interior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w5",
+   "start": {
+    "x": 0,
+    "y": 6600
+   },
+   "end": {
+    "x": 2400,
+    "y": 6600
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w6",
+   "start": {
+    "x": 2400,
+    "y": 4000
+   },
+   "end": {
+    "x": 2400,
+    "y": 6600
+   },
+   "thickness": 100,
+   "height": null,
+   "kind": "partition",
+   "load_bearing": "no",
+   "material": "gypsum",
+   "confidence": null
+  },
+  {
+   "id": "w7",
+   "start": {
+    "x": 2400,
+    "y": 4000
+   },
+   "end": {
+    "x": 3400,
+    "y": 4000
+   },
+   "thickness": 200,
+   "height": null,
+   "kind": "interior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w8",
+   "start": {
+    "x": 2400,
+    "y": 6600
+   },
+   "end": {
+    "x": 7800,
+    "y": 6600
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w9",
+   "start": {
+    "x": 3400,
+    "y": 0
+   },
+   "end": {
+    "x": 3400,
+    "y": 4000
+   },
+   "thickness": 100,
+   "height": null,
+   "kind": "partition",
+   "load_bearing": "no",
+   "material": "gypsum",
+   "confidence": null
+  },
+  {
+   "id": "w10",
+   "start": {
+    "x": 3400,
+    "y": 0
+   },
+   "end": {
+    "x": 6800,
+    "y": 0
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w11",
+   "start": {
+    "x": 3400,
+    "y": 4000
+   },
+   "end": {
+    "x": 6800,
+    "y": 4000
+   },
+   "thickness": 200,
+   "height": null,
+   "kind": "interior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w12",
+   "start": {
+    "x": 6800,
+    "y": 0
+   },
+   "end": {
+    "x": 6800,
+    "y": 4000
+   },
+   "thickness": 100,
+   "height": null,
+   "kind": "partition",
+   "load_bearing": "no",
+   "material": "gypsum",
+   "confidence": null
+  },
+  {
+   "id": "w13",
+   "start": {
+    "x": 6800,
+    "y": 0
+   },
+   "end": {
+    "x": 9600,
+    "y": 0
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w14",
+   "start": {
+    "x": 6800,
+    "y": 4000
+   },
+   "end": {
+    "x": 7800,
+    "y": 4000
+   },
+   "thickness": 200,
+   "height": null,
+   "kind": "interior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w15",
+   "start": {
+    "x": 7800,
+    "y": 4000
+   },
+   "end": {
+    "x": 7800,
+    "y": 6600
+   },
+   "thickness": 100,
+   "height": null,
+   "kind": "partition",
+   "load_bearing": "no",
+   "material": "gypsum",
+   "confidence": null
+  },
+  {
+   "id": "w16",
+   "start": {
+    "x": 7800,
+    "y": 4000
+   },
+   "end": {
+    "x": 9600,
+    "y": 4000
+   },
+   "thickness": 200,
+   "height": null,
+   "kind": "interior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w17",
+   "start": {
+    "x": 7800,
+    "y": 6600
+   },
+   "end": {
+    "x": 9600,
+    "y": 6600
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w18",
+   "start": {
+    "x": 9600,
+    "y": 0
+   },
+   "end": {
+    "x": 9600,
+    "y": 4000
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  },
+  {
+   "id": "w19",
+   "start": {
+    "x": 9600,
+    "y": 4000
+   },
+   "end": {
+    "x": 9600,
+    "y": 6600
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "yes",
+   "material": "concrete",
+   "confidence": null
+  }
+ ],
+ "openings": [
+  {
+   "id": "o1",
+   "type": "window",
+   "wall_id": "w2",
+   "offset": 950,
+   "width": 1500,
+   "height": 1500,
+   "sill_height": 850,
+   "swing": "none",
+   "radiator_below": true,
+   "confidence": null
+  },
+  {
+   "id": "o2",
+   "type": "window",
+   "wall_id": "w10",
+   "offset": 800,
+   "width": 1800,
+   "height": 1500,
+   "sill_height": 850,
+   "swing": "none",
+   "radiator_below": true,
+   "confidence": null
+  },
+  {
+   "id": "o3",
+   "type": "window",
+   "wall_id": "w13",
+   "offset": 750,
+   "width": 1300,
+   "height": 1500,
+   "sill_height": 850,
+   "swing": "none",
+   "radiator_below": true,
+   "confidence": null
+  },
+  {
+   "id": "d4",
+   "type": "door",
+   "wall_id": "w7",
+   "offset": 100,
+   "width": 800,
+   "height": 2100,
+   "sill_height": 0,
+   "swing": "left_out",
+   "radiator_below": false,
+   "confidence": null
+  },
+  {
+   "id": "d5",
+   "type": "door",
+   "wall_id": "w11",
+   "offset": 1300,
+   "width": 800,
+   "height": 2100,
+   "sill_height": 0,
+   "swing": "left_out",
+   "radiator_below": false,
+   "confidence": null
+  },
+  {
+   "id": "d6",
+   "type": "door",
+   "wall_id": "w14",
+   "offset": 100,
+   "width": 800,
+   "height": 2100,
+   "sill_height": 0,
+   "swing": "left_out",
+   "radiator_below": false,
+   "confidence": null
+  },
+  {
+   "id": "d7",
+   "type": "door",
+   "wall_id": "w6",
+   "offset": 950,
+   "width": 700,
+   "height": 2100,
+   "sill_height": 0,
+   "swing": "left_out",
+   "radiator_below": false,
+   "confidence": null
+  },
+  {
+   "id": "d8",
+   "type": "door",
+   "wall_id": "w15",
+   "offset": 950,
+   "width": 700,
+   "height": 2100,
+   "sill_height": 0,
+   "swing": "left_out",
+   "radiator_below": false,
+   "confidence": null
+  },
+  {
+   "id": "d9",
+   "type": "door",
+   "wall_id": "w8",
+   "offset": 2250,
+   "width": 900,
+   "height": 2100,
+   "sill_height": 0,
+   "swing": "left_in",
+   "radiator_below": false,
+   "confidence": null
+  }
+ ],
+ "rooms": [
+  {
+   "id": "r1",
+   "number": "01",
+   "name": "Спальня",
+   "type": "bedroom",
+   "polygon": [
+    {
+     "x": 0,
+     "y": 0
+    },
+    {
+     "x": 3400,
+     "y": 0
+    },
+    {
+     "x": 3400,
+     "y": 4000
+    },
+    {
+     "x": 2400,
+     "y": 4000
+    },
+    {
+     "x": 0,
+     "y": 4000
+    }
+   ],
+   "area_m2": 12.0,
+   "wet": false,
+   "confidence": null
+  },
+  {
+   "id": "r2",
+   "number": "02",
+   "name": "Гостиная",
+   "type": "living",
+   "polygon": [
+    {
+     "x": 3400,
+     "y": 0
+    },
+    {
+     "x": 6800,
+     "y": 0
+    },
+    {
+     "x": 6800,
+     "y": 4000
+    },
+    {
+     "x": 3400,
+     "y": 4000
+    }
+   ],
+   "area_m2": 12.38,
+   "wet": false,
+   "confidence": null
+  },
+  {
+   "id": "r3",
+   "number": "03",
+   "name": "Кухня",
+   "type": "kitchen",
+   "polygon": [
+    {
+     "x": 6800,
+     "y": 0
+    },
+    {
+     "x": 9600,
+     "y": 0
+    },
+    {
+     "x": 9600,
+     "y": 4000
+    },
+    {
+     "x": 7800,
+     "y": 4000
+    },
+    {
+     "x": 6800,
+     "y": 4000
+    }
+   ],
+   "area_m2": 9.75,
+   "wet": true,
+   "confidence": null
+  },
+  {
+   "id": "r4",
+   "number": "04",
+   "name": "Санузел",
+   "type": "bathroom_combined",
+   "polygon": [
+    {
+     "x": 0,
+     "y": 4000
+    },
+    {
+     "x": 2400,
+     "y": 4000
+    },
+    {
+     "x": 2400,
+     "y": 6600
+    },
+    {
+     "x": 0,
+     "y": 6600
+    }
+   ],
+   "area_m2": 5.17,
+   "wet": true,
+   "confidence": null
+  },
+  {
+   "id": "r5",
+   "number": "05",
+   "name": "Прихожая",
+   "type": "hallway",
+   "polygon": [
+    {
+     "x": 2400,
+     "y": 4000
+    },
+    {
+     "x": 3400,
+     "y": 4000
+    },
+    {
+     "x": 6800,
+     "y": 4000
+    },
+    {
+     "x": 7800,
+     "y": 4000
+    },
+    {
+     "x": 7800,
+     "y": 6600
+    },
+    {
+     "x": 2400,
+     "y": 6600
+    }
+   ],
+   "area_m2": 12.46,
+   "wet": false,
+   "confidence": null
+  },
+  {
+   "id": "r6",
+   "number": "06",
+   "name": "Кладовая",
+   "type": "storage",
+   "polygon": [
+    {
+     "x": 7800,
+     "y": 4000
+    },
+    {
+     "x": 9600,
+     "y": 4000
+    },
+    {
+     "x": 9600,
+     "y": 6600
+    },
+    {
+     "x": 7800,
+     "y": 6600
+    }
+   ],
+   "area_m2": 3.76,
+   "wet": false,
+   "confidence": null
+  }
+ ],
+ "fixed": [
+  {
+   "id": "rad1",
+   "type": "radiator",
+   "position": {
+    "x": 1700,
+    "y": 250
+   },
+   "size": {
+    "w": 1300,
+    "d": 100
+   },
+   "rotation": 0,
+   "wall_id": "w2",
+   "room_id": "r1"
+  },
+  {
+   "id": "rad2",
+   "type": "radiator",
+   "position": {
+    "x": 5100,
+    "y": 250
+   },
+   "size": {
+    "w": 1600,
+    "d": 100
+   },
+   "rotation": 0,
+   "wall_id": "w10",
+   "room_id": "r2"
+  },
+  {
+   "id": "rad3",
+   "type": "radiator",
+   "position": {
+    "x": 8200,
+    "y": 250
+   },
+   "size": {
+    "w": 1100,
+    "d": 100
+   },
+   "rotation": 0,
+   "wall_id": "w13",
+   "room_id": "r3"
+  },
+  {
+   "id": "f1",
+   "type": "riser_sewer",
+   "position": {
+    "x": 2150,
+    "y": 4250
+   },
+   "size": {
+    "w": 200,
+    "d": 200
+   },
+   "rotation": 0,
+   "wall_id": null,
+   "room_id": "r4"
+  },
+  {
+   "id": "f2",
+   "type": "riser_water",
+   "position": {
+    "x": 225,
+    "y": 4225
+   },
+   "size": {
+    "w": 150,
+    "d": 150
+   },
+   "rotation": 0,
+   "wall_id": null,
+   "room_id": "r4"
+  },
+  {
+   "id": "f3",
+   "type": "vent_shaft",
+   "position": {
+    "x": 7150,
+    "y": 3650
+   },
+   "size": {
+    "w": 400,
+    "d": 300
+   },
+   "rotation": 0,
+   "wall_id": null,
+   "room_id": "r3"
+  },
+  {
+   "id": "f4",
+   "type": "riser_sewer",
+   "position": {
+    "x": 9350,
+    "y": 250
+   },
+   "size": {
+    "w": 200,
+    "d": 200
+   },
+   "rotation": 0,
+   "wall_id": null,
+   "room_id": "r3"
+  },
+  {
+   "id": "f5",
+   "type": "electric_panel",
+   "position": {
+    "x": 2750,
+    "y": 6250
+   },
+   "size": {
+    "w": 400,
+    "d": 150
+   },
+   "rotation": 0,
+   "wall_id": null,
+   "room_id": "r5"
+  }
+ ],
+ "dimensions": []
+}

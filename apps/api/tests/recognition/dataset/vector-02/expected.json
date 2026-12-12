@@ -1,0 +1,536 @@
+{
+ "schema_version": "1.0",
+ "units": "mm",
+ "meta": {
+  "source": "upload",
+  "template_id": null,
+  "ceiling_height": 2700,
+  "ceiling_height_ref": "rough_floor",
+  "declared_area_m2": null,
+  "floor": null,
+  "north_angle_deg": null,
+  "underlay": null
+ },
+ "walls": [
+  {
+   "id": "w1",
+   "start": {
+    "x": 150,
+    "y": 250
+   },
+   "end": {
+    "x": 6865,
+    "y": 250
+   },
+   "thickness": 500,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w2",
+   "start": {
+    "x": 150,
+    "y": 250
+   },
+   "end": {
+    "x": 150,
+    "y": 1850
+   },
+   "thickness": 300,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w3",
+   "start": {
+    "x": 100,
+    "y": 1850
+   },
+   "end": {
+    "x": 3333,
+    "y": 1850
+   },
+   "thickness": 320,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w4",
+   "start": {
+    "x": 3333,
+    "y": 250
+   },
+   "end": {
+    "x": 3333,
+    "y": 1850
+   },
+   "thickness": 365,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w5",
+   "start": {
+    "x": 100,
+    "y": 1850
+   },
+   "end": {
+    "x": 100,
+    "y": 6635
+   },
+   "thickness": 200,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w6",
+   "start": {
+    "x": 100,
+    "y": 6635
+   },
+   "end": {
+    "x": 2590,
+    "y": 6635
+   },
+   "thickness": 200,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w7",
+   "start": {
+    "x": 6865,
+    "y": 250
+   },
+   "end": {
+    "x": 6865,
+    "y": 3845
+   },
+   "thickness": 500,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w8",
+   "start": {
+    "x": 4415,
+    "y": 3845
+   },
+   "end": {
+    "x": 6865,
+    "y": 3845
+   },
+   "thickness": 150,
+   "height": null,
+   "kind": "partition",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w9",
+   "start": {
+    "x": 6812,
+    "y": 3845
+   },
+   "end": {
+    "x": 6812,
+    "y": 6850
+   },
+   "thickness": 605,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w10",
+   "start": {
+    "x": 4415,
+    "y": 4402
+   },
+   "end": {
+    "x": 6812,
+    "y": 4402
+   },
+   "thickness": 85,
+   "height": null,
+   "kind": "partition",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w11",
+   "start": {
+    "x": 4415,
+    "y": 3845
+   },
+   "end": {
+    "x": 4415,
+    "y": 5080
+   },
+   "thickness": 150,
+   "height": null,
+   "kind": "partition",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w12",
+   "start": {
+    "x": 4447,
+    "y": 5080
+   },
+   "end": {
+    "x": 4447,
+    "y": 6850
+   },
+   "thickness": 85,
+   "height": null,
+   "kind": "partition",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w13",
+   "start": {
+    "x": 2590,
+    "y": 5080
+   },
+   "end": {
+    "x": 4447,
+    "y": 5080
+   },
+   "thickness": 100,
+   "height": null,
+   "kind": "partition",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w14",
+   "start": {
+    "x": 2590,
+    "y": 5080
+   },
+   "end": {
+    "x": 2590,
+    "y": 6850
+   },
+   "thickness": 100,
+   "height": null,
+   "kind": "partition",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w15",
+   "start": {
+    "x": 2590,
+    "y": 6850
+   },
+   "end": {
+    "x": 6812,
+    "y": 6850
+   },
+   "thickness": 200,
+   "height": null,
+   "kind": "exterior",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  }
+ ],
+ "openings": [
+  {
+   "id": "o1",
+   "type": "window",
+   "wall_id": "w1",
+   "offset": 675,
+   "width": 1730,
+   "height": 2330,
+   "sill_height": 280,
+   "swing": "none",
+   "radiator_below": false,
+   "confidence": null
+  },
+  {
+   "id": "o2",
+   "type": "window",
+   "wall_id": "w1",
+   "offset": 4010,
+   "width": 1800,
+   "height": 1800,
+   "sill_height": 790,
+   "swing": "none",
+   "radiator_below": false,
+   "confidence": null
+  },
+  {
+   "id": "o3",
+   "type": "balcony_door",
+   "wall_id": "w3",
+   "offset": 765,
+   "width": 1810,
+   "height": 2500,
+   "sill_height": 0,
+   "swing": "none",
+   "radiator_below": false,
+   "confidence": null
+  },
+  {
+   "id": "o4",
+   "type": "door",
+   "wall_id": "w12",
+   "offset": 265,
+   "width": 800,
+   "height": 2115,
+   "sill_height": 0,
+   "swing": "none",
+   "radiator_below": false,
+   "confidence": null
+  },
+  {
+   "id": "o5",
+   "type": "arch",
+   "wall_id": "w13",
+   "offset": 710,
+   "width": 910,
+   "height": 2100,
+   "sill_height": 0,
+   "swing": "none",
+   "radiator_below": false,
+   "confidence": null
+  },
+  {
+   "id": "o6",
+   "type": "door",
+   "wall_id": "w15",
+   "offset": 655,
+   "width": 1080,
+   "height": 2130,
+   "sill_height": 0,
+   "swing": "none",
+   "radiator_below": false,
+   "confidence": null
+  }
+ ],
+ "rooms": [
+  {
+   "id": "r1",
+   "number": "04",
+   "name": "Лоджия",
+   "type": "loggia",
+   "polygon": [
+    {
+     "x": 3333,
+     "y": 250
+    },
+    {
+     "x": 150,
+     "y": 250
+    },
+    {
+     "x": 150,
+     "y": 1850
+    },
+    {
+     "x": 3333,
+     "y": 1850
+    }
+   ],
+   "area_m2": 3.39,
+   "wet": false,
+   "confidence": null
+  },
+  {
+   "id": "r2",
+   "number": "03",
+   "name": "Комната",
+   "type": "living",
+   "polygon": [
+    {
+     "x": 6865,
+     "y": 250
+    },
+    {
+     "x": 3333,
+     "y": 250
+    },
+    {
+     "x": 3333,
+     "y": 1850
+    },
+    {
+     "x": 150,
+     "y": 1850
+    },
+    {
+     "x": 100,
+     "y": 1850
+    },
+    {
+     "x": 100,
+     "y": 6635
+    },
+    {
+     "x": 2590,
+     "y": 6635
+    },
+    {
+     "x": 2590,
+     "y": 5080
+    },
+    {
+     "x": 4415,
+     "y": 5080
+    },
+    {
+     "x": 4415,
+     "y": 4402
+    },
+    {
+     "x": 4415,
+     "y": 3845
+    },
+    {
+     "x": 6812,
+     "y": 3845
+    },
+    {
+     "x": 6865,
+     "y": 3845
+    }
+   ],
+   "area_m2": 24.71,
+   "wet": false,
+   "confidence": null
+  },
+  {
+   "id": "r3",
+   "number": null,
+   "name": "Шахта",
+   "type": "other",
+   "polygon": [
+    {
+     "x": 6812,
+     "y": 3845
+    },
+    {
+     "x": 4415,
+     "y": 3845
+    },
+    {
+     "x": 4415,
+     "y": 4402
+    },
+    {
+     "x": 6812,
+     "y": 4402
+    }
+   ],
+   "area_m2": 0.89,
+   "wet": false,
+   "confidence": null
+  },
+  {
+   "id": "r4",
+   "number": "02",
+   "name": "Санузел",
+   "type": "bathroom_combined",
+   "polygon": [
+    {
+     "x": 6812,
+     "y": 6850
+    },
+    {
+     "x": 6812,
+     "y": 4402
+    },
+    {
+     "x": 4415,
+     "y": 4402
+    },
+    {
+     "x": 4415,
+     "y": 5080
+    },
+    {
+     "x": 4447,
+     "y": 5080
+    },
+    {
+     "x": 4447,
+     "y": 6850
+    }
+   ],
+   "area_m2": 4.66,
+   "wet": true,
+   "confidence": null
+  },
+  {
+   "id": "r5",
+   "number": "01",
+   "name": "Коридор",
+   "type": "corridor",
+   "polygon": [
+    {
+     "x": 4447,
+     "y": 6850
+    },
+    {
+     "x": 4447,
+     "y": 5080
+    },
+    {
+     "x": 4415,
+     "y": 5080
+    },
+    {
+     "x": 2590,
+     "y": 5080
+    },
+    {
+     "x": 2590,
+     "y": 6635
+    },
+    {
+     "x": 2590,
+     "y": 6850
+    }
+   ],
+   "area_m2": 2.86,
+   "wet": false,
+   "confidence": null
+  }
+ ],
+ "fixed": [],
+ "dimensions": []
+}

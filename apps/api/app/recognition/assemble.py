@@ -16,7 +16,7 @@ from app.domain.apartment.model import ApartmentModel, Meta, Opening, Point, Swi
 from app.recognition.openings import GAP, OpeningCand, _Line, _lines
 from app.recognition.walls import AXIS_MM, WallCand
 
-END_TOL = 60  # конец куска у грани перпендикулярной стены: допуск сверх половины толщины
+END_TOL = 250  # конец прогона у перпендикулярной стены: допуск сверх половины её толщины
 NODE_MM = 30  # координаты ближе склеиваются
 T_ROUND = 10  # толщина округляется до 10 мм
 COORD_ROUND = 5  # координаты узлов от начала: до 5 мм, точнее лист не нарисован

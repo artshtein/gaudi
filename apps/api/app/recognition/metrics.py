@@ -79,3 +79,8 @@ def match_openings(
 def area_error(expected: ApartmentModel, got: ApartmentModel) -> float:
     a = total_area_m2(expected)
     return abs(total_area_m2(got) - a) / a if a else 1.0
+
+
+def scale_error(found: float, true: float) -> float:
+    """Относительная ошибка масштаба (знаменателя 1:N или мм на пункт)."""
+    return abs(found - true) / true if true else 1.0
