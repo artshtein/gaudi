@@ -313,21 +313,74 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
         """Простенок между окнами: та же ось и толщина, что у соседнего куска через проём."""
         return any(m != k and _in_line(cands[k], o) for m, o in enumerate(cands))
 
-    out = []
+    out: list[int] = []
+    dropped: list[int] = []
     for k, c in enumerate(cands):
         if k not in in_plan:
             continue
         if length(c) < ASPECT * c.thickness:
-            if collinear(k):
-                out.append(c)
+            (out if collinear(k) else dropped).append(k)
         elif (
             owners[k] in with_long
             or length(c) >= ASPECT_ALONE * c.thickness
             or abuts(k)
             or collinear(k)
         ):
-            out.append(c)
+            out.append(k)
+        else:
+            dropped.append(k)
+    kept = [cands[k] for k in out]
+    return kept + [b for r in _union([rects[k] for k in dropped]) if (b := _as_block(r, kept))]
+
+
+def _union(rs: list[tuple[float, float, float, float]]) -> list[tuple[float, float, float, float]]:
+    """Касающиеся прямоугольники склеиваются в общий: угловой блок сетка режет на части."""
+    out = list(rs)
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(out)):
+            for j in range(i + 1, len(out)):
+                a, b = out[i], out[j]
+                if (
+                    a[0] <= b[2] + SNAP_MM
+                    and b[0] <= a[2] + SNAP_MM
+                    and a[1] <= b[3] + SNAP_MM
+                    and b[1] <= a[3] + SNAP_MM
+                ):
+                    out[i] = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+                    del out[j]
+                    merged = True
+                    break
+            if merged:
+                break
     return out
+
+
+def _as_block(r: tuple[float, float, float, float], kept: list[WallCand]) -> WallCand | None:
+    """Угловой блок стены сетка режет поперёк: кусок толще своей длины. Если он лежит в полосе
+    оставленной стены, доходит до одной её грани и занимает больше половины толщины (у другой
+    грани бывает четверть проёма), это её кусок у угла за проёмом."""
+
+    def fits(lo: float, hi: float, axis: int, t: int) -> bool:
+        f0, f1 = axis - t / 2, axis + t / 2
+        return (
+            lo >= f0 - AXIS_MM
+            and hi <= f1 + AXIS_MM
+            and (abs(lo - f0) <= AXIS_MM or abs(hi - f1) <= AXIS_MM)
+            and hi - lo >= t / 2
+        )
+
+    for o in kept:
+        if o.a[1] == o.b[1]:
+            y = o.a[1]
+            if fits(r[1], r[3], y, o.thickness) and r[2] - r[0] >= MIN_LEN:
+                return WallCand((round(r[0]), y), (round(r[2]), y), o.thickness, o.source, 1.0)
+        else:
+            x = o.a[0]
+            if fits(r[0], r[2], x, o.thickness) and r[3] - r[1] >= MIN_LEN:
+                return WallCand((x, round(r[1])), (x, round(r[3])), o.thickness, o.source, 1.0)
+    return None
 
 
 def _grow(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:

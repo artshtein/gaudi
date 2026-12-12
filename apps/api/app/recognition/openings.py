@@ -28,6 +28,7 @@ WINDOW_LINES = (2, 8)  # рама, стекло, подоконник; проф�
 WINDOW_MIN = 300
 SAME_MM = 30
 FACE_GAP = 15
+BLOCK_GAP = 100  # дверь и окно балконного блока: между полотном и рамой окна не больше
 SASH_GAP = 200  # створки одного окна идут через импост не шире
 FRAME_INSET = 200  # рама окна внутри проёма отступает от откосов не больше
 CONF = {"door": 0.9, "window": 0.9, "balcony_door": 0.85, "arch": 0.4}
@@ -289,7 +290,12 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
         glass = [w for w in windows if w[0] is line and _overlaps((lo, hi), (w[1], w[2]))]
         if glass:
             lo, hi = min(lo, *(w[1] for w in glass)), max(hi, *(w[2] for w in glass))
-        add("balcony_door" if glass else "door", line, lo, hi, hint)
+        # дверь вплотную к окну без простенка: балконный блок, дверь до рамы окна
+        left = [w[2] for w in windows if w[0] is line and 0 <= lo - w[2] <= BLOCK_GAP]
+        right = [w[1] for w in windows if w[0] is line and 0 <= w[1] - hi <= BLOCK_GAP]
+        lo, hi = (max(left) if left else lo), (min(right) if right else hi)
+        block = bool(glass or left or right)
+        add("balcony_door" if block else "door", line, lo, hi, hint)
     for line, lo, hi, _ in windows:
         if not any(_overlaps((lo, hi), t) for t in taken[id(line)]):
             add("window", line, lo, hi, "")

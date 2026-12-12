@@ -22,6 +22,8 @@ EDGE_MM = (
     60  # граница сетки: маска меняется вдоль прямой хотя бы на такой длине (торец тонкой стены)
 )
 TICK_ON_PT = 0.7  # середина засечки на размерной линии
+SIDE_PX = 20  # маску по сторонам линии контура смотрим на такую глубину: штрихи у торца рваные
+SIDE_DIFF = 0.3  # доля маски по одну сторону больше, чем по другую
 OUTLINE_PT = 1.5  # граница маски ближе к осевой линии контура: берём линию
 
 
@@ -121,6 +123,40 @@ def _edges(mask: np.ndarray, axis: int, min_px: int) -> list[float]:
     return [(i + 1) * PX_PT for i in np.nonzero(counts >= min_px)[0]]
 
 
+def _outline_edges(mask: np.ndarray, prims: Prims, axis: int) -> set[float]:
+    """Линии контура, по разные стороны от которых маска разная: торец тонкой перегородки
+    штрихи режут косо, и по сумме изменений маски его граница не видна."""
+    out = set()
+    h, w = mask.shape
+    for s in prims.segs:
+        if axis == 0:  # вертикальная линия: x постоянен
+            if abs(s.a[0] - s.b[0]) >= 0.3 or abs(s.a[1] - s.b[1]) <= 3:
+                continue
+            c, lo, hi = s.a[0], *sorted((s.a[1], s.b[1]))
+        else:
+            if abs(s.a[1] - s.b[1]) >= 0.3 or abs(s.a[0] - s.b[0]) <= 3:
+                continue
+            c, lo, hi = s.a[1], *sorted((s.a[0], s.b[0]))
+        diff = 0
+        n = 5
+        mid = int(c / PX_PT)
+        for t in range(n):
+            along = int((lo + (hi - lo) * (t + 0.5) / n) / PX_PT)
+            sides = []
+            for sign in (-1, 1):
+                span = range(mid + sign, mid + sign * (SIDE_PX + 1), sign)
+                vals = [
+                    bool(mask[along, q] if axis == 0 else mask[q, along])
+                    for q in span
+                    if 0 <= q < (w if axis == 0 else h) and 0 <= along < (h if axis == 0 else w)
+                ]
+                sides.append(sum(vals) / len(vals) if vals else 0.0)
+            diff += int(abs(sides[0] - sides[1]) >= SIDE_DIFF)
+        if diff >= 4:
+            out.add(c)
+    return out
+
+
 def _refine(vals: list[float], lines: list[float]) -> list[float]:
     out = []
     for v in vals:
@@ -140,8 +176,8 @@ def hatch_grid(
     min_px = int(EDGE_MM / scale.mm_per_pt / PX_PT)
     vx = [s.a[0] for s in prims.segs if abs(s.a[0] - s.b[0]) < 0.3 and abs(s.a[1] - s.b[1]) > 3]
     hy = [s.a[1] for s in prims.segs if abs(s.a[1] - s.b[1]) < 0.3 and abs(s.a[0] - s.b[0]) > 3]
-    xs_pt = sorted(set(_refine(_edges(mask, 0, min_px), vx)))
-    ys_pt = sorted(set(_refine(_edges(mask, 1, min_px), hy)))
+    xs_pt = sorted(set(_refine(_edges(mask, 0, min_px), vx)) | _outline_edges(mask, prims, 0))
+    ys_pt = sorted(set(_refine(_edges(mask, 1, min_px), hy)) | _outline_edges(mask, prims, 1))
     if len(xs_pt) < 2 or len(ys_pt) < 2:
         return None
     k = scale.mm_per_pt
