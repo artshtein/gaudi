@@ -12,6 +12,9 @@ def _default_packages() -> Path:
     return parents[4] / "packages" if len(parents) > 4 else Path("/packages")
 
 
+LOCAL_STORAGE_ENVS = ("dev", "test", "e2e")
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -37,7 +40,7 @@ class Settings(BaseSettings):
     upload_max_bytes: int = 25 * 1024 * 1024
     # local: файлы проекта на диске API, ссылки подписаны (dev и e2e без S3); в production нельзя
     storage_backend: Literal["s3", "local"] = "s3"
-    local_storage_dir: str = ".storage"
+    local_storage_dir: str = str(Path(__file__).resolve().parents[2] / ".storage")  # apps/api
 
     # packages/ с анкетой, концепциями и демо-шаблонами
     packages_dir: str = str(_default_packages())
@@ -66,8 +69,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _no_local_storage_in_production(self) -> "Settings":
-        if self.env == "production" and self.storage_backend == "local":
-            raise ValueError("STORAGE_BACKEND=local только для dev и e2e")
+        # белый список: «prod», «staging» и любое новое окружение local не получат
+        if self.storage_backend == "local" and self.env not in LOCAL_STORAGE_ENVS:
+            raise ValueError("STORAGE_BACKEND=local только для dev, test и e2e")
         return self
 
 

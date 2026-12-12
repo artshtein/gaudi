@@ -7,12 +7,14 @@ import time
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import boto3
 from botocore.client import Config
 from botocore.exceptions import ClientError
 
 from app.core.config import get_settings
+from app.core.errors import ApiError
 
 PRESIGN_SECONDS = 15 * 60
 
@@ -53,9 +55,13 @@ def local_path(key: str) -> Path:
     return path
 
 
+def _files_secret() -> bytes:
+    """Отдельный ключ ссылок, выведенный из секрета: подпись файла не годится как JWT и наоборот."""
+    return hmac.new(get_settings().jwt_secret.encode(), b"files", hashlib.sha256).digest()
+
+
 def sign(key: str, exp: int) -> str:
-    secret = get_settings().jwt_secret.encode()
-    return hmac.new(secret, f"{key}|{exp}".encode(), hashlib.sha256).hexdigest()
+    return hmac.new(_files_secret(), f"{key}|{exp}".encode(), hashlib.sha256).hexdigest()
 
 
 def check_sign(key: str, exp: int, sig: str) -> bool:
@@ -71,7 +77,12 @@ def ensure_bucket() -> None:
 
 
 def presign_upload(key: str, content_type: str, max_bytes: int) -> dict[str, Any]:
-    """Presigned POST: браузер грузит файл прямо в S3, размер ограничен политикой."""
+    """Presigned POST: браузер грузит файл прямо в S3, размер ограничен политикой.
+    В local загрузки нет (D-054): режим нужен для выдачи PDF в dev и e2e, планы грузятся в S3."""
+    if _local():
+        raise ApiError(
+            503, "upload_unavailable", "Загрузка плана сейчас недоступна. Выберите шаблон ЖК"
+        )
     return public_client().generate_presigned_post(
         Bucket=get_settings().s3_bucket,
         Key=key,
@@ -84,7 +95,7 @@ def presign_upload(key: str, content_type: str, max_bytes: int) -> dict[str, Any
 def presign_get(key: str) -> str:
     if _local():
         exp = int(time.time()) + PRESIGN_SECONDS
-        return f"/api/v1/files/{key}?exp={exp}&sig={sign(key, exp)}"
+        return f"/api/v1/files/{quote(key)}?exp={exp}&sig={sign(key, exp)}"
     return public_client().generate_presigned_url(
         "get_object",
         Params={"Bucket": get_settings().s3_bucket, "Key": key},

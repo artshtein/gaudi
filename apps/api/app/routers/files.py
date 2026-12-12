@@ -31,4 +31,12 @@ def local_file(key: str, exp: int, sig: str) -> FileResponse:
     if not path.is_file():
         raise not_found("Файл не найден")
     kind = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    return FileResponse(path, media_type=kind, filename=path.name)
+    # как у S3: PDF и превью открываются в браузере; имя для «Сохранить как» человеческое
+    name = f"gaudi-proekt-{path.name}" if kind == "application/pdf" else path.name
+    return FileResponse(
+        path,
+        media_type=kind,
+        filename=name,
+        content_disposition_type="inline",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )

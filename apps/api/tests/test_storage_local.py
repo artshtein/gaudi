@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from app.core import storage
 from app.core.config import Settings, get_settings
+from app.core.errors import ApiError
 from tests.conftest import API
 
 
@@ -45,12 +46,31 @@ def test_bad_or_expired_signature(local, client) -> None:
 
 def test_key_cannot_escape_storage(local, client) -> None:
     (local.parent / "secret.txt").write_text("нельзя")
+    (local / "x").mkdir()
+    (local / "x" / "link.txt").symlink_to(local.parent / "secret.txt")  # ссылка наружу
     with pytest.raises(ValueError):
         storage.local_path("../secret.txt")
     exp = int(time.time()) + 60
-    key = "x/../../secret.txt"
-    r = client.get(f"{API}/files/{key}?exp={exp}&sig={storage.sign(key, exp)}")
-    assert r.status_code == 404
+    # %2e%2e httpx не схлопывает: запрос доходит до роута /files с «..» в ключе
+    for key, raw in (("x/../../secret.txt", "x/%2e%2e/%2e%2e/secret.txt"), ("x/link.txt", None)):
+        r = client.get(f"{API}/files/{raw or key}?exp={exp}&sig={storage.sign(key, exp)}")
+        assert r.request.url.path.startswith(f"{API}/files/")
+        assert r.status_code == 404
+
+
+def test_link_quotes_key_and_opens_inline(local, client) -> None:
+    storage.put_bytes("designs/o 1#/v1.pdf", b"%PDF-1", "application/pdf")
+    r = client.get(storage.presign_get("designs/o 1#/v1.pdf"))
+    assert r.status_code == 200 and r.content == b"%PDF-1"
+    assert r.headers["content-disposition"].startswith("inline")
+    assert "gaudi-proekt-v1.pdf" in r.headers["content-disposition"]
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_no_plan_upload_in_local(local, client) -> None:
+    with pytest.raises(ApiError) as e:
+        storage.presign_upload("plans/p/1", "image/png", 100)
+    assert e.value.status == 503
 
 
 def test_files_route_off_with_s3(client) -> None:
@@ -59,7 +79,9 @@ def test_files_route_off_with_s3(client) -> None:
     assert client.get(f"{API}/files/a.pdf?exp={exp}&sig={sig}").status_code == 404
 
 
-def test_local_forbidden_in_production() -> None:
-    with pytest.raises(ValidationError):
-        Settings(env="production", storage_backend="local")
-    assert Settings(env="dev", storage_backend="local").storage_backend == "local"
+def test_local_only_in_dev_test_e2e() -> None:
+    for env in ("production", "prod", "staging"):
+        with pytest.raises(ValidationError):
+            Settings(env=env, storage_backend="local")
+    for env in ("dev", "test", "e2e"):
+        assert Settings(env=env, storage_backend="local").storage_backend == "local"
