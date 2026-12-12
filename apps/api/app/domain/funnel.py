@@ -77,13 +77,28 @@ def step_times(events: list[Ev]) -> list[StepStat]:
 
 
 def exit_block(answers: dict[str, Any], plan: dict[str, Any]) -> str:
-    """Блок первого видимого вопроса без ответа; анкета без ответов выходит на первом."""
+    """Блок, на котором клиент остановился: блок последнего отвеченного видимого вопроса.
+    Необязательные вопросы можно пропускать («Дальше» смотрит только обязательные), поэтому
+    пропуск в начале анкеты выходом не считается. Если последний ответ закрывает блок (это его
+    последний видимый вопрос и обязательные отвечены), клиент ушёл уже со следующего блока.
+    Без ответов: первый блок."""
     qm = question_map()
-    blocks = {q["id"]: b["id"] for b in load_config()["blocks"] for q in b["questions"]}
-    for qid in visible_questions(answers, plan):
-        if not is_answered(qm[qid], answers.get(qid)):
-            return blocks[qid]
-    return load_config()["blocks"][-1]["id"]  # всё отвечено, но «Готово» не нажато
+    block_of = {q["id"]: b["id"] for b in load_config()["blocks"] for q in b["questions"]}
+    vis = visible_questions(answers, plan)
+    order = list(dict.fromkeys(block_of[q] for q in vis))
+    if not order:
+        return load_config()["blocks"][0]["id"]
+    done = [q for q in vis if is_answered(qm[q], answers.get(q))]
+    if not done:
+        return order[0]
+    last = done[-1]
+    blk = block_of[last]
+    in_blk = [q for q in vis if block_of[q] == blk]
+    closed = in_blk[-1] == last and all(
+        is_answered(qm[q], answers.get(q)) for q in in_blk if qm[q].get("required")
+    )
+    i = order.index(blk)
+    return order[i + 1] if closed and i + 1 < len(order) else blk
 
 
 def brief_exit(rows: list[tuple[dict[str, Any], dict[str, Any]]]) -> list[BlockExit]:

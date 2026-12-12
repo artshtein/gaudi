@@ -7347,6 +7347,10 @@
             },
             "type": "array",
             "title": "Brief Exit"
+          },
+          "brief_exit_partial": {
+            "type": "boolean",
+            "title": "Brief Exit Partial"
           }
         },
         "type": "object",
@@ -7355,7 +7359,8 @@
           "projects",
           "statuses",
           "steps",
-          "brief_exit"
+          "brief_exit",
+          "brief_exit_partial"
         ],
         "title": "FunnelOut"
       },

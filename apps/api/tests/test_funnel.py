@@ -37,9 +37,7 @@ def test_end_before_start_is_ignored():
     """Конец раньше начала (часы, ручная правка базы): время не отрицательное, шаг не закрыт."""
     steps = {
         s.title: s
-        for s in funnel.step_times(
-            [ev("p", "plan_confirmed", 0), ev("p", "project_created", 5)]
-        )
+        for s in funnel.step_times([ev("p", "plan_confirmed", 0), ev("p", "project_created", 5)])
     }
     assert steps["План"].started == 1 and steps["План"].done == 0
 
@@ -64,7 +62,7 @@ def test_funnel_api(client, make_client):
     f = op.get(f"{API}/admin/funnel", params={"days": 30}).json()
     counts = {s["status"]: s["count"] for s in f["statuses"]}
     assert counts["draft"] == 1 and counts["brief_done"] == 1
-    assert [s["status"] for s in f["statuses"]][0] == "draft"  # порядок пути клиента
+    assert f["statuses"][0]["status"] == "draft"  # порядок пути клиента
     assert f["projects"] == 2
     steps = {s["title"]: s for s in f["steps"]}
     assert steps["План"]["started"] == 2 and steps["План"]["done"] == 1
@@ -94,3 +92,38 @@ def test_funnel_abandoned_brief_in_first_block(client, make_client):
     exits = [b for b in f["brief_exit"] if b["count"]]
     assert [(b["block_id"], b["count"]) for b in exits] == [(load_config()["blocks"][0]["id"], 1)]
     assert {s["title"]: s["done"] for s in f["steps"]}["План"] == 1
+
+
+def test_exit_block_ignores_skipped_optional():
+    """Пропуск необязательного вопроса в начале не делает первый блок местом выхода (повторное
+    ревью задачи 2): выход там, где последний ответ."""
+    from app.domain.brief.config import question_map
+    from app.domain.brief.state import visible_questions
+
+    blocks = {q["id"]: b["id"] for b in load_config()["blocks"] for q in b["questions"]}
+    answers = {
+        "q_finish_state": "white_box",
+        "q_people": [{"role": "adult", "age": 30}],
+        "q_style_like": ["scandi"],
+    }
+    vis = visible_questions(answers, {})
+    assert "q_done_works" in vis and "q_done_works" not in answers  # необязательный пропущен
+    assert funnel.exit_block(answers, {}) == blocks["q_style_like"]
+    # последний ответ закрыл блок «Квартира»: клиент ушёл со следующего видимого блока
+    b1 = [q for q in vis if blocks[q] == blocks["q_finish_state"]]
+    qm = question_map()
+    full = {q: "x" if qm[q]["type"] != "people" else [{"role": "adult"}] for q in b1}
+    order = list(dict.fromkeys(blocks[q] for q in visible_questions(full, {})))
+    assert funnel.exit_block(full, {}) == order[1]
+
+
+def test_client_cannot_send_step_events(client):
+    register(client)
+    pid = new_project(client)
+    for name in ("plan_confirmed", "tz_confirmed", "concept_selected", "order_created"):
+        r = client.post(f"{API}/events", json={"name": name, "props": {}, "project_id": pid})
+        assert r.status_code == 400, name
+    ok = client.post(
+        f"{API}/events", json={"name": "plan_method_selected", "props": {}, "project_id": pid}
+    )
+    assert ok.status_code == 202

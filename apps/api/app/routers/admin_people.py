@@ -39,7 +39,7 @@ from app.schemas import (
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
-MAX_USERS, MAX_PROJECTS, MAX_EVENTS = 100, 200, 200
+MAX_USERS, MAX_PROJECTS, MAX_EVENTS, MAX_BRIEF = 100, 200, 200, 500
 
 
 def _like(col: QueryableAttribute[Any], q: str) -> ColumnElement[bool]:
@@ -183,30 +183,33 @@ def funnel_view(staff: Staff, db: DB, days: Annotated[int, Query(ge=1, le=365)] 
         db.execute(select(Project.status, func.count()).where(live).group_by(Project.status)).all()
     )
     since = datetime.now(UTC) - timedelta(days=days)
-    recent = db.scalars(select(Project).where(live, Project.created_at >= since)).all()
-    ids = [p.id for p in recent]
+    recent = select(Project.id).where(live, Project.created_at >= since)
+    total = db.scalar(select(func.count()).select_from(recent.subquery())) or 0
     names = {e for _, s, t in funnel.STEP_EVENTS for e in (s, t)}
-    evs = (
-        db.execute(
-            select(Event.project_id, Event.name, Event.ts).where(
-                Event.project_id.in_(ids), Event.name.in_(names)
-            )
-        ).all()
-        if ids
-        else []
-    )
-    in_brief = [p for p in recent if p.status in IN_BRIEF]
+    evs = db.execute(
+        select(Event.project_id, Event.name, Event.ts).where(
+            Event.project_id.in_(recent), Event.name.in_(names)
+        )
+    ).all()
+    # план нужен для видимости вопросов: отдельный запрос на проект, поэтому берём последние
+    # MAX_BRIEF застрявших в анкете, а в ответе отмечаем, что выборка неполная
+    stuck = db.scalars(
+        select(Project)
+        .where(live, Project.created_at >= since, Project.status.in_([s.value for s in IN_BRIEF]))
+        .order_by(Project.updated_at.desc())
+        .limit(MAX_BRIEF + 1)
+    ).all()
+    sample = stuck[:MAX_BRIEF]
     answers = {
         b.project_id: b.answers
         for b in db.scalars(
-            select(BriefAnswers).where(BriefAnswers.project_id.in_([p.id for p in in_brief]))
+            select(BriefAnswers).where(BriefAnswers.project_id.in_([p.id for p in sample]))
         )
     }
-    # план нужен для видимости вопросов; таких проектов немного (только застрявшие в анкете)
-    rows = [(answers.get(p.id, {}), _plan(db, p)[0]) for p in in_brief]
+    rows = [(answers.get(p.id, {}), _plan(db, p)[0]) for p in sample]
     return FunnelOut(
         days=days,
-        projects=len(recent),
+        projects=total,
         statuses=[
             FunnelStatusOut(status=s.value, label=ADMIN_LABELS[s], count=by_status.get(s.value, 0))
             for s in ProjectStatus
@@ -216,6 +219,7 @@ def funnel_view(staff: Staff, db: DB, days: Annotated[int, Query(ge=1, le=365)] 
             for x in funnel.step_times([funnel.Ev(str(a), n, _aware(t)) for a, n, t in evs])
         ],
         brief_exit=[FunnelBlockOut(**vars(b)) for b in funnel.brief_exit(rows)],
+        brief_exit_partial=len(stuck) > MAX_BRIEF,
     )
 
 

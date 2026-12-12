@@ -1805,6 +1805,8 @@ export interface components {
             steps: components["schemas"]["FunnelStepOut"][];
             /** Brief Exit */
             brief_exit: components["schemas"]["FunnelBlockOut"][];
+            /** Brief Exit Partial */
+            brief_exit_partial: boolean;
         };
         /** FunnelStatusOut */
         FunnelStatusOut: {

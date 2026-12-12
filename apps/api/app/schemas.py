@@ -586,3 +586,4 @@ class FunnelOut(BaseModel):
     statuses: list[FunnelStatusOut]  # все неархивные проекты сейчас
     steps: list[FunnelStepOut]  # проекты, созданные за период
     brief_exit: list[FunnelBlockOut]  # незаконченные анкеты проектов за период
+    brief_exit_partial: bool  # посчитаны не все: только последние 500 застрявших в анкете

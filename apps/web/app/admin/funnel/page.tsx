@@ -61,7 +61,9 @@ function Funnel({ data }: { data: NonNullable<ReturnType<typeof useFunnel>["data
       <div className="space-y-2">
         <h2 className="font-medium">
           Проекты по статусам{" "}
-          <span className="font-normal text-muted-foreground">· сейчас, всего {total}</span>
+          <span className="font-normal text-muted-foreground">
+            · все проекты сейчас, без учёта периода: {total}
+          </span>
         </h2>
         {total === 0 ? (
           <EmptyState title="Проектов пока нет" text="Они появятся после регистрации клиентов." />
@@ -116,7 +118,10 @@ function Funnel({ data }: { data: NonNullable<ReturnType<typeof useFunnel>["data
       <div className="space-y-2">
         <h2 className="font-medium">
           Где бросают анкету{" "}
-          <span className="font-normal text-muted-foreground">· не закончили: {abandoned}</span>
+          <span className="font-normal text-muted-foreground">
+            · не закончили: {abandoned}
+            {data.brief_exit_partial && ", посчитаны последние 500"}
+          </span>
         </h2>
         {abandoned === 0 ? (
           <p className="text-sm text-muted-foreground">За этот период незаконченных анкет нет.</p>

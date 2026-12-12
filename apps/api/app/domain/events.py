@@ -22,6 +22,17 @@ ALLOWED_EVENTS = frozenset(
 )
 
 # события, которые пишет только сервер
-SERVER_ONLY_EVENTS = frozenset({"signup", "project_created", "order_created"})
+# шаги воронки строятся на них (app/domain/funnel.py): клиент не должен их подделывать
+SERVER_ONLY_EVENTS = frozenset(
+    {
+        "signup",
+        "project_created",
+        "plan_confirmed",
+        "brief_completed",
+        "tz_confirmed",
+        "concept_selected",
+        "order_created",
+    }
+)
 
 MAX_PROPS_BYTES = 2048
