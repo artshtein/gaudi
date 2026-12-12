@@ -23,6 +23,7 @@ from app.db.models import (
     ZhkTemplate,
 )
 from app.deps import DB, current_user
+from app.domain import order_status
 from app.domain.apartment.geometry import detect_rooms, recompute, total_area_m2
 from app.domain.apartment.model import ApartmentModel, Meta, Underlay
 from app.domain.apartment.validate import has_errors, validate
@@ -68,7 +69,6 @@ ERR: dict[int | str, dict[str, Any]] = {
     409: {"model": ErrorResponse},
     422: {"model": ErrorResponse},
 }
-ORDER_STATUSES = ("queued", "in_work", "done", "cancelled")
 MEASURER_STATUSES = ("new", "contacted", "done", "cancelled")
 
 
@@ -324,9 +324,9 @@ def patch_order(order_id: uuid.UUID, body: StatusIn, staff: Staff, db: DB) -> Ad
     o = db.get(Order, order_id)
     if o is None:
         raise not_found("Заказ не найден")
-    if body.status not in ORDER_STATUSES:
-        raise ApiError(422, "bad_status", "Такого статуса нет")
-    o.status = body.status
+    if body.status != order_status.S.cancelled:  # остальное ведут генерация и одобрение
+        raise ApiError(422, "bad_status", "Вручную заказ можно только отменить")
+    order_status.move(o, body.status)
     db.commit()
     return _admin_order(o, _project(db, o.project_id))
 
@@ -385,6 +385,7 @@ def regenerate(order_id: uuid.UUID, staff: Staff, db: DB) -> OrderDesignOut:
     )
     if running is not None:
         raise ApiError(409, "generation_running", "Генерация уже идёт")
+    order_status.move(o, order_status.S.generating)
     generation.enqueue(db, o)
     return _order_design(db, o)
 

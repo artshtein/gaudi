@@ -4,9 +4,11 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/screen-states"
+import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import {
   CITY,
+  ORDER_FINAL,
   ORDER_STATUS,
   fmtDate,
   useAdminOrders,
@@ -70,24 +72,24 @@ export default function AdminOrders() {
               >
                 Скачать JSON
               </a>
-              <NativeSelect
-                aria-label="Статус заказа"
-                className="w-36"
-                value={o.status}
-                disabled={patch.isPending}
-                onChange={(e) =>
-                  patch.mutate(
-                    { id: o.id, status: e.target.value },
-                    { onError: (err) => toast.error(errorMessage(err)) },
-                  )
-                }
-              >
-                {Object.entries(ORDER_STATUS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </NativeSelect>
+              <span aria-label="Статус заказа" data-status={o.status} className="w-36">
+                {ORDER_STATUS[o.status] ?? o.status}
+              </span>
+              {!ORDER_FINAL.includes(o.status) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={patch.isPending}
+                  onClick={() =>
+                    patch.mutate(
+                      { id: o.id, status: "cancelled" },
+                      { onError: (err) => toast.error(errorMessage(err)) },
+                    )
+                  }
+                >
+                  Отменить заказ
+                </Button>
+              )}
             </li>
           ))}
         </ul>

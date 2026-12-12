@@ -4,12 +4,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api, call, type Schemas } from "@/lib/http"
 
+// как LABELS в apps/api/app/domain/order_status.py
 export const ORDER_STATUS: Record<string, string> = {
   queued: "В очереди",
-  in_work: "В работе",
-  done: "Готов",
+  generating: "Генерируется",
+  review: "На проверке",
+  approved: "Одобрен",
+  delivered: "Выдан клиенту",
+  failed: "Ошибка генерации",
   cancelled: "Отменён",
 }
+export const ORDER_FINAL = ["delivered", "cancelled"]
 export const MEASURER_STATUS: Record<string, string> = {
   new: "Новая",
   contacted: "Связались",

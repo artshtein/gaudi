@@ -73,12 +73,12 @@ def test_finish_and_order_idempotent(client, make_client):
     assert "anna@example.com" not in raw and "Анна" not in raw  # без ПДн клиента
     assert set(pkg["client"]) == {"user_id", "city"}
 
-    assert (
-        op.patch(f"{API}/admin/orders/{oid}", json={"status": "in_work"}).json()["status"]
-        == "in_work"
-    )
     assert op.patch(f"{API}/admin/orders/{oid}", json={"status": "zzz"}).status_code == 422
-    assert len(op.get(f"{API}/admin/orders?status=in_work").json()) == 1
+    assert (
+        op.patch(f"{API}/admin/orders/{oid}", json={"status": "cancelled"}).json()["status"]
+        == "cancelled"
+    )
+    assert len(op.get(f"{API}/admin/orders?status=cancelled").json()) == 1
     assert op.get(f"{API}/admin/orders?status=queued").json() == []
 
 

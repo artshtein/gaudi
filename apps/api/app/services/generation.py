@@ -11,6 +11,7 @@ from app.core import storage
 from app.core.config import get_settings
 from app.db.base import session_scope
 from app.db.models import Design, GenerationJob, Order
+from app.domain import order_status
 from app.generator.pipeline import generate
 from app.llm.client import LlmClient
 from app.llm.store import DbStore
@@ -18,6 +19,7 @@ from app.llm.store import DbStore
 log = logging.getLogger(__name__)
 QUEUE = "generation"
 JOB_TIMEOUT_S = 600
+PREVIEW_DPI = 150
 
 
 def enqueue(db: Session, order: Order) -> GenerationJob:
@@ -43,6 +45,19 @@ def pdf_key(order_id: uuid.UUID, version: int) -> str:
     return f"designs/{order_id}/v{version}.pdf"
 
 
+def save_previews(order_id: uuid.UUID, version: int, pdf: bytes) -> list[str]:
+    """PNG каждого листа для админки (docs/GENERATOR.md 2): designs/{order}/v{n}/pNN.png."""
+    import pymupdf
+
+    keys = []
+    with pymupdf.open("pdf", pdf) as doc:
+        for i, page in enumerate(doc, start=1):
+            key = f"designs/{order_id}/v{version}/p{i:02d}.png"
+            storage.put_bytes(key, page.get_pixmap(dpi=PREVIEW_DPI).tobytes("png"), "image/png")
+            keys.append(key)
+    return keys
+
+
 def run(job_id: str) -> None:
     """Выполняет задачу. Любая ошибка: job failed с текстом, исключение наружу не идёт."""
     jid = uuid.UUID(job_id)
@@ -52,6 +67,14 @@ def run(job_id: str) -> None:
             log.warning("generation: нет задачи %s", job_id)
             return
         job.status, job.started_at, job.error = "running", datetime.now(UTC), None
+        order = db.get(Order, job.order_id)
+        if order is not None:
+            cur = order_status.OrderStatus(order.status)
+            if order_status.S.generating not in order_status.NEXT[cur]:  # отменён или выдан
+                job.status, job.error = "failed", f"заказ «{order_status.LABELS[cur].lower()}»"
+                job.finished_at = datetime.now(UTC)
+                return
+            order_status.move(order, order_status.S.generating)
     try:
         with session_scope() as db:
             job = db.get(GenerationJob, jid)
@@ -70,11 +93,14 @@ def run(job_id: str) -> None:
                 version=version,
                 model=result.design.model_dump(mode="json"),
                 pdf_key=key,
+                previews=save_previews(order.id, version, result.pdf),
                 report=result.report,
             )
             db.add(design)
             db.flush()
             job.status, job.design_id = "done", design.id
+            if order.status == order_status.S.generating:  # отменённый по ходу так и остаётся
+                order_status.move(order, order_status.S.review)
             job.llm_tokens, job.finished_at = llm.used_tokens, datetime.now(UTC)
     except Exception as e:
         log.exception("generation %s упала", job_id)
@@ -83,3 +109,6 @@ def run(job_id: str) -> None:
             if job is not None:
                 job.status, job.error = "failed", f"{type(e).__name__}: {e}"[:2000]
                 job.finished_at = datetime.now(UTC)
+                order = db.get(Order, job.order_id)
+                if order is not None and order.status == order_status.S.generating:
+                    order_status.move(order, order_status.S.failed)

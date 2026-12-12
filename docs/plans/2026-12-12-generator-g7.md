@@ -32,14 +32,14 @@
 
 ### Задача 1. Статусы заказа и превью листов
 
-**Файлы:** создать `app/domain/order_status.py`; изменить `app/services/generation.py`, `app/routers/admin.py` (`ORDER_STATUSES`, PATCH, regenerate), `app/db/models.py` (`Design.previews`, `Order.delivered_at`, `Order.design_id`), миграция Alembic с переводом старых статусов (`in_work → review`, `done → delivered`); тесты `tests/test_order_status.py`, `tests/test_generation.py`.
+**Файлы:** создать `app/domain/order_status.py`; изменить `app/services/generation.py`, `app/routers/admin.py` (`ORDER_STATUSES`, PATCH, regenerate), `app/db/models.py` (`Design.previews`, `Order.delivered_at`; выданная версия это Design со статусом approved), миграция Alembic с переводом старых статусов (`in_work → review`, `done → delivered`); тесты `tests/test_order_status.py`, `tests/test_generation.py`.
 
 - `move(order, to)`: допустимые переходы, иначе `ApiError(409, "bad_transition")`. Воркер: старт → `generating`, успех → `review`, ошибка → `failed`. «Перегенерировать» из `review`, `failed`, `approved` → `generating`; из `delivered` и `cancelled` 409.
 - PATCH статуса в админке оставляем только для `cancelled`.
 - Превью: каждая страница PDF в PNG 150 dpi, ключи `designs/{order}/v{n}/p{NN}.png` в `Design.previews`.
 
-- [ ] Тесты: переходы и запреты (Review Focus 4, 5), воркер ставит статусы, превью по числу страниц, миграция старых значений.
-- [ ] Реализация, `make check`, коммит.
+- [x] Тесты: переходы и запреты (Review Focus 4, 5), воркер ставит статусы, превью по числу страниц, миграция старых значений.
+- [x] Реализация, `make check`, коммит.
 
 ### Задача 2. API проверки проекта
 
@@ -47,7 +47,7 @@
 
 - `GET /admin/orders/{id}/design`: последняя версия, ссылки на превью, `hard` и `soft` из отчёта, `designer_todo`, отметки, заметка, ошибка задачи.
 - `PATCH /admin/orders/{id}/design/{version}`: заметка и отметки «решит дизайнер» (коды из `hard` этой версии, чужие коды 422).
-- `POST /admin/orders/{id}/design/{version}/approve` («Одобрить и отправить»): версия последняя, генерация не идёт, все жёсткие нарушения отмечены, иначе 409. Ставит `Design.status = approved`, заказ `approved → delivered`, `delivered_at`, `Order.design_id`, событие `design_delivered`.
+- `POST /admin/orders/{id}/design/{version}/approve` («Одобрить и отправить»): версия последняя, генерация не идёт, все жёсткие нарушения отмечены, иначе 409. Ставит `Design.status = approved`, заказ `approved → delivered`, `delivered_at`, событие `design_delivered`.
 
 - [ ] Тесты: Review Focus 1, 2; не-сотрудник 403; несуществующий заказ 404; повторное одобрение 409.
 - [ ] Реализация, `make gen`, `make check`, коммит.
