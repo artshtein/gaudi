@@ -104,3 +104,12 @@ export async function toConceptSelected(page: Page, projectId: string) {
     data: { slug: cs.offered[0].slug },
   })
 }
+
+/** Скриншот экрана для PR: 1440 px на desktop, 375 px на mobile (test-results/screens). */
+export async function shot(page: Page, name: string, project: string) {
+  const size = project === "mobile" ? { width: 375, height: 812 } : { width: 1440, height: 900 }
+  const was = page.viewportSize()
+  await page.setViewportSize(size)
+  await page.screenshot({ path: `test-results/screens/${name}-${size.width}.png`, fullPage: true })
+  if (was) await page.setViewportSize(was)
+}

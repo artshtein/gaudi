@@ -582,6 +582,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/order/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Order Pdf
+         * @description PDF выданного проекта: постоянная ссылка для кнопки, закладки и будущего письма.
+         */
+        get: operations["order_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/plan-jobs": {
         parameters: {
             query?: never;
@@ -792,11 +812,85 @@ export interface paths {
         };
         /**
          * Order Design
-         * @description Проект заказа: статус генерации, последняя версия, ссылка на PDF.
+         * @description Проверка проекта: статус заказа, последняя версия, превью, отчёт проверок.
          */
         get: operations["order_design"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/design/{version}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Design Pdf */
+        get: operations["design_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/design/{version}/previews/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Design Preview */
+        get: operations["design_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/design/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Design
+         * @description Заметка и отметки «решит дизайнер» у жёстких нарушений этой версии.
+         */
+        patch: operations["patch_design"];
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/design/{version}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Design
+         * @description «Одобрить и отправить»: последняя версия без неотмеченных жёстких нарушений уходит клиенту.
+         */
+        post: operations["approve_design"];
         delete?: never;
         options?: never;
         head?: never;
@@ -855,6 +949,23 @@ export interface paths {
         head?: never;
         /** Patch Measurer */
         patch: operations["patch_measurer"];
+        trace?: never;
+    };
+    "/api/v1/files/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Local File */
+        get: operations["local_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/health": {
@@ -926,8 +1037,11 @@ export interface components {
             project_title: string;
             /** City */
             city: string;
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "generating" | "review" | "approved" | "delivered" | "failed" | "cancelled";
             /**
              * Created At
              * Format: date-time
@@ -1297,6 +1411,13 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** DesignPatchIn */
+        DesignPatchIn: {
+            /** Note */
+            note?: string | null;
+            /** Acknowledged */
+            acknowledged?: string[] | null;
+        };
         /** DesignVersionOut */
         DesignVersionOut: {
             /**
@@ -1322,6 +1443,18 @@ export interface components {
             };
             /** Pdf Url */
             pdf_url: string | null;
+            /** Previews */
+            previews: string[];
+            /** Preview Titles */
+            preview_titles: string[];
+            /** Hard */
+            hard: components["schemas"]["HardViolationOut"][];
+            /** Soft */
+            soft: string[];
+            /** Designer Todo */
+            designer_todo: string[];
+            /** Note */
+            note: string;
             /**
              * Created At
              * Format: date-time
@@ -1455,6 +1588,23 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HardViolationOut
+         * @description Жёсткое нарушение (docs/GENERATOR.md 6.1): выдачу останавливает, пока не отмечено
+         *     «решит дизайнер». key = «код:помещение», по нему отметка.
+         */
+        HardViolationOut: {
+            /** Key */
+            key: string;
+            /** Code */
+            code: string;
+            /** Room Id */
+            room_id: string;
+            /** Text */
+            text: string;
+            /** Acknowledged */
+            acknowledged: boolean;
+        };
         /** Highlight */
         Highlight: {
             /** Title */
@@ -1580,7 +1730,7 @@ export interface components {
         };
         /**
          * OrderDesignOut
-         * @description Проект заказа для админки: последняя задача генерации и последняя версия проекта.
+         * @description Проект заказа для админки: статус, последняя задача генерации и последняя версия.
          */
         OrderDesignOut: {
             /**
@@ -1588,25 +1738,43 @@ export interface components {
              * Format: uuid
              */
             order_id: string;
+            /**
+             * Order Status
+             * @enum {string}
+             */
+            order_status: "queued" | "generating" | "review" | "approved" | "delivered" | "failed" | "cancelled";
+            /** Delivered At */
+            delivered_at: string | null;
             job: components["schemas"]["GenerationJobOut"] | null;
             design: components["schemas"]["DesignVersionOut"] | null;
             /** Versions */
             versions: number;
         };
-        /** OrderOut */
+        /**
+         * OrderOut
+         * @description Заказ для клиента. Внутренние статусы (генерация, проверка, ошибка) клиент не видит:
+         *     до выдачи всё это «готовим проект» (D-054).
+         */
         OrderOut: {
             /**
              * Id
              * Format: uuid
              */
             id: string;
-            /** Status */
-            status: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "preparing" | "delivered" | "cancelled";
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Delivered At */
+            delivered_at?: string | null;
+            /** Pdf Url */
+            pdf_url?: string | null;
         };
         /** PageIn */
         PageIn: {
@@ -3907,6 +4075,57 @@ export interface operations {
             };
         };
     };
+    order_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     plan_jobs: {
         parameters: {
             query?: {
@@ -4686,6 +4905,255 @@ export interface operations {
             };
         };
     };
+    design_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                version: number;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    design_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                version: number;
+                n: number;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    patch_design: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                version: number;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDesignOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approve_design: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                version: number;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDesignOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     regenerate: {
         parameters: {
             query?: never;
@@ -4839,6 +5307,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    local_file: {
+        parameters: {
+            query: {
+                exp: number;
+                sig: string;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

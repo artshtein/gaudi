@@ -341,9 +341,14 @@ class Highlight(BaseModel):
 
 
 class OrderOut(BaseModel):
+    """Заказ для клиента. Внутренние статусы (генерация, проверка, ошибка) клиент не видит:
+    до выдачи всё это «готовим проект» (D-054)."""
+
     id: uuid.UUID
-    status: str
+    stage: Literal["preparing", "delivered", "cancelled"]
     created_at: datetime
+    delivered_at: datetime | None = None
+    pdf_url: str | None = None
 
 
 class FinishOut(BaseModel):
@@ -403,12 +408,18 @@ class AdminTemplatePatch(BaseModel):
     published: bool | None = None
 
 
+# как OrderStatus в app/domain/order_status.py: тип во фронте ловит рассинхрон подписей
+OrderStatusName = Literal[
+    "queued", "generating", "review", "approved", "delivered", "failed", "cancelled"
+]
+
+
 class AdminOrderOut(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
     project_title: str
     city: str
-    status: str
+    status: OrderStatusName
     created_at: datetime
     concept_name: str | None
     total_area_m2: float
@@ -440,6 +451,17 @@ class GenerationJobOut(BaseModel):
     finished_at: datetime | None
 
 
+class HardViolationOut(BaseModel):
+    """Жёсткое нарушение (docs/GENERATOR.md 6.1): выдачу останавливает, пока не отмечено
+    «решит дизайнер». key = «код:помещение», по нему отметка."""
+
+    key: str
+    code: str
+    room_id: str
+    text: str
+    acknowledged: bool
+
+
 class DesignVersionOut(BaseModel):
     id: uuid.UUID
     version: int
@@ -447,13 +469,26 @@ class DesignVersionOut(BaseModel):
     author: Literal["generator", "designer"]
     report: dict[str, Any]
     pdf_url: str | None
+    previews: list[str]  # ссылки на PNG листов по порядку страниц
+    preview_titles: list[str]  # подписи превью по штампам листов
+    hard: list[HardViolationOut]
+    soft: list[str]
+    designer_todo: list[str]
+    note: str
     created_at: datetime
 
 
 class OrderDesignOut(BaseModel):
-    """Проект заказа для админки: последняя задача генерации и последняя версия проекта."""
+    """Проект заказа для админки: статус, последняя задача генерации и последняя версия."""
 
     order_id: uuid.UUID
+    order_status: OrderStatusName
+    delivered_at: datetime | None
     job: GenerationJobOut | None
     design: DesignVersionOut | None
     versions: int
+
+
+class DesignPatchIn(BaseModel):
+    note: str | None = Field(default=None, max_length=2000)
+    acknowledged: list[str] | None = Field(default=None, max_length=200)

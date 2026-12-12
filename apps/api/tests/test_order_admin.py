@@ -44,7 +44,7 @@ def test_finish_and_order_idempotent(client, make_client):
     first = client.post(f"{API}/projects/{pid}/order")
     second = client.post(f"{API}/projects/{pid}/order")
     assert first.status_code == 200 and first.json()["id"] == second.json()["id"]
-    assert first.json()["status"] == "queued"
+    assert first.json()["stage"] == "preparing" and first.json()["pdf_url"] is None
     assert client.get(f"{API}/projects/{pid}").json()["step"]["route"] == "order"
     assert client.get(f"{API}/projects/{pid}/order").json()["id"] == first.json()["id"]
     assert client.get(f"{API}/projects/{pid}/finish").json()["order"]["id"] == first.json()["id"]
@@ -73,12 +73,12 @@ def test_finish_and_order_idempotent(client, make_client):
     assert "anna@example.com" not in raw and "Анна" not in raw  # без ПДн клиента
     assert set(pkg["client"]) == {"user_id", "city"}
 
-    assert (
-        op.patch(f"{API}/admin/orders/{oid}", json={"status": "in_work"}).json()["status"]
-        == "in_work"
-    )
     assert op.patch(f"{API}/admin/orders/{oid}", json={"status": "zzz"}).status_code == 422
-    assert len(op.get(f"{API}/admin/orders?status=in_work").json()) == 1
+    assert (
+        op.patch(f"{API}/admin/orders/{oid}", json={"status": "cancelled"}).json()["status"]
+        == "cancelled"
+    )
+    assert len(op.get(f"{API}/admin/orders?status=cancelled").json()) == 1
     assert op.get(f"{API}/admin/orders?status=queued").json() == []
 
 

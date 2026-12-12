@@ -4,12 +4,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api, call, type Schemas } from "@/lib/http"
 
+// как LABELS в apps/api/app/domain/order_status.py
 export const ORDER_STATUS: Record<string, string> = {
   queued: "В очереди",
-  in_work: "В работе",
-  done: "Готов",
+  generating: "Генерируется",
+  review: "На проверке",
+  approved: "Одобрен",
+  delivered: "Выдан клиенту",
+  failed: "Ошибка генерации",
   cancelled: "Отменён",
 }
+export const ORDER_FINAL = ["delivered", "cancelled"]
 export const MEASURER_STATUS: Record<string, string> = {
   new: "Новая",
   contacted: "Связались",
@@ -142,3 +147,55 @@ export const fmtDate = (s: string) =>
     hour: "2-digit",
     minute: "2-digit",
   })
+
+const orderPath = (id: string) => ({ params: { path: { order_id: id } } })
+
+export function useOrderDesign(orderId: string) {
+  return useQuery({
+    queryKey: ["admin", "order-design", orderId],
+    queryFn: () =>
+      call(() => api.GET("/api/v1/admin/orders/{order_id}/design", orderPath(orderId))),
+    // пока идёт генерация, статус обновляется сам
+    refetchInterval: (q) =>
+      q.state.data && ["queued", "generating"].includes(q.state.data.order_status) ? 3000 : false,
+  })
+}
+
+function useOrderMutation<T>(orderId: string, fn: (v: T) => Promise<Schemas["OrderDesignOut"]>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    // ответ мутации сразу в кэш: флажки и кнопки не оживают со старыми данными до refetch
+    onSuccess: (data) => {
+      qc.setQueryData(["admin", "order-design", orderId], data)
+      return qc.invalidateQueries({ queryKey: ["admin", "orders"] })
+    },
+  })
+}
+
+export function usePatchDesign(orderId: string, version: number) {
+  return useOrderMutation(orderId, (body: Schemas["DesignPatchIn"]) =>
+    call(() =>
+      api.PATCH("/api/v1/admin/orders/{order_id}/design/{version}", {
+        params: { path: { order_id: orderId, version } },
+        body,
+      }),
+    ),
+  )
+}
+
+export function useApproveDesign(orderId: string, version: number) {
+  return useOrderMutation(orderId, () =>
+    call(() =>
+      api.POST("/api/v1/admin/orders/{order_id}/design/{version}/approve", {
+        params: { path: { order_id: orderId, version } },
+      }),
+    ),
+  )
+}
+
+export function useRegenerate(orderId: string) {
+  return useOrderMutation(orderId, () =>
+    call(() => api.POST("/api/v1/admin/orders/{order_id}/regenerate", orderPath(orderId))),
+  )
+}

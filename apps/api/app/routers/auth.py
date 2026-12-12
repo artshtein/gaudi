@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
 from app.core.errors import ApiError
@@ -80,7 +81,13 @@ def register(body: RegisterIn, request: Request, response: Response, db: DB) -> 
     if s.env != "production" and email in [e.lower() for e in s.dev_staff_emails]:
         user.role = "operator"
     db.add(user)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:  # два запроса с одним email одновременно: второй проиграл гонку
+        db.rollback()
+        raise ApiError(
+            409, "email_taken", "Этот email уже зарегистрирован. Войдите в аккаунт"
+        ) from None
     db.add(
         Consent(user_id=user.id, kind=consent.kind, version=consent.version, ip=_client_ip(request))
     )

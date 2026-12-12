@@ -3029,6 +3029,84 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/order/pdf": {
+      "get": {
+        "tags": [
+          "order"
+        ],
+        "summary": "Order Pdf",
+        "description": "PDF выданного проекта: постоянная ссылка для кнопки, закладки и будущего письма.",
+        "operationId": "order_pdf",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/plan-jobs": {
       "get": {
         "tags": [
@@ -4163,7 +4241,7 @@
           "admin"
         ],
         "summary": "Order Design",
-        "description": "Проект заказа: статус генерации, последняя версия, ссылка на PDF.",
+        "description": "Проверка проекта: статус заказа, последняя версия, превью, отчёт проверок.",
         "operationId": "order_design",
         "parameters": [
           {
@@ -4174,6 +4252,415 @@
               "type": "string",
               "format": "uuid",
               "title": "Order Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDesignOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/design/{version}/pdf": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Design Pdf",
+        "operationId": "design_pdf",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/design/{version}/previews/{n}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Design Preview",
+        "operationId": "design_preview",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "N"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/design/{version}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Patch Design",
+        "description": "Заметка и отметки «решит дизайнер» у жёстких нарушений этой версии.",
+        "operationId": "patch_design",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignPatchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDesignOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/design/{version}/approve": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Approve Design",
+        "description": "«Одобрить и отправить»: последняя версия без неотмеченных жёстких нарушений уходит клиенту.",
+        "operationId": "approve_design",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
             }
           },
           {
@@ -4505,6 +4992,79 @@
         }
       }
     },
+    "/api/v1/files/{key}": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Local File",
+        "operationId": "local_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Exp"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sig"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -4630,6 +5190,15 @@
           },
           "status": {
             "type": "string",
+            "enum": [
+              "queued",
+              "generating",
+              "review",
+              "approved",
+              "delivered",
+              "failed",
+              "cancelled"
+            ],
             "title": "Status"
           },
           "created_at": {
@@ -5630,6 +6199,39 @@
         ],
         "title": "ConsentOut"
       },
+      "DesignPatchIn": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "acknowledged": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged"
+          }
+        },
+        "type": "object",
+        "title": "DesignPatchIn"
+      },
       "DesignVersionOut": {
         "properties": {
           "id": {
@@ -5673,6 +6275,45 @@
             ],
             "title": "Pdf Url"
           },
+          "previews": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Previews"
+          },
+          "preview_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Preview Titles"
+          },
+          "hard": {
+            "items": {
+              "$ref": "#/components/schemas/HardViolationOut"
+            },
+            "type": "array",
+            "title": "Hard"
+          },
+          "soft": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Soft"
+          },
+          "designer_todo": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Designer Todo"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5687,6 +6328,12 @@
           "author",
           "report",
           "pdf_url",
+          "previews",
+          "preview_titles",
+          "hard",
+          "soft",
+          "designer_todo",
+          "note",
           "created_at"
         ],
         "title": "DesignVersionOut"
@@ -6042,6 +6689,40 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HardViolationOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "title": "Acknowledged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "code",
+          "room_id",
+          "text",
+          "acknowledged"
+        ],
+        "title": "HardViolationOut",
+        "description": "Жёсткое нарушение (docs/GENERATOR.md 6.1): выдачу останавливает, пока не отмечено\n«решит дизайнер». key = «код:помещение», по нему отметка."
+      },
       "Highlight": {
         "properties": {
           "title": {
@@ -6362,6 +7043,31 @@
             "format": "uuid",
             "title": "Order Id"
           },
+          "order_status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "generating",
+              "review",
+              "approved",
+              "delivered",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Order Status"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
           "job": {
             "anyOf": [
               {
@@ -6390,12 +7096,14 @@
         "type": "object",
         "required": [
           "order_id",
+          "order_status",
+          "delivered_at",
           "job",
           "design",
           "versions"
         ],
         "title": "OrderDesignOut",
-        "description": "Проект заказа для админки: последняя задача генерации и последняя версия проекта."
+        "description": "Проект заказа для админки: статус, последняя задача генерации и последняя версия."
       },
       "OrderOut": {
         "properties": {
@@ -6404,23 +7112,52 @@
             "format": "uuid",
             "title": "Id"
           },
-          "status": {
+          "stage": {
             "type": "string",
-            "title": "Status"
+            "enum": [
+              "preparing",
+              "delivered",
+              "cancelled"
+            ],
+            "title": "Stage"
           },
           "created_at": {
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "pdf_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Url"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "status",
+          "stage",
           "created_at"
         ],
-        "title": "OrderOut"
+        "title": "OrderOut",
+        "description": "Заказ для клиента. Внутренние статусы (генерация, проверка, ошибка) клиент не видит:\nдо выдачи всё это «готовим проект» (D-054)."
       },
       "PageIn": {
         "properties": {

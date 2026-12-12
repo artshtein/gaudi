@@ -19,6 +19,8 @@ export function useOrder(projectId: string) {
     queryKey: ["order", projectId],
     queryFn: () => call(() => api.GET("/api/v1/projects/{project_id}/order", p(projectId))),
     retry: false,
+    // пока проект готовят, раз в полминуты проверяем, не выдан ли
+    refetchInterval: (q) => (q.state.data?.stage === "preparing" ? 30_000 : false),
   })
 }
 

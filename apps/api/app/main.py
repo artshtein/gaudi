@@ -19,6 +19,7 @@ from app.routers import (
     concepts,
     consents,
     events,
+    files,
     order,
     plan,
     projects,
@@ -105,6 +106,7 @@ def create_app() -> FastAPI:
         concepts.router,
         order.router,
         admin.router,
+        files.router,
     ):
         app.include_router(r, prefix=API_PREFIX)
 

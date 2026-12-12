@@ -4,12 +4,14 @@ import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from sqlalchemy import select
 
+from app.core import storage
 from app.core.errors import ApiError, not_found
-from app.db.models import Event, Order
+from app.db.models import Design, Event, Order
 from app.deps import DB, CurrentUser, owned_project
+from app.domain import order_status
 from app.domain.apartment.geometry import recompute, total_area_m2
 from app.domain.apartment.model import ApartmentModel
 from app.domain.brief.config import load_config
@@ -29,8 +31,29 @@ ERR: dict[int | str, dict[str, Any]] = {
 HIGHLIGHTS = ("household", "spaces", "kitchen", "style", "budget", "decisions")
 
 
-def _order_out(o: Order) -> OrderOut:
-    return OrderOut(id=o.id, status=o.status, created_at=o.created_at)
+def _delivered_design(db: DB, o: Order) -> Design | None:
+    return db.scalar(
+        select(Design)
+        .where(Design.order_id == o.id, Design.status == "approved")
+        .order_by(Design.version.desc())
+    )
+
+
+def _order_out(db: DB, o: Order) -> OrderOut:
+    if o.status == order_status.S.cancelled:
+        return OrderOut(id=o.id, stage="cancelled", created_at=o.created_at)
+    if o.status != order_status.S.delivered:
+        return OrderOut(id=o.id, stage="preparing", created_at=o.created_at)
+    design = _delivered_design(db, o)
+    return OrderOut(
+        id=o.id,
+        stage="delivered",
+        created_at=o.created_at,
+        delivered_at=o.delivered_at,
+        # постоянная ссылка: роут проверяет владельца и даёт свежую подписанную. Заказы до
+        # генератора закрыты вручную, одобренной версии у них нет (D-052)
+        pdf_url=f"/api/v1/projects/{o.project_id}/order/pdf" if design and design.pdf_key else None,
+    )
 
 
 @router.get("/finish", responses=ERR)
@@ -54,7 +77,7 @@ def finish(project_id: uuid.UUID, user: CurrentUser, db: DB) -> FinishOut:
         sheets=[SheetOut(**s) for s in sheets],
         sheets_total=sheets_total(sheets),
         sheet_format="A3",
-        order=_order_out(order) if order else None,
+        order=_order_out(db, order) if order else None,
     )
 
 
@@ -77,7 +100,7 @@ def create_order(project_id: uuid.UUID, user: CurrentUser, db: DB) -> OrderOut:
             generation.enqueue(db, order)
         except Exception:  # очередь недоступна: заказ создан, инженер перезапустит из админки
             log.exception("не удалось поставить генерацию заказа %s", order.id)
-    return _order_out(order)
+    return _order_out(db, order)
 
 
 @router.get("/order", responses=ERR)
@@ -86,4 +109,19 @@ def get_order(project_id: uuid.UUID, user: CurrentUser, db: DB) -> OrderOut:
     order = db.scalar(select(Order).where(Order.project_id == p.id))
     if order is None:
         raise not_found("Заказа ещё нет")
-    return _order_out(order)
+    return _order_out(db, order)
+
+
+@router.get("/order/pdf", responses=ERR, status_code=302)
+def order_pdf(project_id: uuid.UUID, user: CurrentUser, db: DB) -> Response:
+    """PDF выданного проекта: постоянная ссылка для кнопки, закладки и будущего письма."""
+    p = owned_project(db, user, project_id)
+    order = db.scalar(select(Order).where(Order.project_id == p.id))
+    design = (
+        _delivered_design(db, order)
+        if order is not None and order.status == order_status.S.delivered
+        else None
+    )
+    if design is None or not design.pdf_key:
+        raise not_found("Проект ещё не готов")
+    return Response(status_code=302, headers={"Location": storage.presign_get(design.pdf_key)})

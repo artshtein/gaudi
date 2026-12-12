@@ -1,12 +1,15 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/screen-states"
+import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import {
   CITY,
+  ORDER_FINAL,
   ORDER_STATUS,
   fmtDate,
   useAdminOrders,
@@ -16,6 +19,7 @@ import { errorMessage } from "@/lib/http"
 
 export default function AdminOrders() {
   const [status, setStatus] = useState("")
+  const [confirm, setConfirm] = useState<string | null>(null)
   const q = useAdminOrders(status)
   const patch = usePatchOrder()
 
@@ -63,6 +67,9 @@ export default function AdminOrders() {
                   {fmtDate(o.created_at)}
                 </p>
               </div>
+              <Link href={`/admin/orders/${o.id}`} className="underline underline-offset-2">
+                Проверка
+              </Link>
               <a
                 href={`/api/v1/admin/orders/${o.id}/package`}
                 download
@@ -70,24 +77,38 @@ export default function AdminOrders() {
               >
                 Скачать JSON
               </a>
-              <NativeSelect
-                aria-label="Статус заказа"
-                className="w-36"
-                value={o.status}
-                disabled={patch.isPending}
-                onChange={(e) =>
-                  patch.mutate(
-                    { id: o.id, status: e.target.value },
-                    { onError: (err) => toast.error(errorMessage(err)) },
-                  )
-                }
-              >
-                {Object.entries(ORDER_STATUS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
+              <span data-status={o.status} className="w-36">
+                {ORDER_STATUS[o.status] ?? o.status}
+              </span>
+              {!ORDER_FINAL.includes(o.status) &&
+                (confirm === o.id ? (
+                  <span className="flex items-center gap-2">
+                    <span className="text-muted-foreground">Вернуть заказ будет нельзя</span>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={patch.isPending}
+                      onClick={() =>
+                        patch.mutate(
+                          { id: o.id, status: "cancelled" },
+                          {
+                            onError: (err) => toast.error(errorMessage(err)),
+                            onSettled: () => setConfirm(null),
+                          },
+                        )
+                      }
+                    >
+                      Да, отменить
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>
+                      Не отменять
+                    </Button>
+                  </span>
+                ) : (
+                  <Button variant="outline" size="sm" onClick={() => setConfirm(o.id)}>
+                    Отменить заказ
+                  </Button>
                 ))}
-              </NativeSelect>
             </li>
           ))}
         </ul>

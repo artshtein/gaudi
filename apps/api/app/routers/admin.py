@@ -2,10 +2,11 @@
 
 import json
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core import storage
 from app.core.errors import ApiError, not_found
@@ -23,6 +24,7 @@ from app.db.models import (
     ZhkTemplate,
 )
 from app.deps import DB, current_user
+from app.domain import order_status
 from app.domain.apartment.geometry import detect_rooms, recompute, total_area_m2
 from app.domain.apartment.model import ApartmentModel, Meta, Underlay
 from app.domain.apartment.validate import has_errors, validate
@@ -40,10 +42,12 @@ from app.schemas import (
     ApartmentCheckOut,
     ApartmentOut,
     ApartmentSave,
+    DesignPatchIn,
     DesignVersionOut,
     DetectedRooms,
     ErrorResponse,
     GenerationJobOut,
+    HardViolationOut,
     IssueOut,
     OrderDesignOut,
     StatusIn,
@@ -68,7 +72,6 @@ ERR: dict[int | str, dict[str, Any]] = {
     409: {"model": ErrorResponse},
     422: {"model": ErrorResponse},
 }
-ORDER_STATUSES = ("queued", "in_work", "done", "cancelled")
 MEASURER_STATUSES = ("new", "contacted", "done", "cancelled")
 
 
@@ -321,17 +324,70 @@ def order_package(order_id: uuid.UUID, staff: Staff, db: DB) -> Response:
 @router.patch("/orders/{order_id}", responses=ERR)
 def patch_order(order_id: uuid.UUID, body: StatusIn, staff: Staff, db: DB) -> AdminOrderOut:
     del staff
-    o = db.get(Order, order_id)
+    o = db.get(Order, order_id, with_for_update=True)
     if o is None:
         raise not_found("Заказ не найден")
-    if body.status not in ORDER_STATUSES:
-        raise ApiError(422, "bad_status", "Такого статуса нет")
-    o.status = body.status
+    if body.status != order_status.S.cancelled:  # остальное ведут генерация и одобрение
+        raise ApiError(422, "bad_status", "Вручную заказ можно только отменить")
+    order_status.move(o, body.status)
     db.commit()
     return _admin_order(o, _project(db, o.project_id))
 
 
 # ------------------------------------------------------------------ проект заказа (генератор)
+def hard_list(d: Design) -> list[HardViolationOut]:
+    """Жёсткие нарушения версии по ключам; разные тексты одного ключа склеены, чтобы сотрудник
+    видел все, прежде чем отметить «решит дизайнер»."""
+    acked = set(d.acknowledged or [])
+    texts: dict[str, list[str]] = {}
+    first: dict[str, dict[str, Any]] = {}
+    for v in d.report.get("hard_violations") or []:
+        key = f"{v['code']}:{v.get('room_id', '')}"
+        first.setdefault(key, v)
+        t = str(v.get("text", ""))
+        if t and t not in texts.setdefault(key, []):
+            texts[key].append(t)
+    return [
+        HardViolationOut(
+            key=key,
+            code=v["code"],
+            room_id=v.get("room_id", ""),
+            text="; ".join(texts.get(key, [])),
+            acknowledged=key in acked,
+        )
+        for key, v in first.items()
+    ]
+
+
+def preview_titles(d: Design) -> list[str]:
+    """Подписи превью по штампам листов: номера комплекта идут с пропусками (D-049)."""
+    titles = [str(t) for t in d.report.get("page_titles") or []]
+    n = len(d.previews or [])
+    if len(titles) != n:  # отчёт до G7 или превью не сохранились: подписываем страницами
+        return [f"Страница {i}" for i in range(1, n + 1)]
+    return titles
+
+
+def _version_out(d: Design) -> DesignVersionOut:
+    base = f"/api/v1/admin/orders/{d.order_id}/design/{d.version}"
+    return DesignVersionOut(
+        id=d.id,
+        version=d.version,
+        status=d.status,  # type: ignore[arg-type]
+        author=d.author,  # type: ignore[arg-type]
+        report=d.report,
+        # постоянные ссылки: роут каждый раз даёт свежую подписанную, проверка может идти часами
+        pdf_url=f"{base}/pdf" if d.pdf_key else None,
+        previews=[f"{base}/previews/{n}" for n in range(1, len(d.previews or []) + 1)],
+        preview_titles=preview_titles(d),
+        hard=hard_list(d),
+        soft=[str(x) for x in d.report.get("soft") or []],
+        designer_todo=[str(x) for x in d.report.get("designer_todo") or []],
+        note=d.note or "",
+        created_at=d.created_at,
+    )
+
+
 def _order_design(db: DB, o: Order) -> OrderDesignOut:
     job = db.scalar(
         select(GenerationJob)
@@ -342,32 +398,142 @@ def _order_design(db: DB, o: Order) -> OrderDesignOut:
     designs = db.scalars(
         select(Design).where(Design.order_id == o.id).order_by(Design.version.desc())
     ).all()
-    d = designs[0] if designs else None
     return OrderDesignOut(
         order_id=o.id,
+        order_status=o.status,  # type: ignore[arg-type]
+        delivered_at=o.delivered_at,
         job=GenerationJobOut.model_validate(job, from_attributes=True) if job else None,
-        design=DesignVersionOut(
-            id=d.id,
-            version=d.version,
-            status=d.status,  # type: ignore[arg-type]
-            author=d.author,  # type: ignore[arg-type]
-            report=d.report,
-            pdf_url=storage.presign_get(d.pdf_key) if d.pdf_key else None,
-            created_at=d.created_at,
-        )
-        if d
-        else None,
+        design=_version_out(designs[0]) if designs else None,
         versions=len(designs),
     )
 
 
-@router.get("/orders/{order_id}/design", responses=ERR)
-def order_design(order_id: uuid.UUID, staff: Staff, db: DB) -> OrderDesignOut:
-    """Проект заказа: статус генерации, последняя версия, ссылка на PDF."""
-    del staff
-    o = db.get(Order, order_id)
+def _order(db: DB, order_id: uuid.UUID, lock: bool = False) -> Order:
+    """Заказ; lock: строка под блокировкой до коммита, чтобы смена статуса не гонялась с воркером."""
+    o = db.get(Order, order_id, with_for_update=lock)
     if o is None:
         raise not_found("Заказ не найден")
+    return o
+
+
+def _version(db: DB, o: Order, version: int) -> Design:
+    d = db.scalar(select(Design).where(Design.order_id == o.id, Design.version == version))
+    if d is None:
+        raise not_found("Такой версии проекта нет")
+    return d
+
+
+STALE = timedelta(seconds=2 * generation.JOB_TIMEOUT_S)
+
+
+def _running(db: DB, o: Order) -> GenerationJob | None:
+    """Идущая генерация. Задача running дольше двух таймаутов (воркер убит) считается упавшей,
+    чтобы «Перегенерировать» не блокировалось навсегда. Задачу в очереди не трогаем: она может
+    просто ждать воркер за другими заказами."""
+    job = db.scalar(
+        select(GenerationJob).where(
+            GenerationJob.order_id == o.id, GenerationJob.status.in_(("queued", "running"))
+        )
+    )
+    if job is None or job.status != "running" or job.started_at is None:
+        return job
+    since = job.started_at
+    if since.tzinfo is None:  # SQLite отдаёт время без зоны
+        since = since.replace(tzinfo=UTC)
+    if datetime.now(UTC) - since > STALE:
+        job.status, job.error = "failed", "задача зависла: воркер не ответил за два таймаута"
+        job.finished_at = datetime.now(UTC)
+        if o.status == order_status.S.generating:
+            order_status.move(o, order_status.S.failed)
+        db.flush()
+        return None
+    return job
+
+
+@router.get("/orders/{order_id}/design", responses=ERR)
+def order_design(order_id: uuid.UUID, staff: Staff, db: DB) -> OrderDesignOut:
+    """Проверка проекта: статус заказа, последняя версия, превью, отчёт проверок."""
+    del staff
+    return _order_design(db, _order(db, order_id))
+
+
+def _redirect(key: str) -> Response:
+    return Response(status_code=302, headers={"Location": storage.presign_get(key)})
+
+
+@router.get("/orders/{order_id}/design/{version}/pdf", responses=ERR, status_code=302)
+def design_pdf(order_id: uuid.UUID, version: int, staff: Staff, db: DB) -> Response:
+    del staff
+    d = _version(db, _order(db, order_id), version)
+    if not d.pdf_key:
+        raise not_found("PDF нет")
+    return _redirect(d.pdf_key)
+
+
+@router.get("/orders/{order_id}/design/{version}/previews/{n}", responses=ERR, status_code=302)
+def design_preview(order_id: uuid.UUID, version: int, n: int, staff: Staff, db: DB) -> Response:
+    del staff
+    d = _version(db, _order(db, order_id), version)
+    if not 1 <= n <= len(d.previews or []):
+        raise not_found("Превью нет")
+    return _redirect(d.previews[n - 1])
+
+
+@router.patch("/orders/{order_id}/design/{version}", responses=ERR)
+def patch_design(
+    order_id: uuid.UUID, version: int, body: DesignPatchIn, staff: Staff, db: DB
+) -> OrderDesignOut:
+    """Заметка и отметки «решит дизайнер» у жёстких нарушений этой версии."""
+    del staff
+    o = _order(db, order_id, lock=True)  # не пишем в версию, которую параллельно одобряют
+    d = _version(db, o, version)
+    if d.status == "approved":
+        raise ApiError(409, "design_approved", "Версия уже одобрена и выдана")
+    if body.acknowledged is not None:
+        keys = {h.key for h in hard_list(d)}
+        unknown = sorted(set(body.acknowledged) - keys)
+        if unknown:
+            raise ApiError(
+                422, "unknown_violation", "Таких нарушений в версии нет", {"keys": unknown}
+            )
+        d.acknowledged = sorted(set(body.acknowledged))
+    if body.note is not None:
+        d.note = body.note.strip()
+    db.commit()
+    return _order_design(db, o)
+
+
+@router.post("/orders/{order_id}/design/{version}/approve", responses=ERR)
+def approve_design(order_id: uuid.UUID, version: int, staff: Staff, db: DB) -> OrderDesignOut:
+    """«Одобрить и отправить»: последняя версия без неотмеченных жёстких нарушений уходит клиенту."""
+    o = _order(db, order_id, lock=True)
+    d = _version(db, o, version)
+    last = db.scalar(select(func.max(Design.version)).where(Design.order_id == o.id))
+    if version != last:
+        raise ApiError(409, "not_latest", "Одобрить можно только последнюю версию")
+    if _running(db, o) is not None:
+        raise ApiError(409, "generation_running", "Идёт новая генерация, дождитесь её")
+    open_keys = [h.key for h in hard_list(d) if not h.acknowledged]
+    if open_keys:
+        raise ApiError(
+            409,
+            "hard_violations",
+            "Есть жёсткие нарушения: исправьте или отметьте «решит дизайнер»",
+            {"keys": open_keys},
+        )
+    order_status.move(o, order_status.S.approved)
+    d.status = "approved"
+    order_status.move(o, order_status.S.delivered)
+    o.delivered_at = datetime.now(UTC)
+    db.add(
+        Event(
+            user_id=staff.id,
+            project_id=o.project_id,
+            name="design_delivered",
+            props={"order_id": str(o.id), "version": d.version},
+        )
+    )
+    db.commit()
     return _order_design(db, o)
 
 
@@ -375,16 +541,10 @@ def order_design(order_id: uuid.UUID, staff: Staff, db: DB) -> OrderDesignOut:
 def regenerate(order_id: uuid.UUID, staff: Staff, db: DB) -> OrderDesignOut:
     """Новая генерация: старые версии остаются, появится следующая."""
     del staff
-    o = db.get(Order, order_id)
-    if o is None:
-        raise not_found("Заказ не найден")
-    running = db.scalar(
-        select(GenerationJob).where(
-            GenerationJob.order_id == o.id, GenerationJob.status.in_(("queued", "running"))
-        )
-    )
-    if running is not None:
+    o = _order(db, order_id, lock=True)
+    if _running(db, o) is not None:
         raise ApiError(409, "generation_running", "Генерация уже идёт")
+    order_status.move(o, order_status.S.generating)
     generation.enqueue(db, o)
     return _order_design(db, o)
 

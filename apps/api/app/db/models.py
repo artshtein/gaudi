@@ -256,7 +256,9 @@ class Order(Base):
         ForeignKey("projects.id", ondelete="CASCADE"), unique=True
     )
     package: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    # app/domain/order_status.py: queued|generating|review|approved|delivered|failed|cancelled
     status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -274,6 +276,9 @@ class Design(Base):
     model: Mapped[dict[str, Any]] = mapped_column(JSONType)
     author: Mapped[str] = mapped_column(String(20), default="generator")  # generator|designer
     pdf_key: Mapped[str | None] = mapped_column(String(300))
+    previews: Mapped[list[str]] = mapped_column(JSONType, default=list)  # PNG листов, 150 dpi
+    note: Mapped[str] = mapped_column(Text, default="")  # заметка сотрудника при проверке
+    acknowledged: Mapped[list[str]] = mapped_column(JSONType, default=list)  # «решит дизайнер»
     report: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     status: Mapped[str] = mapped_column(String(20), default="review")  # review|approved
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
