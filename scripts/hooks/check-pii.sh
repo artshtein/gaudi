@@ -12,6 +12,7 @@ while IFS= read -r f; do
     *.pdf|*.png|*.jpg|*.jpeg|*.heic|*.dwg)
       case "$f" in
         packages/*/fixtures/anonymized/*|apps/api/tests/recognition/dataset/*|apps/web/public/*) ;;
+        docs/examples/*.png) ;;  # обезличенные эталоны, D-060: скрипт и просмотр глазами
         *) echo "ПДн-проверка: бинарный файл вне обезличенных фикстур: $f"; fail=1 ;;
       esac ;;
   esac
