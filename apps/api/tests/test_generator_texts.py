@@ -170,3 +170,24 @@ def test_plural() -> None:
         "автомата",
         "автоматов",
     ]
+
+
+def test_alias_without_quotes_rejected() -> None:
+    """LLM сняла «» с псевдонима: ответ отклонён, «Помещение А» на лист не попадает."""
+    ctx, res = _ctx()
+
+    def strip(user: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "checks": [c.replace("«", "").replace("»", "") for c in user["checks"]],
+            "why": user["why"],
+        }
+
+    texts.run(ctx, res.plans, res.why, FakeLlm(strip))  # type: ignore[arg-type]
+    shown = [*ctx.design.site_checks, *(n.text for n in ctx.design.notes)]
+    assert not any("Помещение" in t for t in shown)
+    assert any("«" in c for c in ctx.design.site_checks)  # остались шаблоны
+
+
+def test_cardinal_lowercase_latin_ok() -> None:
+    assert texts.CARDINAL.search("у стены E") and texts.CARDINAL.search("восточная стена")
+    assert not texts.CARDINAL.search("модель s и e-mail")

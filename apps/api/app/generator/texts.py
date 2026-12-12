@@ -35,7 +35,7 @@ SYSTEM = (
 )
 ZONE_WORDS = {k: v.lower() for k, v in ZONE_NAMES.items()}
 # стороны света в ответе ревью шага 5: на листах стены пронумерованы от двери, такой текст не берём
-CARDINAL = re.compile(r"(север|южн|\bюг|восто[кч]|запад)|\b[NESW]\b", re.IGNORECASE)
+CARDINAL = re.compile(r"(?i:север|южн|\bюг|восто[кч]|запад)|\b[NESW]\b")
 ALIAS_LETTERS = "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ"
 
 
@@ -301,7 +301,11 @@ def _swap(text: str, mapping: dict[str, str]) -> str:
 
 def _same(new: str, old: str, names: list[str]) -> bool:
     """Переписанный пункт: не пустой, чисел не больше, чем было, все псевдонимы на месте."""
-    return bool(new.strip()) and numbers_ok(new, old) and all(n in new for n in names if n in old)
+    return (
+        bool(new.strip())
+        and numbers_ok(new, old)
+        and all(f"«{n}»" in new or f"«{n} (" in new for n in names if f"«{n}" in old)
+    )
 
 
 def run(
@@ -324,8 +328,10 @@ def run(
         and all(_same(n, o, tags) for n, o in zip(ans.checks, a_checks, strict=True))
         and all(_same(ans.why[k], a_whys[k], tags) for k in whys)
     ):
-        checks = [_clean(_swap(t, back)) for t in ans.checks]
-        whys = {k: _clean(_swap(v, back)) for k, v in ans.why.items()}
+        new_checks = [_clean(_swap(t, back)) for t in ans.checks]
+        new_whys = {k: _clean(_swap(v, back)) for k, v in ans.why.items()}
+        if not any(a in t for a in back for t in [*new_checks, *new_whys.values()]):
+            checks, whys = new_checks, new_whys  # псевдоним остался в тексте: берём шаблоны
     ctx.design.site_checks = [f"{sec}: {t}" for (sec, _), t in zip(items, checks, strict=True)]
     names = {r["id"]: r["name"] for r in f["rooms"]}
     seen: dict[str, int] = {}
