@@ -174,3 +174,49 @@ def test_merged_marks_go_to_second_chain_row() -> None:
     above = elevations.View("r1", "N", "w1", 3000, 2700)
     above.marks += [elevations.Mark(2450, 300, "socket"), elevations.Mark(2455, 1600, "light")]
     assert elevations.chain_rows(above, 30) == [[0, 2450, 3000]]
+
+
+def test_chain_corner_and_row_limit() -> None:
+    """Знак ближе 6 мм бумаги к углу получает короткий крайний размер; знаки сверх трёх рядов
+    chain возвращает, run пишет задачу дизайнеру (повторное ревью G5, п. 7)."""
+    v = elevations.View("r1", "N", "w1", 3000, 2700)
+    v.marks += [
+        elevations.Mark(100, 1000, "cold"),
+        elevations.Mark(1500, 300, "socket"),
+        elevations.Mark(2950, 500, "sewer"),
+    ]
+    rows, lost = elevations.chain(v, 25)
+    assert rows == [[0, 100, 1500, 2950, 3000]] and lost == []
+    alone = elevations.View("r1", "N", "w1", 3000, 2700, marks=[elevations.Mark(100, 1000, "cold")])
+    assert elevations.chain(alone, 25) == ([[0, 100, 3000]], [])
+    # две точки у одного угла ближе 6 мм друг к другу: вторая во втором ряду
+    pair = elevations.View("r1", "N", "w1", 3000, 2700)
+    pair.marks += [elevations.Mark(40, 300, "socket"), elevations.Mark(120, 900, "switch")]
+    assert elevations.chain(pair, 25) == ([[0, 120, 3000], [0, 40, 3000]], [])
+    dense = elevations.View("r1", "N", "w1", 3000, 2700)
+    dense.marks += [elevations.Mark(1000 + 50 * i, 900, "switch") for i in range(5)]
+    rows, lost = elevations.chain(dense, 30)
+    assert len(rows) == elevations.MAX_ROWS
+    placed = {x for r in rows for x in r[1:-1]}
+    assert placed | set(lost) == {1000, 1050, 1100, 1150, 1200} and not placed & set(lost)
+
+
+def test_corner_label_outside_wall_and_lost_to_designer() -> None:
+    """Подпись короткого крайнего размера за углом стены; знаки сверх трёх рядов попадают в
+    задачи дизайнера."""
+    from app.generator.plan.elevation import drawing
+
+    v = elevations.View("r1", "N", "w1", 3000, 2700, marks=[elevations.Mark(100, 1000, "cold")])
+    _, texts, _, _ = drawing(v, 25, "x")
+    label = next(t for t in texts if t.text == "100")
+    assert label.at[0] < 0 and label.anchor == "end"
+
+    ctx, plans, _ = built("demo-studio-27")
+    rid = next(k for k, p in plans.items() if p.room.type == "bathroom_combined")
+    pl = next(p for p in ctx.design.plumbing if p.room_id == rid and p.wall_id and p.outlets)
+    extra = [
+        pl.model_copy(update={"id": f"x{i}", "offset": pl.offset + 40 * i}) for i in range(1, 6)
+    ]
+    design = ctx.design.model_copy(update={"plumbing": [*ctx.design.plumbing, *extra]})
+    _, todo = elevations.run(ctx.model, plans, design, FIELD)
+    assert any("привязка знаков" in t for t in todo), todo

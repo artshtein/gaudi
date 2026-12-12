@@ -4,13 +4,14 @@
 Знаки в мм бумаги × масштаб, как на планах.
 """
 
+from dataclasses import replace
 from itertools import pairwise
 
 from shapely.geometry import box
 from shapely.ops import polylabel, unary_union
 
 from app.generator.drawing.primitives import Circle, Drawing, Item, Line, Poly, Text
-from app.generator.elevations import ROW_STEP, Box, View, chain_rows
+from app.generator.elevations import CHAIN_GAP, ROW_STEP, Box, View, chain_rows
 from app.generator.sheets.furniture_dims import _dim
 
 MARK_STYLE = {
@@ -84,7 +85,12 @@ def drawing(
         for a, b in pairwise(xs):
             its, ts = _dim((a, row), (b, row), scale)
             d.add(*its)
-            texts.append(max(ts, key=lambda t: t.at[1]))  # подпись под линией
+            t = max(ts, key=lambda t: t.at[1])  # подпись под линией
+            if b - a < CHAIN_GAP * scale:  # короткий крайний размер: подпись за угол стены
+                out = round(2 * k)
+                t = replace(t, at=(-out, t.at[1]), anchor="end") if a == 0 else t
+                t = replace(t, at=(L + out, t.at[1]), anchor="start") if b == L else t
+            texts.append(t)
     total = round((9 + ROW_STEP * max(len(rows) - 1, 0)) * k)
     its, ts = _dim((0, total), (L, total), scale)
     d.add(*its)

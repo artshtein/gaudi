@@ -166,6 +166,7 @@ def pick(
 
 CHAIN_GAP, ROW_STEP = 6, 5  # мм бумаги: меньше размер не поместится; шаг рядов цепочки
 SAME_X = 10  # мм: знаки над одной точкой (розетка под бра) делят одну привязку
+MAX_ROWS = 3  # больше рядов развёртку не раздуваем, остальное дизайнеру
 
 
 def _thin(xs: list[int], min_gap: int) -> list[int]:
@@ -180,22 +181,36 @@ def _thin(xs: list[int], min_gap: int) -> list[int]:
     return out
 
 
-def chain_rows(v: View, scale: int) -> list[list[int]]:
-    """Ряды размерной цепочки привязок по низу стены. Точки, которые в ряду не помещаются
-    (соседние знаки ближе CHAIN_GAP мм на бумаге), уходят в следующий ряд: привязка у каждого
-    знака (ревью G5, п. 7). Без знаков рядов нет: цепочка повторила бы общий размер."""
+def chain(v: View, scale: int) -> tuple[list[list[int]], list[int]]:
+    """Ряды размерной цепочки привязок по низу стены и точки без привязки. Точки, которые в
+    ряду не помещаются (соседние знаки ближе CHAIN_GAP мм на бумаге), уходят в следующий ряд
+    (ревью G5, п. 7), но не дальше MAX_ROWS: оставшиеся возвращаются, их даёт дизайнер.
+    Знак у угла (ближе CHAIN_GAP) встаёт в ряд коротким крайним размером, подпись которого
+    выносится за стену (plan/elevation.py), если до соседней точки ряда не меньше CHAIN_GAP.
+    Без знаков рядов нет: цепочка повторила бы общий размер."""
     L, gap = v.length, CHAIN_GAP * scale
     left = sorted({mk.at for mk in v.marks if 0 < mk.at < L})
     rows: list[list[int]] = []
-    while left:
-        row = _thin([0, *left, L], gap)
-        placed = set(row[1:-1])
-        if not placed:  # точка у самого угла: ни в какой ряд не встанет
+    while left and len(rows) < MAX_ROWS:
+        mid = [x for x in left if gap <= x <= L - gap]
+        row = _thin([0, *mid, L], gap)
+        lo = [x for x in left if x < gap]
+        if lo and row[1] - lo[-1] >= gap:
+            row.insert(1, lo[-1])
+        hi = [x for x in left if x > L - gap]
+        if hi and hi[0] - row[-2] >= gap:
+            row.insert(len(row) - 1, hi[0])
+        placed = row[1:-1]
+        if not placed:  # две точки у одного угла ближе gap друг к другу: дальше не поставить
             break
         rows.append(row)
         # знак в пределах SAME_X от уже привязанного читается по той же размерной линии
         left = [x for x in left if all(abs(x - p) > SAME_X for p in placed)]
-    return rows
+    return rows, left
+
+
+def chain_rows(v: View, scale: int) -> list[list[int]]:
+    return chain(v, scale)[0]
 
 
 def size_mm(v: View, scale: int) -> tuple[float, float]:
@@ -278,6 +293,14 @@ def run(
                     sheet=str(FIRST_SHEET + i),
                     scale=scale,
                 )
+            )
+    for e in out:
+        _, lost = chain(views[(e.room_id, e.side)], scale)
+        if lost:
+            todo.append(
+                f"Развёртка {e.number} ({names.get(e.room_id, e.room_id)}): привязка знаков "
+                f"не поместилась в цепочку, дать отдельно: {', '.join(map(str, lost))} мм от "
+                "левого угла"
             )
     return out, todo
 
