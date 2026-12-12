@@ -492,3 +492,69 @@ class OrderDesignOut(BaseModel):
 class DesignPatchIn(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
     acknowledged: list[str] | None = Field(default=None, max_length=200)
+
+
+# ------------------------------------------------------------------ админка P1: люди и проекты
+class AdminUserOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    name: str
+    role: str
+    created_at: datetime
+    projects: int
+
+
+class AdminProjectRow(BaseModel):
+    id: uuid.UUID
+    title: str
+    city: str
+    status: str
+    status_label: str
+    step: str
+    owner_email: str
+    updated_at: datetime
+    archived: bool
+
+
+class AdminOwnerOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    name: str
+
+
+class AdminEventOut(BaseModel):
+    name: str
+    ts: datetime
+    props: dict[str, Any]
+
+
+class AdminBriefItem(BaseModel):
+    question: str
+    answer: str
+
+
+class AdminBriefBlock(BaseModel):
+    title: str
+    items: list[AdminBriefItem]
+
+
+class AdminBriefOut(BaseModel):
+    answered: int
+    total: int
+    completed_at: datetime | None
+    blocks: list[AdminBriefBlock]
+
+
+class AdminRefOut(BaseModel):
+    id: uuid.UUID
+    status: OrderStatusName
+
+
+class AdminProjectOut(AdminProjectRow):
+    address: str | None
+    created_at: datetime
+    owner: AdminOwnerOut
+    events: list[AdminEventOut]
+    brief: AdminBriefOut | None
+    concept: str | None
+    order: AdminRefOut | None

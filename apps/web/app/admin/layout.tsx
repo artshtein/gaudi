@@ -14,6 +14,8 @@ const NAV = [
   ["/admin/templates", "Шаблоны ЖК"],
   ["/admin/orders", "Заказы"],
   ["/admin/measurers", "Обмерщики"],
+  ["/admin/projects", "Проекты"],
+  ["/admin/users", "Пользователи"],
 ] as const
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

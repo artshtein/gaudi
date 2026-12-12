@@ -61,3 +61,20 @@ def step_for(status: ProjectStatus | str) -> StepInfo:
         route=route,
         status_label=label,
     )
+
+
+# подписи для команды (админка, воронка); клиентские в _MAP обращаются к клиенту на «вы»
+ADMIN_LABELS: dict[ProjectStatus, str] = {
+    ProjectStatus.draft: "Черновик",
+    ProjectStatus.plan_pending: "Ждём план",
+    ProjectStatus.plan_recognizing: "Распознаётся план",
+    ProjectStatus.plan_review: "План у клиента на проверке",
+    ProjectStatus.plan_confirmed: "План подтверждён",
+    ProjectStatus.brief_in_progress: "Заполняет анкету",
+    ProjectStatus.brief_done: "Анкета заполнена",
+    ProjectStatus.tz_review: "ТЗ у клиента на проверке",
+    ProjectStatus.tz_confirmed: "ТЗ подтверждено",
+    ProjectStatus.concept_selection: "Выбирает концепцию",
+    ProjectStatus.concept_selected: "Концепция выбрана",
+    ProjectStatus.order_queued: "Заказ создан",
+}
