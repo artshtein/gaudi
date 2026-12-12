@@ -1,0 +1,307 @@
+"""Шаг walls: куски стен из залитых контуров листа (SPEC 6.3, план R1 задача 3).
+
+Контуры стен на листе общие (вся несущая коробка одним многоугольником), поэтому режем их
+сеткой по координатам вершин. Ячейка внутри стены относится к горизонтальной стене, если
+сплошная толщина по вертикали 80-700 мм и вдоль по горизонтали она длиннее толщины;
+к вертикальной так же наоборот. Узлы (углы, примыкания) не попадают ни туда, ни туда:
+концы стен до осей соседних достраивает сборка. Разрывы в куске это проёмы (задача 4).
+"""
+
+from dataclasses import dataclass
+from typing import Literal
+
+from app.recognition.hatch import hatch_grid
+from app.recognition.scale import Scale
+from app.recognition.types import Prims, Pt
+
+T_MIN, T_MAX = 80, 700  # толщина стены, мм
+DARK = 0.8  # заливка стены темнее (яркость 0-1)
+SNAP_MM = 10  # координаты сетки ближе этого склеиваются
+AXIS_MM = 30  # оси ближе: один и тот же кусок
+MIN_LEN = 150  # кусок короче не стена (заглушка, засечка)
+MIN_AREA_MM2 = 80 * 400  # контуры меньше не стены (стояки, щиты, мебель)
+ASPECT = 2.5  # кусок стены длиннее своей толщины хотя бы во столько раз
+ASPECT_ALONE = 4  # то же для отдельного контура без длинной стены, если он ни во что не упирается
+OPENING_MAX = 3000  # проём шире не бывает: соседние куски через него одна стена
+TOUCH_MM = 50  # торец перегородки ближе к соседней стене: примыкание
+MAIN_LEN = 1500  # куски длиннее задают рамку плана; вне рамки легенда и штамп
+FRAME_PAD = 1000
+
+
+@dataclass(frozen=True)
+class WallCand:
+    a: tuple[int, int]  # мм, ось куска; у горизонтального a.y == b.y
+    b: tuple[int, int]
+    thickness: int
+    source: Literal["fill", "hatch"]
+    confidence: float
+
+
+def _brightness(c: tuple[float, float, float]) -> float:
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+def _inside(p: Pt, poly: list[Pt]) -> bool:
+    x, y = p
+    n, ok = len(poly), False
+    for i in range(n):
+        (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            ok = not ok
+    return ok
+
+
+def _area(poly: list[Pt]) -> float:
+    return (
+        abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1], strict=True)))
+        / 2
+    )
+
+
+def _snap(vals: list[float]) -> list[float]:
+    out: list[float] = []
+    for v in sorted(vals):
+        if not out or v - out[-1] > SNAP_MM:
+            out.append(v)
+    return out
+
+
+def wall_polys(prims: Prims, scale: Scale) -> list[list[Pt]]:
+    """Контуры стен в мм: тёмная заливка и площадь не меньше MIN_AREA_MM2."""
+    k = scale.mm_per_pt
+    out = []
+    for p in prims.polys:
+        if _brightness(p.fill) >= DARK:
+            continue
+        mm = [(x * k, y * k) for x, y in p.points]
+        if _area(mm) >= MIN_AREA_MM2:
+            out.append(mm)
+    return out
+
+
+def _runs(flags: list[bool]) -> list[tuple[int, int]]:
+    """Отрезки подряд идущих True: [(начало, конец включительно)]."""
+    out, start = [], None
+    for i, f in enumerate([*flags, False]):
+        if f and start is None:
+            start = i
+        elif not f and start is not None:
+            out.append((start, i - 1))
+            start = None
+    return out
+
+
+def _cells_inside(xs: list[float], ys: list[float], polys: list[list[Pt]]) -> list[list[bool]]:
+    return [
+        [
+            any(_inside(((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2), p) for p in polys)
+            for i in range(len(xs) - 1)
+        ]
+        for j in range(len(ys) - 1)
+    ]
+
+
+def _strips(
+    xs: list[float], ys: list[float], inside: list[list[bool]], source: Literal["fill", "hatch"]
+) -> list[WallCand]:
+    """Тонкие длинные полосы сетки: ячейка (i, j) между xs[i]..xs[i+1] и ys[j]..ys[j+1]."""
+    nx, ny = len(xs) - 1, len(ys) - 1
+    # сплошные протяжённости через ячейку: по строке (вдоль x) и по столбцу (вдоль y)
+    row_span = [[(0, 0)] * nx for _ in range(ny)]  # (i0, i1)
+    col_span = [[(0, 0)] * nx for _ in range(ny)]  # (j0, j1)
+    for j in range(ny):
+        for i0, i1 in _runs(inside[j]):
+            for i in range(i0, i1 + 1):
+                row_span[j][i] = (i0, i1)
+    for i in range(nx):
+        for j0, j1 in _runs([inside[j][i] for j in range(ny)]):
+            for j in range(j0, j1 + 1):
+                col_span[j][i] = (j0, j1)
+
+    def horiz(i: int, j: int) -> bool:
+        if not inside[j][i]:
+            return False
+        j0, j1 = col_span[j][i]
+        i0, i1 = row_span[j][i]
+        t = ys[j1 + 1] - ys[j0]
+        return T_MIN <= t <= T_MAX and xs[i1 + 1] - xs[i0] > t
+
+    def vert(i: int, j: int) -> bool:
+        if not inside[j][i]:
+            return False
+        j0, j1 = col_span[j][i]
+        i0, i1 = row_span[j][i]
+        t = xs[i1 + 1] - xs[i0]
+        return T_MIN <= t <= T_MAX and ys[j1 + 1] - ys[j0] > t
+
+    out: list[WallCand] = []
+    seen: set[tuple] = set()
+    # горизонтальные куски: подряд идущие ячейки строки с одной и той же полосой по y
+    for j in range(ny):
+        i = 0
+        while i < nx:
+            if not horiz(i, j):
+                i += 1
+                continue
+            band = col_span[j][i]
+            k = i
+            while k + 1 < nx and horiz(k + 1, j) and col_span[j][k + 1] == band:
+                k += 1
+            key = ("h", band, i, k)
+            if key not in seen:
+                seen.add(key)
+                y0, y1 = ys[band[0]], ys[band[1] + 1]
+                if xs[k + 1] - xs[i] >= MIN_LEN:
+                    yc = round((y0 + y1) / 2)
+                    out.append(
+                        WallCand(
+                            (round(xs[i]), yc), (round(xs[k + 1]), yc), round(y1 - y0), source, 1.0
+                        )
+                    )
+            i = k + 1
+    for i in range(nx):
+        j = 0
+        while j < ny:
+            if not vert(i, j):
+                j += 1
+                continue
+            band = row_span[j][i]
+            k = j
+            while k + 1 < ny and vert(i, k + 1) and row_span[k + 1][i] == band:
+                k += 1
+            key = ("v", band, j, k)
+            if key not in seen:
+                seen.add(key)
+                x0, x1 = xs[band[0]], xs[band[1] + 1]
+                if ys[k + 1] - ys[j] >= MIN_LEN:
+                    xc = round((x0 + x1) / 2)
+                    out.append(
+                        WallCand(
+                            (xc, round(ys[j])), (xc, round(ys[k + 1])), round(x1 - x0), source, 1.0
+                        )
+                    )
+            j = k + 1
+    return out
+
+
+def detect_walls(prims: Prims, scale: Scale) -> list[WallCand]:
+    if scale.mm_per_pt <= 0:
+        return []
+    polys = wall_polys(prims, scale)
+    out: list[WallCand] = []
+    if polys:
+        xs = _snap([x for p in polys for x, _ in p])
+        ys = _snap([y for p in polys for _, y in p])
+        out = _strips(xs, ys, _cells_inside(xs, ys, polys), "fill")
+    if (hatch := hatch_grid(prims, scale)) is not None:
+        out += [c for c in _strips(*hatch, "hatch") if not _covered(c, out)]
+    return _merge(_drop_symbols(out, polys))
+
+
+def _covered(c: WallCand, others: list[WallCand]) -> bool:
+    """Кусок штриховки повторяет кусок заливки: та же ось, перекрытие по длине."""
+    hor = c.a[1] == c.b[1]
+    for o in others:
+        if (o.a[1] == o.b[1]) != hor:
+            continue
+        ax = 1 if hor else 0
+        if abs(o.a[ax] - c.a[ax]) > AXIS_MM:
+            continue
+        lo, hi = sorted((c.a[1 - ax], c.b[1 - ax]))
+        olo, ohi = sorted((o.a[1 - ax], o.b[1 - ax]))
+        if min(hi, ohi) - max(lo, olo) > 0:
+            return True
+    return False
+
+
+def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
+    """Залитые значки (вентшахта, щит) дают короткие толстые куски, образцы в легенде лежат
+    вне плана. Кусок остаётся, если он внутри рамки длинных стен и длиннее толщины
+    в ASPECT раз, а отдельно стоящий контур без длинной стены в ASPECT_ALONE раз."""
+
+    def length(c: WallCand) -> int:
+        return abs(c.b[0] - c.a[0]) + abs(c.b[1] - c.a[1])
+
+    def owner(c: WallCand) -> int:
+        mid = ((c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2)
+        return next((k for k, p in enumerate(polys) if _inside(mid, p)), -1)
+
+    main = [c for c in cands if length(c) >= MAIN_LEN]
+    if not main:
+        return []
+    x0 = min(min(c.a[0], c.b[0]) for c in main) - FRAME_PAD
+    x1 = max(max(c.a[0], c.b[0]) for c in main) + FRAME_PAD
+    y0 = min(min(c.a[1], c.b[1]) for c in main) - FRAME_PAD
+    y1 = max(max(c.a[1], c.b[1]) for c in main) + FRAME_PAD
+    owners = [owner(c) for c in cands]
+    with_long = {owners[k] for k, c in enumerate(cands) if length(c) >= MAIN_LEN}
+
+    def rect(c: WallCand) -> tuple[float, float, float, float]:
+        h = c.thickness / 2
+        if c.a[1] == c.b[1]:
+            return (min(c.a[0], c.b[0]), c.a[1] - h, max(c.a[0], c.b[0]), c.a[1] + h)
+        return (c.a[0] - h, min(c.a[1], c.b[1]), c.a[0] + h, max(c.a[1], c.b[1]))
+
+    rects = [rect(c) for c in cands]
+
+    def abuts(k: int) -> bool:
+        """Торец куска упирается в другую стену (перегородка), а не висит у стены (щит)."""
+        c = cands[k]
+        for end in (c.a, c.b):
+            for m, r in enumerate(rects):
+                if owners[m] != owners[k] and (
+                    r[0] - TOUCH_MM <= end[0] <= r[2] + TOUCH_MM
+                    and r[1] - TOUCH_MM <= end[1] <= r[3] + TOUCH_MM
+                ):
+                    return True
+        return False
+
+    def collinear(k: int) -> bool:
+        """Простенок между окнами: та же ось и толщина, что у соседнего куска через проём."""
+        c = cands[k]
+        hor = c.a[1] == c.b[1]
+        ax = 1 if hor else 0
+        lo, hi = sorted((c.a[1 - ax], c.b[1 - ax]))
+        for m, o in enumerate(cands):
+            if m == k or (o.a[1] == o.b[1]) != hor:
+                continue
+            if abs(o.a[ax] - c.a[ax]) > AXIS_MM or abs(o.thickness - c.thickness) > AXIS_MM:
+                continue
+            olo, ohi = sorted((o.a[1 - ax], o.b[1 - ax]))
+            if max(olo - hi, lo - ohi) <= OPENING_MAX:
+                return True
+        return False
+
+    out = []
+    for k, c in enumerate(cands):
+        if not (x0 <= (c.a[0] + c.b[0]) / 2 <= x1 and y0 <= (c.a[1] + c.b[1]) / 2 <= y1):
+            continue
+        if length(c) < ASPECT * c.thickness:
+            if collinear(k):
+                out.append(c)
+        elif owners[k] in with_long or length(c) >= ASPECT_ALONE * c.thickness or abuts(k):
+            out.append(c)
+    return out
+
+
+def _merge(cands: list[WallCand]) -> list[WallCand]:
+    """Куски одной стены, разрезанные сеткой (соседняя вершина рядом), склеиваются,
+    если идут встык на одной оси с одной толщиной."""
+    out: list[WallCand] = []
+    for c in sorted(cands, key=lambda c: (c.a[1] == c.b[1], c.a, c.b)):
+        prev = out[-1] if out else None
+        if (
+            prev is not None
+            and prev.thickness == c.thickness
+            and (prev.a[1] == prev.b[1]) == (c.a[1] == c.b[1])
+            and (
+                (c.a[1] == c.b[1] and prev.a[1] == c.a[1] and abs(prev.b[0] - c.a[0]) <= SNAP_MM)
+                or (c.a[0] == c.b[0] and prev.a[0] == c.a[0] and abs(prev.b[1] - c.a[1]) <= SNAP_MM)
+            )
+        ):
+            out[-1] = WallCand(
+                prev.a, c.b, c.thickness, c.source, min(prev.confidence, c.confidence)
+            )
+        else:
+            out.append(c)
+    return out
