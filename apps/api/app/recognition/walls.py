@@ -22,6 +22,7 @@ MIN_LEN = 150  # кусок короче не стена (заглушка, за
 MIN_AREA_MM2 = 80 * 400  # контуры меньше не стены (стояки, щиты, мебель)
 ASPECT = 2.5  # кусок стены длиннее своей толщины хотя бы во столько раз
 ASPECT_ALONE = 4  # то же для отдельного контура без длинной стены, если он ни во что не упирается
+BRIDGE_STEP = 50  # шаг проверки заливки на оси между кусками, мм
 OPENING_MAX = 3000  # проём шире не бывает: соседние куски через него одна стена
 TOUCH_MM = 50  # торец перегородки ближе к соседней стене: примыкание
 MAIN_LEN = 1500  # куски длиннее задают рамку плана; вне рамки легенда и штамп
@@ -195,7 +196,7 @@ def detect_walls(prims: Prims, scale: Scale) -> list[WallCand]:
         out = _strips(xs, ys, _cells_inside(xs, ys, polys), "fill")
     if (hatch := hatch_grid(prims, scale)) is not None:
         out += [c for c in _strips(*hatch, "hatch") if not _covered(c, out)]
-    return _merge(_drop_symbols(out, polys))
+    return _bridge(_merge(_drop_symbols(out, polys)), polys)
 
 
 def _covered(c: WallCand, others: list[WallCand]) -> bool:
@@ -281,6 +282,35 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
                 out.append(c)
         elif owners[k] in with_long or length(c) >= ASPECT_ALONE * c.thickness or abuts(k):
             out.append(c)
+    return out
+
+
+def _bridge(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
+    """Склеивает куски одной оси и толщины, если ось между ними сплошь залита: стену
+    прервала примкнувшая шахта или узел, а не проём."""
+    out: list[WallCand] = []
+    for c in sorted(
+        cands, key=lambda c: (c.a[1] == c.b[1], c.a[1] if c.a[1] == c.b[1] else c.a[0], c.a)
+    ):
+        prev = out[-1] if out else None
+        if prev is not None and (prev.a[1] == prev.b[1]) == (c.a[1] == c.b[1]):
+            hor = c.a[1] == c.b[1]
+            ax = 1 if hor else 0
+            same = (
+                abs(prev.a[ax] - c.a[ax]) <= SNAP_MM
+                and abs(prev.thickness - c.thickness) <= SNAP_MM
+            )
+            g0, g1 = prev.b[1 - ax], c.a[1 - ax]
+            if same and 0 < g1 - g0 <= OPENING_MAX:
+                n = max(2, (g1 - g0) // BRIDGE_STEP)
+                pts = [g0 + (g1 - g0) * (i + 0.5) / n for i in range(n)]
+                full = all(
+                    any(_inside((t, c.a[1]) if hor else (c.a[0], t), p) for p in polys) for t in pts
+                )
+                if full:
+                    out[-1] = WallCand(prev.a, c.b, prev.thickness, prev.source, prev.confidence)
+                    continue
+        out.append(c)
     return out
 
 

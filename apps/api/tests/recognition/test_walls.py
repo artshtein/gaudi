@@ -54,6 +54,20 @@ def test_walls_on_synthetic_sheet(slug, rotation):
         ), f"лишний кусок {c}"
 
 
+def test_furniture_ignored():
+    """Мебель тонкой линией (600×600, 1800×900) не становится стенами."""
+    data, _, scale = synth_pdf("demo-2k-54")
+    doc = pymupdf.open("pdf", data)
+    page = doc[0]
+    k = 1 / (MM_PER_PT_1 * scale)
+    for x, y, w, h in ((300, 300, 600 * k, 600 * k), (300, 400, 1800 * k, 900 * k)):
+        page.draw_rect(pymupdf.Rect(x, y, x + w, y + h), color=(0, 0, 0), width=0.3)
+    prims = extract(doc.tobytes(), 0)
+    with_furniture = detect_walls(prims, find_scale(prims))
+    plain = detect_walls(extract(data, 0), find_scale(extract(data, 0)))
+    assert with_furniture == plain
+
+
 def _hatched_room() -> bytes:
     """Комната 4000×3000 мм в осях, стены 200 мм, 1:50, стены заштрихованы под 45°."""
     k = 1 / (MM_PER_PT_1 * 50)
