@@ -5,7 +5,7 @@ import { Suspense } from "react"
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/screen-states"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { useForcedState } from "@/features/dev/model/use-forced-state"
@@ -16,7 +16,11 @@ import { errorMessage } from "@/lib/http"
 function Projects() {
   const q = useProjects()
   const forced = useForcedState()
-  const newButton = <Button render={<Link href="/app/new" />}>Новый проект</Button>
+  const newButton = (
+    <Link href="/app/new" className={buttonVariants()}>
+      Новый проект
+    </Link>
+  )
 
   let body: React.ReactNode
   if (forced === "loading" || (!forced && q.isPending)) body = <LoadingState />
@@ -57,7 +61,9 @@ function Projects() {
                 </div>
               </div>
               <CardFooter>
-                <Button render={<Link href={projectHref(p)} />}>Продолжить</Button>
+                <Link href={projectHref(p)} className={buttonVariants()}>
+                  Продолжить
+                </Link>
               </CardFooter>
             </Card>
           </li>

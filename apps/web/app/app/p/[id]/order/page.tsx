@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { use, useEffect } from "react"
 
 import { ErrorState, LoadingState } from "@/components/screen-states"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { useOrder } from "@/features/order/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
 
@@ -46,9 +46,9 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
           Заказ принят {created}
           {q.data.delivered_at && <>, проект готов {fmt(q.data.delivered_at)}</>}.
         </p>
-        <Button variant="outline" render={<Link href="/app" />}>
+        <Link href="/app" className={buttonVariants({ variant: "outline" })}>
           К моим проектам
-        </Button>
+        </Link>
       </section>
     )
 
@@ -58,9 +58,9 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
         <h2 className="text-xl font-medium">Заказ отменён</h2>
         <p>Проект по этому заказу делать не будем. Чтобы заказать снова, создайте новый проект.</p>
         <p className="text-sm text-muted-foreground">Заказ принят {created}.</p>
-        <Button variant="outline" render={<Link href="/app" />}>
+        <Link href="/app" className={buttonVariants({ variant: "outline" })}>
           К моим проектам
-        </Button>
+        </Link>
       </section>
     )
 
@@ -72,9 +72,9 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
         можно закрыть.
       </p>
       <p className="text-sm text-muted-foreground">Заказ принят {created}.</p>
-      <Button variant="outline" render={<Link href="/app" />}>
+      <Link href="/app" className={buttonVariants({ variant: "outline" })}>
         К моим проектам
-      </Button>
+      </Link>
     </section>
   )
 }
