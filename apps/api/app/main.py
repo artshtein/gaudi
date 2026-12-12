@@ -13,6 +13,7 @@ from app.core.ratelimit import LoginLimiter, MemoryBackend, RedisBackend
 from app.db.base import get_db
 from app.routers import (
     admin,
+    admin_people,
     apartment,
     auth,
     brief,
@@ -106,6 +107,7 @@ def create_app() -> FastAPI:
         concepts.router,
         order.router,
         admin.router,
+        admin_people.router,
         files.router,
     ):
         app.include_router(r, prefix=API_PREFIX)

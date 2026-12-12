@@ -26,8 +26,8 @@ def test_server_only_and_unknown_rejected(client):
 
 def test_props_limit(client):
     register(client)
-    r = client.post(f"{API}/events", json={"name": "tz_confirmed", "props": {"x": "a" * 3000}})
-    assert r.status_code == 400
+    r = client.post(f"{API}/events", json={"name": "concepts_shown", "props": {"x": "a" * 3000}})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "props_too_large"
 
 
 def test_event_on_stranger_project(make_client):
@@ -35,9 +35,9 @@ def test_event_on_stranger_project(make_client):
     register(owner, email="o@example.com")
     register(stranger, email="s@example.com")
     pid = owner.post(f"{API}/projects", json={"city": "spb"}).json()["id"]
-    r = stranger.post(f"{API}/events", json={"name": "tz_confirmed", "project_id": pid})
+    r = stranger.post(f"{API}/events", json={"name": "concepts_shown", "project_id": pid})
     assert r.status_code == 404
 
 
 def test_requires_auth(client):
-    assert client.post(f"{API}/events", json={"name": "tz_confirmed"}).status_code == 401
+    assert client.post(f"{API}/events", json={"name": "concepts_shown"}).status_code == 401

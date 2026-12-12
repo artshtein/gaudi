@@ -951,6 +951,78 @@ export interface paths {
         patch: operations["patch_measurer"];
         trace?: never;
     };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Users */
+        get: operations["users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Projects */
+        get: operations["projects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project */
+        get: operations["project"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Funnel View
+         * @description Сколько проектов на каждом статусе (все неархивные), время на шагах и блок выхода из
+         *     анкеты (проекты, созданные за days дней). Архивные проекты не считаются.
+         */
+        get: operations["funnel_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{key}": {
         parameters: {
             query?: never;
@@ -989,6 +1061,45 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminBriefBlock */
+        AdminBriefBlock: {
+            /** Title */
+            title: string;
+            /** Items */
+            items: components["schemas"]["AdminBriefItem"][];
+        };
+        /** AdminBriefItem */
+        AdminBriefItem: {
+            /** Question */
+            question: string;
+            /** Answer */
+            answer: string;
+        };
+        /** AdminBriefOut */
+        AdminBriefOut: {
+            /** Answered */
+            answered: number;
+            /** Total */
+            total: number;
+            /** Completed At */
+            completed_at: string | null;
+            /** Blocks */
+            blocks: components["schemas"]["AdminBriefBlock"][];
+        };
+        /** AdminEventOut */
+        AdminEventOut: {
+            /** Name */
+            name: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Props */
+            props: {
+                [key: string]: unknown;
+            };
+        };
         /** AdminMeasurerOut */
         AdminMeasurerOut: {
             /**
@@ -1052,6 +1163,18 @@ export interface components {
             /** Total Area M2 */
             total_area_m2: number;
         };
+        /** AdminOwnerOut */
+        AdminOwnerOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Name */
+            name: string;
+        };
         /** AdminPlanJobOut */
         AdminPlanJobOut: {
             /**
@@ -1077,6 +1200,87 @@ export interface components {
             created_at: string;
             /** Has Apartment */
             has_apartment: boolean;
+        };
+        /** AdminProjectOut */
+        AdminProjectOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** City */
+            city: string;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+            /** Step */
+            step: string;
+            /** Owner Email */
+            owner_email: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Archived */
+            archived: boolean;
+            /** Address */
+            address: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            owner: components["schemas"]["AdminOwnerOut"];
+            /** Events */
+            events: components["schemas"]["AdminEventOut"][];
+            brief: components["schemas"]["AdminBriefOut"] | null;
+            /** Concept */
+            concept: string | null;
+            order: components["schemas"]["AdminRefOut"] | null;
+        };
+        /** AdminProjectRow */
+        AdminProjectRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** City */
+            city: string;
+            /** Status */
+            status: string;
+            /** Status Label */
+            status_label: string;
+            /** Step */
+            step: string;
+            /** Owner Email */
+            owner_email: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Archived */
+            archived: boolean;
+        };
+        /** AdminRefOut */
+        AdminRefOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "generating" | "review" | "approved" | "delivered" | "failed" | "cancelled";
         };
         /** AdminTemplateIn */
         AdminTemplateIn: {
@@ -1156,6 +1360,27 @@ export interface components {
             series?: string | null;
             /** Published */
             published?: boolean | null;
+        };
+        /** AdminUserOut */
+        AdminUserOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Projects */
+            projects: number;
         };
         /** ApartmentCheck */
         ApartmentCheck: {
@@ -1559,6 +1784,52 @@ export interface components {
              */
             template_id: string;
         };
+        /** FunnelBlockOut */
+        FunnelBlockOut: {
+            /** Block Id */
+            block_id: string;
+            /** Title */
+            title: string;
+            /** Count */
+            count: number;
+        };
+        /** FunnelOut */
+        FunnelOut: {
+            /** Days */
+            days: number;
+            /** Projects */
+            projects: number;
+            /** Statuses */
+            statuses: components["schemas"]["FunnelStatusOut"][];
+            /** Steps */
+            steps: components["schemas"]["FunnelStepOut"][];
+            /** Brief Exit */
+            brief_exit: components["schemas"]["FunnelBlockOut"][];
+            /** Brief Exit Partial */
+            brief_exit_partial: boolean;
+        };
+        /** FunnelStatusOut */
+        FunnelStatusOut: {
+            /** Status */
+            status: string;
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+        };
+        /** FunnelStepOut */
+        FunnelStepOut: {
+            /** Title */
+            title: string;
+            /** Started */
+            started: number;
+            /** Done */
+            done: number;
+            /** Median S */
+            median_s: number | null;
+            /** P90 S */
+            p90_s: number | null;
+        };
         /** GenerationJobOut */
         GenerationJobOut: {
             /**
@@ -1879,6 +2150,11 @@ export interface components {
             /** Address */
             address?: string | null;
         };
+        /**
+         * ProjectStatus
+         * @enum {string}
+         */
+        ProjectStatus: "draft" | "plan_pending" | "plan_recognizing" | "plan_review" | "plan_confirmed" | "brief_in_progress" | "brief_done" | "tz_review" | "tz_confirmed" | "concept_selection" | "concept_selected" | "order_queued";
         /** RegisterIn */
         RegisterIn: {
             /** Name */
@@ -5307,6 +5583,167 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    users: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    projects: {
+        parameters: {
+            query?: {
+                q?: string;
+                status?: components["schemas"]["ProjectStatus"] | null;
+                user_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProjectRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProjectOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    funnel_view: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

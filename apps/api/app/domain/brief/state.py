@@ -61,12 +61,19 @@ def default_rooms(answers: dict[str, Any], kids_count: int, plan: dict[str, Any]
 
 
 def derived(answers: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
-    people = _ans(answers, "q_people") or []
+    # ответ другого типа (старый, вопрос сменил тип в brief.yaml) считаем пустым
+    raw_people = _ans(answers, "q_people")
+    people = [p for p in raw_people if isinstance(p, dict)] if isinstance(raw_people, list) else []
     kids = [p for p in people if p.get("role") == "child"]
     ages = [p["age"] for p in kids if isinstance(p.get("age"), int)]
-    pets = _ans(answers, "q_pets") or []
+    raw_pets = _ans(answers, "q_pets")
+    pets = raw_pets if isinstance(raw_pets, list) else []
     kids_count = len(kids)
-    rooms = {**default_rooms(answers, kids_count, plan), **(_ans(answers, "q_rooms") or {})}
+    raw_rooms = _ans(answers, "q_rooms")
+    rooms = {
+        **default_rooms(answers, kids_count, plan),
+        **(raw_rooms if isinstance(raw_rooms, dict) else {}),
+    }
     if not kids_count:
         rooms["kids"] = "none"
     kids_rooms = _ans(answers, "q_kids_rooms")
@@ -139,7 +146,10 @@ def is_answered(q: dict[str, Any], v: Any) -> bool:
         if v == AUTO:
             return False
         if q["type"] == "people":
-            return any(p.get("role") == "adult" for p in v)
+            # старый ответ другого типа не роняет progress: считаем его неотвеченным
+            return isinstance(v, list) and any(
+                isinstance(p, dict) and p.get("role") == "adult" for p in v
+            )
         if isinstance(v, list):
             return len(v) > 0
     return True

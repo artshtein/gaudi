@@ -199,3 +199,76 @@ export function useRegenerate(orderId: string) {
     call(() => api.POST("/api/v1/admin/orders/{order_id}/regenerate", orderPath(orderId))),
   )
 }
+
+// как ADMIN_LABELS в apps/api/app/domain/project_status.py
+export const PROJECT_STATUS: Record<string, string> = {
+  draft: "Черновик",
+  plan_pending: "Ждём план",
+  plan_recognizing: "Распознаётся план",
+  plan_review: "План у клиента на проверке",
+  plan_confirmed: "План подтверждён",
+  brief_in_progress: "Заполняет анкету",
+  brief_done: "Анкета заполнена",
+  tz_review: "ТЗ у клиента на проверке",
+  tz_confirmed: "ТЗ подтверждено",
+  concept_selection: "Выбирает концепцию",
+  concept_selected: "Концепция выбрана",
+  order_queued: "Заказ создан",
+}
+type ProjectStatusName = Schemas["ProjectStatus"]
+
+export function useAdminUsers(q: string) {
+  return useQuery({
+    queryKey: ["admin", "users", q],
+    queryFn: () => call(() => api.GET("/api/v1/admin/users", { params: { query: { q } } })),
+    placeholderData: (prev) => prev,
+  })
+}
+
+export function useAdminProjects(f: { q: string; status: string; user: string }) {
+  return useQuery({
+    queryKey: ["admin", "projects", f],
+    queryFn: () =>
+      call(() =>
+        api.GET("/api/v1/admin/projects", {
+          params: {
+            query: {
+              q: f.q,
+              status: (f.status || undefined) as ProjectStatusName | undefined,
+              user_id: f.user || undefined,
+            },
+          },
+        }),
+      ),
+    placeholderData: (prev) => prev,
+  })
+}
+
+export function useAdminProject(id: string) {
+  return useQuery({
+    queryKey: ["admin", "project", id],
+    queryFn: () =>
+      call(() =>
+        api.GET("/api/v1/admin/projects/{project_id}", {
+          params: { path: { project_id: id } },
+        }),
+      ),
+  })
+}
+
+export function useFunnel(days: number) {
+  return useQuery({
+    queryKey: ["admin", "funnel", days],
+    queryFn: () => call(() => api.GET("/api/v1/admin/funnel", { params: { query: { days } } })),
+    placeholderData: (prev) => prev,
+  })
+}
+
+/** Длительность для людей: «12 мин», «5 ч», «3 дн». */
+export function fmtDuration(s: number | null | undefined) {
+  if (s == null) return "—"
+  if (s < 60) return "меньше минуты"
+  if (s < 3600) return `${Math.round(s / 60)} мин`
+  if (s < 2 * 86400) return `${Math.round(s / 3600)} ч`
+  return `${Math.round(s / 86400)} дн`
+}
