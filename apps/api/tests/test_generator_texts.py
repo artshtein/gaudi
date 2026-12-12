@@ -207,7 +207,8 @@ def test_site_texts_replay_fixture() -> None:
     texts.run(ctx, plans, {}, LlmClient(Settings(llm_provider="none")))
     template = list(ctx.design.site_checks)
 
-    ctx, plans, _ = texts_sample()
+    ctx, plans, missing = texts_sample()
+    assert not missing, f"вторая расстановка потеряла предметы (нагрузка?): {missing}"
     llm = LlmClient(Settings(llm_provider="replay"))
     found: list[bool] = []
     replay = llm._replay
