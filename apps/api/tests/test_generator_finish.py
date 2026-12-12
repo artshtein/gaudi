@@ -10,6 +10,7 @@ from app.generator import finish, furnish
 from app.generator.checks import footprint
 from app.generator.electric import run as electric_run
 from app.generator.geom import side_length
+from app.generator.pipeline import prepare
 from app.generator.plan.measure import room_inner
 from app.generator.sockets import BATH_ROOMS
 from tests.test_generator_furnish import NO_LLM, ctx_for
@@ -18,10 +19,9 @@ from tests.test_generator_sockets import SLUGS
 
 @cache
 def built(slug: str, family: str = "family_2kids_cat"):
+    """Те же шаги, что в генераторе до развёрток, с сантехникой (pipeline.prepare)."""
     ctx = ctx_for(slug, family)
-    res = furnish.run(ctx, NO_LLM)
-    electric_run(ctx, res)
-    notes = finish.run(ctx, res.plans)
+    res, _, notes = prepare(ctx, NO_LLM)
     return ctx, res.plans, notes
 
 

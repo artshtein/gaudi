@@ -92,11 +92,17 @@ def shown_plan(
     out = []
     for s in plan:
         s = dict(s)
-        if s["number"] == "9-11" and s["rendered"] and picked:
-            s["number"] = _span(9, 8 + len(picked))
-            s["title"] = "Коллажи помещений: " + ", ".join(rooms[r].lower() for r in picked)
-        if s["number"] == "23-28" and design.elevations:
-            s["number"] = _span(23, max(int(e.sheet) for e in design.elevations))
+        if s["number"] == "9-11" and s["rendered"]:
+            if picked:
+                s["number"] = _span(9, 8 + len(picked))
+                s["title"] = "Коллажи помещений: " + ", ".join(rooms[r].lower() for r in picked)
+            else:  # ни одного прямоугольного помещения: листов нет, коллажи делает дизайнер
+                s["rendered"] = False
+        if s["number"] == "23-28" and s["rendered"]:
+            if design.elevations:
+                s["number"] = _span(23, max(int(e.sheet) for e in design.elevations))
+            else:  # развёрток нет: строка остаётся, листы не отрисованы
+                s["rendered"] = False
         out.append(s)
     return out
 

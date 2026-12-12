@@ -13,6 +13,7 @@ from app.generator.checks import footprint
 from app.generator.design import DesignModel, Elevation
 from app.generator.finish import NO_FLOOR, counter_spans, openings_on, wall_height
 from app.generator.geom import SIDES, Rect, Side, side_length, to_side, world_to_local
+from app.generator.lighting import _handle_end
 from app.generator.rules import rule
 from app.generator.sockets import BATH_ROOMS
 from app.generator.walls import NEAR_WALL, from_wall
@@ -33,6 +34,7 @@ class Box:
     label: str = ""
     kind: str = ""
     area: float = 0.0
+    hinge: int | None = None  # x края с петлями у двери; None у раздвижных и без полотна
 
 
 @dataclass
@@ -41,6 +43,11 @@ class Mark:
     h: int
     kind: str  # socket, switch, cold, hot, sewer, light
     label: str = ""
+    anchor: int | None = None  # x привязки в цепочке, если знак нарисован со сдвигом от неё
+
+    @property
+    def at(self) -> int:
+        return self.x if self.anchor is None else self.anchor
 
 
 @dataclass
@@ -86,7 +93,9 @@ def view(m: ApartmentModel, plan: RoomPlan, side: Side, design: DesignModel) -> 
         strict=True,
     ):
         x0, y0, x1, y1 = (round(c) for c in shape.bounds)
-        v.openings.append(Box(x0, y0, x1, y1, kind=g.kind))
+        handle = _handle_end(m, plan, g) if g.kind in ("door", "balcony_door") else None
+        hinge = None if handle is None else (x0 if handle == g.t1 else x1)
+        v.openings.append(Box(x0, y0, x1, y1, kind=g.kind, hinge=hinge))
     for f in design.furniture:
         if f.room_id != rid:
             continue
@@ -112,16 +121,19 @@ def view(m: ApartmentModel, plan: RoomPlan, side: Side, design: DesignModel) -> 
         got = from_wall(m, plan, p.wall_id, p.offset) if p.room_id == rid and p.wall_id else None
         if not got or got[0] != side:
             continue
+        # в модели у прибора одна точка: холодную и горячую рисуем рядом, чтобы обе были
+        # видны, а привязку в цепочке даём к центру прибора, как на листе 12
         water = [o for o in p.outlets if o.kind != "sewer"]
         for o in p.outlets:
             dx = 0 if o.kind == "sewer" else round((water.index(o) - (len(water) - 1) / 2) * 150)
-            v.marks.append(Mark(got[1] + dx, o.h, o.kind))
+            at = min(max(got[1] + dx, 0), L)  # у угла знак не уходит за стену
+            v.marks.append(Mark(at, o.h, o.kind, anchor=got[1] if at != got[1] else None))
     for x in el.lights:
         if x.room_id != rid or x.kind != "wall" or x.h is None:
             continue
         q = (x.position.x, x.position.y)
         _, _, d0, _ = world_to_local(plan.rect, side, Rect(q[0], q[1], q[0] + 1, q[1] + 1))
-        if d0 <= 200:
+        if d0 <= _r("elevations.wall_light_near"):
             v.marks.append(Mark(to_side(plan.rect, side, q), x.h, "light"))
     return v
 
@@ -152,9 +164,59 @@ def pick(
     return out
 
 
+CHAIN_GAP, ROW_STEP = 6, 5  # мм бумаги: меньше размер не поместится; шаг рядов цепочки
+SAME_X = 10  # мм: знаки над одной точкой (розетка под бра) делят одну привязку
+MAX_ROWS = 3  # больше рядов развёртку не раздуваем, остальное дизайнеру
+
+
+def _thin(xs: list[int], min_gap: int) -> list[int]:
+    """Точки цепочки ближе min_gap друг к другу сливаются (размер не поместится)."""
+    out = [xs[0]]
+    for x in xs[1:-1]:
+        if x - out[-1] >= min_gap:
+            out.append(x)
+    if xs[-1] - out[-1] < min_gap and len(out) > 1:
+        out.pop()
+    out.append(xs[-1])
+    return out
+
+
+def chain(v: View, scale: int) -> tuple[list[list[int]], list[int]]:
+    """Ряды размерной цепочки привязок по низу стены и точки без привязки. Точки, которые в
+    ряду не помещаются (соседние знаки ближе CHAIN_GAP мм на бумаге), уходят в следующий ряд
+    (ревью G5, п. 7), но не дальше MAX_ROWS: оставшиеся возвращаются, их даёт дизайнер.
+    Знак у угла (ближе CHAIN_GAP) встаёт в ряд коротким крайним размером, подпись которого
+    выносится за стену (plan/elevation.py), если до соседней точки ряда не меньше CHAIN_GAP.
+    Без знаков рядов нет: цепочка повторила бы общий размер."""
+    L, gap = v.length, CHAIN_GAP * scale
+    left = sorted({mk.at for mk in v.marks if 0 < mk.at < L})
+    rows: list[list[int]] = []
+    while left and len(rows) < MAX_ROWS:
+        mid = [x for x in left if gap <= x <= L - gap]
+        row = _thin([0, *mid, L], gap)
+        lo = [x for x in left if x < gap]
+        if lo and row[1] - lo[-1] >= gap:
+            row.insert(1, lo[-1])
+        hi = [x for x in left if x > L - gap]
+        if hi and hi[0] - row[-2] >= gap:
+            row.insert(len(row) - 1, hi[0])
+        placed = row[1:-1]
+        if not placed:  # две точки у одного угла ближе gap друг к другу: дальше не поставить
+            break
+        rows.append(row)
+        # знак в пределах SAME_X от уже привязанного читается по той же размерной линии
+        left = [x for x in left if all(abs(x - p) > SAME_X for p in placed)]
+    return rows, left
+
+
+def chain_rows(v: View, scale: int) -> list[list[int]]:
+    return chain(v, scale)[0]
+
+
 def size_mm(v: View, scale: int) -> tuple[float, float]:
-    """Место развёртки на листе с полями, мм бумаги."""
-    return v.length / scale + 2 * PAD_X, v.height / scale + PAD_TOP + PAD_BOTTOM
+    """Место развёртки на листе с полями, мм бумаги; каждый лишний ряд цепочки ниже на шаг."""
+    extra = ROW_STEP * max(len(chain_rows(v, scale)) - 1, 0)
+    return v.length / scale + 2 * PAD_X, v.height / scale + PAD_TOP + PAD_BOTTOM + extra
 
 
 def pack(
@@ -231,6 +293,14 @@ def run(
                     sheet=str(FIRST_SHEET + i),
                     scale=scale,
                 )
+            )
+    for e in out:
+        _, lost = chain(views[(e.room_id, e.side)], scale)
+        if lost:
+            todo.append(
+                f"Развёртка {e.number} ({names.get(e.room_id, e.room_id)}): привязка знаков "
+                f"не поместилась в цепочку, дать отдельно: {', '.join(map(str, lost))} мм от "
+                "левого угла"
             )
     return out, todo
 

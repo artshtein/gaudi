@@ -358,6 +358,9 @@ def test_collages_fallback_and_todo() -> None:
     assert shown[0]["number"] == "9-10" and rooms[picked[0]].lower() in shown[0]["title"]
     last = max(int(e.sheet) for e in r.design.elevations)
     assert shown[1]["number"] == ("23" if last == 23 else f"23-{last}")
+    # ни коллажей, ни развёрток: строки в ведомости есть, но листов нет
+    empty = shown_plan(plan, [], rooms, r.design.model_copy(update={"elevations": []}))
+    assert [s["rendered"] for s in empty] == [False, False]
 
 
 def test_tile_step_and_colors() -> None:

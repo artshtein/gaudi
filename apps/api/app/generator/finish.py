@@ -385,7 +385,7 @@ def run(ctx: Any, plans: dict[str, RoomPlan]) -> list[str]:
 # ── стены ────────────────────────────────────────────────────────────────────
 
 WALL_ZONE_ORDER = ("tile", "backsplash", "accent", "main")  # кто кого перекрывает на стене
-COUNTER_MAX_H = 1000  # модуль гарнитура ниже этого стоит под столешницей
+COUNTER_MAX_H = int(rule("finish", "walls.counter_max_h"))  # ниже стоит под столешницей
 
 
 def wall_height(m: ApartmentModel, design: DesignModel, room_id: str) -> int:
@@ -490,7 +490,7 @@ def walls(
     wall_mat, main_c, acc_mat, acc_c, _ = wall_finish(concept)
     accents = concept.get("accents", "none") != "none" and acc_c is not None
     accent_rooms = tuple(rule("finish", "walls.accent_rooms"))
-    counter_h = design.kitchen.counter_h if design.kitchen else 900
+    counter_h = design.kitchen.counter_h if design.kitchen else _r("walls.counter_h")
     splash_h = _r("walls.backsplash_h")
     out: list[WallFinish] = []
     for rid, plan in plans.items():

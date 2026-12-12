@@ -123,3 +123,20 @@ def test_fit_keeps_block_inside_span() -> None:
     assert fit([(100, 500)], 300, 80) == 300
     assert fit([(100, 150)], 300, 80) is None
     assert fit([(100, 300), (800, 1000)], 700, 80) == 840
+
+
+def test_wall_notes_follow_rules(monkeypatch) -> None:
+    """Примечание листа 21 берёт числа из правил; без плитки до потолка пишет высоту плитки
+    (ревью G5, п. 11)."""
+    from app.generator.sheets import walls as sheet
+
+    real = sheet.rule
+    assert any("плитка до потолка" in n and "200 мм" in n for n in sheet.wall_notes())
+
+    def tile_2000(name: str, path: str):
+        return 0 if path == "walls.bath_tile_full" else real(name, path)
+
+    monkeypatch.setattr(sheet, "rule", tile_2000)
+    notes = sheet.wall_notes()
+    assert not any("до потолка" in n for n in notes)
+    assert any("плитка до 2000 мм" in n for n in notes)

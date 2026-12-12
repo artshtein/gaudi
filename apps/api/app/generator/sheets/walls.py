@@ -64,6 +64,22 @@ def wall_rows(ctx: Context) -> tuple[list[list[str]], float]:
 # ── лист 21 ──────────────────────────────────────────────────────────────────
 
 
+def wall_notes() -> list[str]:
+    """Примечание листа 21: числа из правил отделки, санузел по walls.bath_tile_full."""
+    return [
+        "1. Площади стен до отметки потолка за вычетом проёмов, без запаса.",
+        f"2. Фартук от столешницы на {rule('finish', 'walls.backsplash_h')} мм вверх.",
+        "3. Санузел: "
+        + (
+            "плитка до потолка"
+            if rule("finish", "walls.bath_tile_full")
+            else f"плитка до {rule('finish', 'walls.bath_tile_h')} мм, выше влагостойкая краска"
+        )
+        + f", гидроизоляция пола с заходом на стены {rule('finish', 'walls.waterproof_up')} мм.",
+        "4. Цвета NCS сверить по веерам перед закупкой.",
+    ]
+
+
 def render_walls(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
     page, lay = new_sheet(doc, meta)
     scale = meta.scale or 50
@@ -120,12 +136,7 @@ def render_walls(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[s
     y, fits = table(page, x0, y, cols, rows, row_h=5 * mm, size=6.5)
     if not fits:
         soft.append("Лист 21: ведомость отделки не помещается")
-    notes = [
-        "1. Площади стен до отметки потолка за вычетом проёмов, без запаса.",
-        f"2. Фартук от столешницы на {rule('finish', 'walls.backsplash_h')} мм вверх.",
-        "3. Санузел: плитка до потолка, гидроизоляция пола с заходом на стены 200 мм.",
-        "4. Цвета NCS сверить по веерам перед закупкой.",
-    ]
+    notes = wall_notes()
     side_text(page, x0, y + 4 * mm, w, lay.side.y1 - 2 * mm, "Примечание", notes)
     return soft
 
