@@ -10,7 +10,7 @@ from shapely.geometry import box
 from shapely.ops import polylabel, unary_union
 
 from app.generator.drawing.primitives import Circle, Drawing, Item, Line, Poly, Text
-from app.generator.elevations import Box, View
+from app.generator.elevations import ROW_STEP, Box, View, chain_rows
 from app.generator.sheets.furniture_dims import _dim
 
 MARK_STYLE = {
@@ -48,9 +48,10 @@ def drawing(
         d.add(_rect(f, "elev_furniture"))
     for o in v.openings:
         d.add(_rect(o, "elev_opening"))
-        if o.kind in ("door", "balcony_door"):  # линии открывания: от углов к середине
-            mid = (o.x1, -(o.y0 + o.y1) // 2)
-            d.add(Line((o.x0, -o.y0), mid, "thin"), Line((o.x0, -o.y1), mid, "thin"))
+        if o.hinge is not None:  # линии открывания: от углов у ручки к середине края с петлями
+            handle = o.x1 if o.hinge == o.x0 else o.x0
+            mid = (o.hinge, -(o.y0 + o.y1) // 2)
+            d.add(Line((handle, -o.y0), mid, "thin"), Line((handle, -o.y1), mid, "thin"))
         if o.kind == "window":
             d.add(
                 Line((o.x0, -o.y0), (o.x1, -o.y1), "thin"),
@@ -77,14 +78,15 @@ def drawing(
         Text((L, round(-H - 4 * k)), f"М 1:{scale}", 2.5, anchor="end"),
     ]
     # размерная цепочка привязок по низу и общая длина, высота слева
-    xs = sorted({0, L, *(mk.x for mk in v.marks if 0 < mk.x < L)})
-    xs = _thin(xs, round(6 * k))
-    row = round(4 * k)
-    for a, b in pairwise(xs if len(xs) > 2 else []):  # без знаков цепочка повторила бы общий размер
-        its, ts = _dim((a, row), (b, row), scale)
-        d.add(*its)
-        texts.append(max(ts, key=lambda t: t.at[1]))  # подпись под линией
-    its, ts = _dim((0, round(9 * k)), (L, round(9 * k)), scale)
+    rows = chain_rows(v, scale)
+    for i, xs in enumerate(rows):
+        row = round((4 + ROW_STEP * i) * k)
+        for a, b in pairwise(xs):
+            its, ts = _dim((a, row), (b, row), scale)
+            d.add(*its)
+            texts.append(max(ts, key=lambda t: t.at[1]))  # подпись под линией
+    total = round((9 + ROW_STEP * max(len(rows) - 1, 0)) * k)
+    its, ts = _dim((0, total), (L, total), scale)
     d.add(*its)
     texts.append(max(ts, key=lambda t: t.at[1]))
     its, ts = _dim((round(-4 * k), 0), (round(-4 * k), -H), scale)
@@ -136,15 +138,3 @@ def _around(c: tuple[int, int], text: str, r: int, k: int) -> list[Text]:
         Text((x + gap, y - gap), text, LABEL),
         Text((x - gap, y - gap), text, LABEL, anchor="end"),
     ]
-
-
-def _thin(xs: list[int], min_gap: int) -> list[int]:
-    """Точки цепочки ближе min_gap друг к другу сливаются (размер не поместится)."""
-    out = [xs[0]]
-    for x in xs[1:-1]:
-        if x - out[-1] >= min_gap:
-            out.append(x)
-    if xs[-1] - out[-1] < min_gap and len(out) > 1:
-        out.pop()
-    out.append(xs[-1])
-    return out

@@ -227,6 +227,10 @@
 | `finish.walls.bath_tile_full` | 1 да/нет | плитка в санузле до потолка; 0: до 2000 и краска выше | нужно подтверждение Влада | |
 | `finish.walls.accent_rooms` | bedroom × living × kitchen_living типы помещений | акцентная стена за изголовьем или ТВ; в детской и кабинете нет, нужно подтверждение Влада | docs/plans/2026-12-12-generator-g5.md (Review Focus 2) | |
 | `finish.walls.bath_tile_h` | 2000 мм | высота плитки, если не до потолка | docs/research/designer_process.md 5 | |
+| `finish.walls.waterproof_up` | 200 мм | гидроизоляция пола санузла с заходом на стены, примечание листа 21 | нужно подтверждение Влада | |
+| `finish.walls.counter_h` | 900 мм | столешница, если кухни в проекте нет данных | [ссылка](https://t-j.ru/guide/socket/) | |
+| `finish.walls.counter_max_h` | 1000 мм | модуль гарнитура ниже стоит под столешницей и даёт фартук над собой | нужно подтверждение Влада | |
 | `finish.elevations.scale` | 25 1: | развёртки 1:20-1:30 | docs/EXAMPLES.md | |
 | `finish.elevations.min_scale` | 30 1: | мельче не делаем, лишнее дизайнеру | docs/EXAMPLES.md | |
+| `finish.elevations.wall_light_near` | 200 мм | настенный светильник ближе к стене считаем на ней и рисуем на развёртке | нужно подтверждение Влада | |
 | `finish.elevations.sheets` | 6 шт | листы 23-28 | app/domain/sheets.py | |

@@ -19,7 +19,11 @@ walls:
   bath_tile_full: { value: 1, unit: "да/нет", source: "нужно подтверждение Влада", note: "плитка в санузле до потолка; 0: до 2000 и краска выше" }
   accent_rooms: { value: [bedroom, living, kitchen_living], unit: типы помещений, source: "docs/plans/2026-12-12-generator-g5.md (Review Focus 2)", note: "акцентная стена за изголовьем или ТВ; в детской и кабинете нет, нужно подтверждение Влада" }
   bath_tile_h: { value: 2000, unit: мм, source: "docs/research/designer_process.md 5", note: "высота плитки, если не до потолка" }
+  waterproof_up: { value: 200, unit: мм, source: "нужно подтверждение Влада", note: "гидроизоляция пола санузла с заходом на стены, примечание листа 21" }
+  counter_h: { value: 900, unit: мм, source: "https://t-j.ru/guide/socket/", note: "столешница, если кухни в проекте нет данных" }
+  counter_max_h: { value: 1000, unit: мм, source: "нужно подтверждение Влада", note: "модуль гарнитура ниже стоит под столешницей и даёт фартук над собой" }
 elevations:
   scale: { value: 25, unit: "1:", source: "docs/EXAMPLES.md", note: "развёртки 1:20-1:30" }
   min_scale: { value: 30, unit: "1:", source: "docs/EXAMPLES.md", note: "мельче не делаем, лишнее дизайнеру" }
+  wall_light_near: { value: 200, unit: мм, source: "нужно подтверждение Влада", note: "настенный светильник ближе к стене считаем на ней и рисуем на развёртке" }
   sheets: { value: 6, unit: шт, source: "app/domain/sheets.py", note: "листы 23-28" }
