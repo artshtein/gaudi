@@ -190,7 +190,8 @@ export interface paths {
          * Commit Upload
          * @description Файл загружен в S3: готовим подложку и ставим план в очередь.
          *
-         *     Автоматического распознавания пока нет (этап R0, SPEC 6.1): план уходит оператору.
+         *     Векторный PDF распознаётся автоматически (R1, SPEC 6.3). Растр, фото и PDF без векторов
+         *     уходят инженеру, как на этапе R0.
          */
         post: operations["commit_upload"];
         delete?: never;
@@ -2084,6 +2085,18 @@ export interface components {
             /** Code */
             code: string;
         };
+        /**
+         * PlanIssue
+         * @description Место на плане, которое распознавание просит проверить.
+         */
+        PlanIssue: {
+            /** Code */
+            code: string;
+            /** Element Id */
+            element_id?: string | null;
+            /** Text */
+            text: string;
+        };
         /** PlanOut */
         PlanOut: {
             /** Kind */
@@ -2102,6 +2115,11 @@ export interface components {
             has_apartment: boolean;
             /** Measurer Request */
             measurer_request: boolean;
+            /**
+             * Issues
+             * @default []
+             */
+            issues?: components["schemas"]["PlanIssue"][];
         };
         /** PlanPage */
         PlanPage: {

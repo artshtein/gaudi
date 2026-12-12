@@ -24,6 +24,7 @@ from app.deps import DB, CurrentUser, owned_project
 from app.domain import files
 from app.domain.apartment.model import ApartmentModel, Meta, Underlay
 from app.domain.project_status import ProjectStatus as S
+from app.recognition.extract import is_vector
 from app.schemas import (
     CommitIn,
     ErrorResponse,
@@ -31,12 +32,14 @@ from app.schemas import (
     ManualIn,
     MeasurerIn,
     PageIn,
+    PlanIssue,
     PlanOut,
     PlanPage,
     TemplateOut,
     UploadUrlIn,
     UploadUrlOut,
 )
+from app.services import recognition
 from app.services.projects import ensure_not_ordered, latest_apartment, plan_reopened
 
 router = APIRouter(tags=["plan"])
@@ -53,6 +56,7 @@ JOB_MESSAGES = {
     "Пока можно заполнить анкету",
     "failed": "Не получилось разобрать файл. Попробуйте другой или нарисуйте план сами",
     "done": "План готов, проверьте его",
+    "review": "План готов. Проверьте отмеченные места, его ещё посмотрит инженер",
 }
 
 
@@ -144,7 +148,8 @@ def _prepare_upload(db: DB, p: Project, key: str, page: int | None) -> PlanSourc
 def commit_upload(project_id: uuid.UUID, body: CommitIn, user: CurrentUser, db: DB) -> PlanOut:
     """Файл загружен в S3: готовим подложку и ставим план в очередь.
 
-    Автоматического распознавания пока нет (этап R0, SPEC 6.1): план уходит оператору.
+    Векторный PDF распознаётся автоматически (R1, SPEC 6.3). Растр, фото и PDF без векторов
+    уходят инженеру, как на этапе R0.
     """
     p = owned_project(db, user, project_id)
     ensure_not_ordered(p)
@@ -157,16 +162,16 @@ def commit_upload(project_id: uuid.UUID, body: CommitIn, user: CurrentUser, db: 
     src = _prepare_upload(db, p, body.file_key, body.page)
     db.add(src)
     db.flush()
-    db.add(
-        RecognitionJob(
-            plan_source_id=src.id,
-            project_id=p.id,
-            status="needs_operator",
-            engine="none",
-            issues=[{"code": "no_auto_recognition"}],
-            duration_ms=int((time.monotonic() - t0) * 1000),
-        )
+    vector = src.mime == "application/pdf" and _is_vector(src)
+    job = RecognitionJob(
+        plan_source_id=src.id,
+        project_id=p.id,
+        status="queued" if vector else "needs_operator",
+        engine="vector" if vector else "none",
+        issues=[] if vector else [{"code": "no_auto_recognition"}],
+        duration_ms=None if vector else int((time.monotonic() - t0) * 1000),
     )
+    db.add(job)
     p.status = S.plan_recognizing
     db.add(
         Event(
@@ -176,8 +181,19 @@ def commit_upload(project_id: uuid.UUID, body: CommitIn, user: CurrentUser, db: 
             props={"mime": src.mime, "pages": src.pages},
         )
     )
+    if vector:
+        recognition.enqueue(db, job)
+        db.refresh(p)
     db.commit()
     return _plan_out(db, p)
+
+
+def _is_vector(src: PlanSource) -> bool:
+    try:
+        return is_vector(storage.get_bytes(src.file_key or ""), src.chosen_page or 0)
+    except Exception:  # битая страница: пусть смотрит инженер
+        log.warning("is_vector failed", exc_info=True)
+        return False
 
 
 @router.post("/projects/{project_id}/plan/page", response_model=PlanOut, responses=ERR)
@@ -206,6 +222,18 @@ def _plan_out(db: DB, p: Project) -> PlanOut:
     )
     measurer = db.scalar(select(MeasurerRequest.id).where(MeasurerRequest.project_id == p.id))
     apt = latest_apartment(db, p.id)
+    hidden = (
+        apt is not None
+        and job is not None
+        and job.status == "needs_operator"
+        and (
+            apt.author == "operator"
+            or (apt.author == recognition.AUTHOR and p.status == S.plan_recognizing)
+        )
+    )
+    message = JOB_MESSAGES.get(job.status) if job else None
+    if job is not None and job.status == "needs_operator" and apt is not None and not hidden:
+        message = JOB_MESSAGES["review"]
     return PlanOut(
         kind=src.kind if src else None,
         pages=[
@@ -215,11 +243,14 @@ def _plan_out(db: DB, p: Project) -> PlanOut:
         else [],
         chosen_page=src.chosen_page if src else None,
         job_status=job.status if job else None,
-        job_message=JOB_MESSAGES.get(job.status) if job else None,
+        job_message=message,
         underlay_url=storage.presign_get(src.underlay_key) if src and src.underlay_key else None,
-        # пока план у инженера, клиенту его не показываем: он увидит готовый после «Готово»
-        has_apartment=apt is not None
-        and not (job is not None and job.status == "needs_operator" and apt.author == "operator"),
+        # пока план у инженера, клиенту его не показываем: он увидит готовый после «Готово».
+        # Черновик распознавания с низкой уверенностью тоже у инженера
+        has_apartment=apt is not None and not hidden,
+        issues=[PlanIssue(**i) for i in recognition.job_issues(db, p.id)]
+        if apt and not hidden
+        else [],
         measurer_request=measurer is not None,
     )
 

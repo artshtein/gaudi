@@ -10,6 +10,7 @@ import { PlanEditor } from "@/features/editor/components/plan-editor"
 import { normalize } from "@/features/editor/geometry"
 import { useApartment, useConfirmPlan, useEditorSync } from "@/features/editor/model/hooks"
 import { useEditor } from "@/features/editor/model/store"
+import { usePlan } from "@/features/plan/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
 
 export default function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
@@ -17,6 +18,8 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const router = useRouter()
   const q = useApartment(id)
   const confirm = useConfirmPlan(id)
+  const plan = usePlan(id)
+  const recognized = plan.data?.issues ?? []
   const { save } = useEditorSync(id)
   const issues = useEditor((s) => s.issues)
   const status = useEditor((s) => s.status)
@@ -72,6 +75,16 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
           и щиток.
         </p>
       </div>
+      {status !== "confirmed" && recognized.length > 0 && (
+        <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+          <p className="font-medium">Мы распознали план сами. Посмотрите внимательнее:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {recognized.map((i, k) => (
+              <li key={`${i.code}-${i.element_id ?? k}`}>{i.text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <PlanEditor
         projectId={id}
         underlayUrl={q.data.underlay_url}
