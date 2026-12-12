@@ -4713,6 +4713,79 @@
         }
       }
     },
+    "/api/v1/files/{key}": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Local File",
+        "operationId": "local_file",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Exp"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sig"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -6752,23 +6825,52 @@
             "format": "uuid",
             "title": "Id"
           },
-          "status": {
+          "stage": {
             "type": "string",
-            "title": "Status"
+            "enum": [
+              "preparing",
+              "delivered",
+              "cancelled"
+            ],
+            "title": "Stage"
           },
           "created_at": {
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "pdf_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Url"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "status",
+          "stage",
           "created_at"
         ],
-        "title": "OrderOut"
+        "title": "OrderOut",
+        "description": "Заказ для клиента. Внутренние статусы (генерация, проверка, ошибка) клиент не видит:\nдо выдачи всё это «готовим проект» (D-054)."
       },
       "PageIn": {
         "properties": {

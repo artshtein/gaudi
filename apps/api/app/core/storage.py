@@ -1,6 +1,11 @@
-"""S3-хранилище (SeaweedFS локально, Yandex Object Storage в проде)."""
+"""Хранилище файлов: S3 (SeaweedFS локально, Yandex Object Storage в проде) или каталог на диске
+для dev и e2e без S3 (STORAGE_BACKEND=local, ссылки на роут /files с подписью и сроком)."""
 
+import hashlib
+import hmac
+import time
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import boto3
@@ -35,6 +40,28 @@ def public_client():
     return _client(s.s3_public_endpoint or s.s3_endpoint)
 
 
+def _local() -> bool:
+    return get_settings().storage_backend == "local"
+
+
+def local_path(key: str) -> Path:
+    """Путь файла в каталоге хранилища; ключ с «..» или абсолютный не выходит за каталог."""
+    root = Path(get_settings().local_storage_dir).resolve()
+    path = (root / key).resolve()
+    if root not in path.parents:
+        raise ValueError(f"ключ вне хранилища: {key}")
+    return path
+
+
+def sign(key: str, exp: int) -> str:
+    secret = get_settings().jwt_secret.encode()
+    return hmac.new(secret, f"{key}|{exp}".encode(), hashlib.sha256).hexdigest()
+
+
+def check_sign(key: str, exp: int, sig: str) -> bool:
+    return exp >= time.time() and hmac.compare_digest(sign(key, exp), sig)
+
+
 def ensure_bucket() -> None:
     bucket = get_settings().s3_bucket
     try:
@@ -55,6 +82,9 @@ def presign_upload(key: str, content_type: str, max_bytes: int) -> dict[str, Any
 
 
 def presign_get(key: str) -> str:
+    if _local():
+        exp = int(time.time()) + PRESIGN_SECONDS
+        return f"/api/v1/files/{key}?exp={exp}&sig={sign(key, exp)}"
     return public_client().generate_presigned_url(
         "get_object",
         Params={"Bucket": get_settings().s3_bucket, "Key": key},
@@ -63,17 +93,27 @@ def presign_get(key: str) -> str:
 
 
 def get_bytes(key: str) -> bytes:
+    if _local():
+        return local_path(key).read_bytes()
     obj = client().get_object(Bucket=get_settings().s3_bucket, Key=key)
     return obj["Body"].read()
 
 
 def put_bytes(key: str, data: bytes, content_type: str) -> None:
+    if _local():
+        path = local_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return
     client().put_object(
         Bucket=get_settings().s3_bucket, Key=key, Body=data, ContentType=content_type
     )
 
 
 def head_size(key: str) -> int | None:
+    if _local():
+        path = local_path(key)
+        return path.stat().st_size if path.is_file() else None
     try:
         return int(client().head_object(Bucket=get_settings().s3_bucket, Key=key)["ContentLength"])
     except ClientError:

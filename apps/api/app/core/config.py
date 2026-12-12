@@ -1,7 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +35,9 @@ class Settings(BaseSettings):
     s3_bucket: str = "gaudi"
     s3_region: str = "ru-central1"
     upload_max_bytes: int = 25 * 1024 * 1024
+    # local: файлы проекта на диске API, ссылки подписаны (dev и e2e без S3); в production нельзя
+    storage_backend: Literal["s3", "local"] = "s3"
+    local_storage_dir: str = ".storage"
 
     # packages/ с анкетой, концепциями и демо-шаблонами
     packages_dir: str = str(_default_packages())
@@ -59,6 +63,12 @@ class Settings(BaseSettings):
     # только dev и e2e: эти email при регистрации получают роль operator. В production не действует,
     # потому что email при регистрации не подтверждается. В проде роль выдаёт `python -m app.cli`
     dev_staff_emails: list[str] = []
+
+    @model_validator(mode="after")
+    def _no_local_storage_in_production(self) -> "Settings":
+        if self.env == "production" and self.storage_backend == "local":
+            raise ValueError("STORAGE_BACKEND=local только для dev и e2e")
+        return self
 
 
 @lru_cache

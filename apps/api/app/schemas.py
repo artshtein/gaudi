@@ -341,9 +341,14 @@ class Highlight(BaseModel):
 
 
 class OrderOut(BaseModel):
+    """Заказ для клиента. Внутренние статусы (генерация, проверка, ошибка) клиент не видит:
+    до выдачи всё это «готовим проект» (D-054)."""
+
     id: uuid.UUID
-    status: str
+    stage: Literal["preparing", "delivered", "cancelled"]
     created_at: datetime
+    delivered_at: datetime | None = None
+    pdf_url: str | None = None
 
 
 class FinishOut(BaseModel):

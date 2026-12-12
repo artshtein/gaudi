@@ -44,7 +44,7 @@ def test_finish_and_order_idempotent(client, make_client):
     first = client.post(f"{API}/projects/{pid}/order")
     second = client.post(f"{API}/projects/{pid}/order")
     assert first.status_code == 200 and first.json()["id"] == second.json()["id"]
-    assert first.json()["status"] == "queued"
+    assert first.json()["stage"] == "preparing" and first.json()["pdf_url"] is None
     assert client.get(f"{API}/projects/{pid}").json()["step"]["route"] == "order"
     assert client.get(f"{API}/projects/{pid}/order").json()["id"] == first.json()["id"]
     assert client.get(f"{API}/projects/{pid}/finish").json()["order"]["id"] == first.json()["id"]

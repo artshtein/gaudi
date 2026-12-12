@@ -59,8 +59,8 @@
 - `GET /projects/{id}/order`: для владельца `stage` и, после выдачи, ссылка на PDF выданной версии.
 - Локальное хранилище: файлы в каталоге `LOCAL_STORAGE_DIR`, `presign_get` даёт ссылку на роут с `exp` и `sig`; просроченная или чужая подпись 403. В production backend `local` запрещён настройкой.
 
-- [ ] Тесты: Review Focus 3 и вторая половина Review Focus 5 (клиент видит «готовим» при failed); подпись и срок ссылки; в production `local` не включается.
-- [ ] Реализация, `make gen`, `make check`, коммит.
+- [x] Тесты: Review Focus 3 и вторая половина Review Focus 5 (клиент видит «готовим» при failed); подпись и срок ссылки; в production `local` не включается.
+- [x] Реализация, `make gen`, `make check`, коммит.
 
 ### Задача 4. Экраны и сквозной e2e
 
