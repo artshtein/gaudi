@@ -1,10 +1,11 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/screen-states"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -144,6 +145,12 @@ export default function AdminTemplates() {
                   {t.area_m2.toLocaleString("ru-RU")} м²{t.series ? ` · ${t.series}` : ""}
                 </p>
               </div>
+              <Link
+                href={`/admin/templates/${t.id}/plan`}
+                className={buttonVariants({ size: "sm", variant: "outline" })}
+              >
+                Править план
+              </Link>
               <span className={t.published ? "" : "text-muted-foreground"}>
                 {t.published ? "Опубликован" : "Скрыт"}
               </span>

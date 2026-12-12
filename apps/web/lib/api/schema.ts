@@ -749,6 +749,29 @@ export interface paths {
         patch: operations["patch_template"];
         trace?: never;
     };
+    "/api/v1/admin/templates/{template_id}/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Template Workspace
+         * @description Черновик правки геометрии шаблона: архивный проект сотрудника с копией модели. Его
+         *     правят тем же редактором, что план клиента (/admin/projects/{id}/apartment), а в шаблон
+         *     переносят через PATCH с source_project_id. Клиенты видят правку только после этого;
+         *     проекты, уже взявшие шаблон, не меняются: модель в них скопирована (D-058).
+         */
+        post: operations["template_workspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders": {
         parameters: {
             query?: never;
@@ -2282,6 +2305,22 @@ export interface components {
             /** Is Demo */
             is_demo: boolean;
             model: components["schemas"]["ApartmentModel"];
+        };
+        /** TemplateWorkspaceIn */
+        TemplateWorkspaceIn: {
+            /**
+             * Reset
+             * @default false
+             */
+            reset?: boolean;
+        };
+        /** TemplateWorkspaceOut */
+        TemplateWorkspaceOut: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
         };
         /** TzOut */
         TzOut: {
@@ -4924,6 +4963,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminTemplateOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    template_workspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateWorkspaceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateWorkspaceOut"];
                 };
             };
             /** @description Forbidden */

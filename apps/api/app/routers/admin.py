@@ -51,6 +51,8 @@ from app.schemas import (
     IssueOut,
     OrderDesignOut,
     StatusIn,
+    TemplateWorkspaceIn,
+    TemplateWorkspaceOut,
 )
 from app.services import generation
 from app.services.projects import latest_apartment
@@ -276,6 +278,46 @@ def patch_template(
         t.model, t.rooms_count, t.area_m2 = _model_from_project(db, body.source_project_id)
     db.commit()
     return _template_out(t)
+
+
+@router.post("/templates/{template_id}/workspace", responses=ERR)
+def template_workspace(
+    template_id: uuid.UUID, body: TemplateWorkspaceIn, staff: Staff, db: DB
+) -> TemplateWorkspaceOut:
+    """Черновик правки геометрии шаблона: архивный проект сотрудника с копией модели. Его
+    правят тем же редактором, что план клиента (/admin/projects/{id}/apartment), а в шаблон
+    переносят через PATCH с source_project_id. Клиенты видят правку только после этого;
+    проекты, уже взявшие шаблон, не меняются: модель в них скопирована (D-058)."""
+    t = db.get(ZhkTemplate, template_id, with_for_update=True)
+    if t is None:
+        raise not_found("Шаблон не найден")
+    p = db.get(Project, t.workspace_project_id) if t.workspace_project_id else None
+    if p is None or body.reset or latest_apartment(db, p.id) is None:
+        if p is None:
+            p = Project(
+                user_id=staff.id,
+                title=f"Шаблон: {t.complex_name}"[:120],
+                city=t.city,
+                status=S.plan_review,
+                archived_at=datetime.now(UTC),  # не виден в кабинете сотрудника и в воронке
+            )
+            db.add(p)
+            db.flush()
+            t.workspace_project_id = p.id
+        prev = latest_apartment(db, p.id)
+        model = ApartmentModel.model_validate(t.model)
+        model.meta.underlay = None
+        db.add(
+            Apartment(
+                project_id=p.id,
+                version=prev.version + 1 if prev else 1,
+                model=recompute(model).model_dump(mode="json", by_alias=True),
+                status="draft",
+                author="operator",
+            )
+        )
+    db.commit()
+    return TemplateWorkspaceOut(project_id=p.id)
 
 
 # ------------------------------------------------------------------ заказы

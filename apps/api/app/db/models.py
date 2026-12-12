@@ -171,6 +171,10 @@ class ZhkTemplate(Base):
     is_demo: Mapped[bool] = mapped_column(default=False)
     published: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # черновик правки геометрии: архивный проект сотрудника с копией модели (D-058)
+    workspace_project_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL")
+    )
 
 
 class MeasurerRequest(Base):

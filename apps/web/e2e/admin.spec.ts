@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { confirmTemplatePlan, operatorPage, signUpWithProject } from "./helpers"
+import { confirmTemplatePlan, operatorPage, shot, signUpWithProject } from "./helpers"
 
 const H = { "x-gaudi-csrf": "1" }
 // PNG 1×1: план-картинка для очереди инженера
@@ -110,5 +110,17 @@ test("шаблоны ЖК и заявки на обмер", async ({ page, brows
   await row.getByRole("button", { name: "Снять с публикации" }).click()
   await expect(row).toContainText("Скрыт")
   expect(await (await page.request.get(q)).json()).toHaveLength(0)
+
+  // правка геометрии шаблона через черновик (D-058)
+  await row.getByRole("link", { name: "Править план" }).click()
+  await expect(op.page.getByRole("heading", { name: `План шаблона: ${zhk}` })).toBeVisible()
+  await expect(op.page.getByRole("application", { name: "Редактор плана квартиры" })).toBeVisible()
+  await shot(op.page, "admin-template-plan", test.info().project.name)
+  await op.page.getByRole("button", { name: "Начать заново" }).click()
+  await op.page.getByRole("button", { name: "Да, начать заново" }).click()
+  await expect(op.page.getByRole("button", { name: "Начать заново" })).toBeVisible()
+  await op.page.getByRole("button", { name: "Сохранить в шаблон" }).click()
+  await expect(op.page).toHaveURL(/\/admin\/templates$/)
+  await expect(op.page.getByText("План шаблона обновлён")).toBeVisible()
   await op.close()
 })
