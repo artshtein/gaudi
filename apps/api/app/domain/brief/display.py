@@ -17,7 +17,12 @@ def _person(x: Any) -> str:
     if not isinstance(x, dict):
         return str(x)
     role = str(x.get("role"))
-    who = KID.get(x.get("gender", ""), "ребёнок") if role == "child" else ROLE.get(role, str(role))
+    g = x.get("gender")
+    who = (
+        KID.get(g if isinstance(g, str) else "", "ребёнок")
+        if role == "child"
+        else ROLE.get(role, role)
+    )
     return f"{who} {x['age']}" if isinstance(x.get("age"), int) else who
 
 

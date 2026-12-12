@@ -144,9 +144,10 @@ def project(project_id: uuid.UUID, staff: Staff, db: DB) -> AdminProjectOut:
     if p is None:
         raise not_found("Проект не найден")
     owner = p.user
+    # последние MAX_EVENTS: на длинном проекте заказ и выдача важнее первых шагов
     events = db.scalars(
-        select(Event).where(Event.project_id == p.id).order_by(Event.ts).limit(MAX_EVENTS)
-    ).all()
+        select(Event).where(Event.project_id == p.id).order_by(Event.ts.desc()).limit(MAX_EVENTS)
+    ).all()[::-1]
     order = db.scalar(
         select(Order).where(Order.project_id == p.id).order_by(Order.created_at.desc()).limit(1)
     )

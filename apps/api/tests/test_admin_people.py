@@ -112,3 +112,24 @@ def test_admin_labels_cover_all_statuses():
     from app.domain.project_status import ADMIN_LABELS, ProjectStatus
 
     assert set(ADMIN_LABELS) == set(ProjectStatus)
+
+
+def test_broken_answers_do_not_crash(client, make_client):
+    """Ответ не того типа (вопрос сменил тип в brief.yaml): деталь проекта отдаётся, ответ
+    показан как есть (ревью задачи 1, minor 1)."""
+    from app.db.base import session_scope
+    from app.db.models import BriefAnswers
+
+    qm = question_map()
+    assert (
+        answer_text(qm["q_people"], [{"role": "child", "gender": ["m"], "age": 3}]) == "ребёнок 3"
+    )
+    register(client)
+    pid = ready_project(client)
+    with session_scope() as db:
+        row = db.query(BriefAnswers).filter_by(project_id=uuid.UUID(pid)).one()
+        row.answers = {**row.answers, "q_people": "двое", "q_finish_state": ["x"]}
+    r = staff(make_client).get(f"{API}/admin/projects/{pid}")
+    assert r.status_code == 200
+    items = {i["question"]: i["answer"] for bl in r.json()["brief"]["blocks"] for i in bl["items"]}
+    assert items.get(qm["q_finish_state"]["text"]) == '["x"]'
