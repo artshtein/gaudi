@@ -1,4 +1,5 @@
-"""Проверка связи с DeepSeek и запись фикстур replay (make llm-record): смоук и ревью расстановки.
+"""Проверка связи с DeepSeek и запись фикстур replay (make llm-record): смоук, ревью расстановки
+и тексты листа 31 (site_texts).
 
 Нужен DEEPSEEK_API_KEY в apps/api/.env. Данные вымышленные, без ПДн.
 """
@@ -11,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 from pydantic import BaseModel
 
 from app.core.config import get_settings
-from app.generator import review
-from app.generator.cases import review_sample
+from app.generator import review, texts
+from app.generator.cases import review_sample, texts_sample
 from app.llm.client import LlmClient
 
 
@@ -50,7 +51,14 @@ def main() -> int:
     plan, variants = review_sample()
     idx, why = review.pick(plan, variants, c)
     print(f"ревью: вариант {idx}: {why}", f"токенов {c.used_tokens}")
-    return 0 if why else 1
+    if not why:
+        return 1
+    # фикстура переписывания текстов листа 31: шаблоны demo-2k-54 с псевдонимами помещений
+    ctx, plans = texts_sample()
+    before = c.calls
+    texts.run(ctx, plans, {}, c)
+    print(f"тексты листа 31: {len(ctx.design.site_checks)} пунктов", f"токенов {c.used_tokens}")
+    return 0 if c.calls > before else 1
 
 
 if __name__ == "__main__":

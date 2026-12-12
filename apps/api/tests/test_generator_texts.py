@@ -191,3 +191,21 @@ def test_alias_without_quotes_rejected() -> None:
 def test_cardinal_lowercase_latin_ok() -> None:
     assert texts.CARDINAL.search("у стены E") and texts.CARDINAL.search("восточная стена")
     assert not texts.CARDINAL.search("модель s и e-mail")
+
+
+def test_site_texts_replay_fixture() -> None:
+    """Записанный ответ DeepSeek (make llm-record) проходит проверки и не оставляет псевдонимов."""
+    from app.generator.cases import texts_sample
+
+    ctx, plans = texts_sample()
+    texts.run(ctx, plans, {}, LlmClient(Settings(llm_provider="none")))
+    template = list(ctx.design.site_checks)
+
+    ctx, plans = texts_sample()
+    llm = LlmClient(Settings(llm_provider="replay"))
+    texts.run(ctx, plans, {}, llm)
+    assert len(ctx.design.site_checks) == len(template)
+    # фикстура нашлась и переписанный текст принят, а не шаблон; иначе make llm-record
+    assert ctx.design.site_checks != template
+    text = " ".join([*ctx.design.site_checks, *(n.text for n in ctx.design.notes)])
+    assert "Помещение " not in text and "—" not in text
