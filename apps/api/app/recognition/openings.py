@@ -119,7 +119,7 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
 def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, float, float, int]]:
     found: list[tuple[_Line, float, float, int]] = []
     for line in lines:
-        groups: dict[tuple[int, int], list[float]] = defaultdict(list)
+        groups: dict[tuple[int, int], list[tuple[float, float, float]]] = defaultdict(list)
         for s in prims.segs:
             a = _split((s.a[0] * k, s.a[1] * k), line.hor)
             b = _split((s.b[0] * k, s.b[1] * k), line.hor)
@@ -132,11 +132,12 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
             if lo < line.pieces[0][0] - GAP[1] or hi > line.pieces[-1][1] + GAP[1]:
                 continue  # таблица или штамп на той же высоте, что стена
             key = (round(lo / SAME_MM), round(hi / SAME_MM))
-            groups[key].append(a[1])
+            groups[key].append((lo, hi, a[1]))
         seen: list[tuple[float, float]] = []
-        for (lo_k, hi_k), offs in groups.items():
-            n = len({round(o) for o in offs})
-            lo, hi = lo_k * SAME_MM, hi_k * SAME_MM
+        for items in groups.values():
+            n = len({round(o) for _, _, o in items})
+            lo = sum(i[0] for i in items) / len(items)
+            hi = sum(i[1] for i in items) / len(items)
             if not WINDOW_LINES[0] <= n <= WINDOW_LINES[1]:
                 continue
             if any(abs(lo - a) <= SAME_MM and abs(hi - b) <= SAME_MM for a, b in seen):

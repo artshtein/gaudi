@@ -22,6 +22,8 @@ NEAR_PT = 15  # подпись не дальше от своей размерн�
 TICK_PT = 12  # засечка короче
 EXT_PT = 30  # выносная линия у цепочки короче, длинные линии это стены и оси
 AGREE = 0.03  # пара «согласна» с медианой
+SNAPPED_SHARE = 0.6  # столько размеров согласны с медианой, и она у стандартного масштаба
+SNAPPED_CONF = 0.95
 SNAP = 0.04  # ближе к стандартному масштабу: берём его
 _RATIO = re.compile(r"(?<!\d)1\s*:\s*(\d{2,3})(?!\d)")
 
@@ -119,7 +121,9 @@ def find_scale(prims: Prims) -> Scale:
         share = sum(abs(r / med - 1) <= AGREE for r in ratios) / len(ratios)
         n = _snap(med)
         if n is not None:
-            return Scale(MM_PER_PT_1 * n, "dims", share, n)
+            # большинство размеров сошлось со стандартным масштабом: это сильный признак
+            conf = SNAPPED_CONF if share >= SNAPPED_SHARE else share
+            return Scale(MM_PER_PT_1 * n, "dims", conf, n)
         return Scale(med, "dims", share * 0.9)
     for t in prims.texts:
         if m := _RATIO.search(t.text):
