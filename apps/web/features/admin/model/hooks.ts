@@ -255,3 +255,20 @@ export function useAdminProject(id: string) {
       ),
   })
 }
+
+export function useFunnel(days: number) {
+  return useQuery({
+    queryKey: ["admin", "funnel", days],
+    queryFn: () => call(() => api.GET("/api/v1/admin/funnel", { params: { query: { days } } })),
+    placeholderData: (prev) => prev,
+  })
+}
+
+/** Длительность для людей: «12 мин», «5 ч», «3 дн». */
+export function fmtDuration(s: number | null | undefined) {
+  if (s == null) return "—"
+  if (s < 60) return "меньше минуты"
+  if (s < 3600) return `${Math.round(s / 60)} мин`
+  if (s < 2 * 86400) return `${Math.round(s / 3600)} ч`
+  return `${Math.round(s / 86400)} дн`
+}

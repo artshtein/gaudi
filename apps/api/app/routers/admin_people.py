@@ -4,15 +4,17 @@
 команда смотрит любой проект, доступ закрыт ролью (Staff)."""
 
 import uuid
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import QueryableAttribute
 
 from app.core.errors import not_found
 from app.db.models import BriefAnswers, Concept, ConceptSelection, Event, Order, Project, User
 from app.deps import DB
+from app.domain import funnel
 from app.domain.brief.config import questions
 from app.domain.brief.display import answer_text
 from app.domain.brief.state import is_answered, progress
@@ -29,6 +31,10 @@ from app.schemas import (
     AdminProjectRow,
     AdminRefOut,
     AdminUserOut,
+    FunnelBlockOut,
+    FunnelOut,
+    FunnelStatusOut,
+    FunnelStepOut,
 )
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -161,3 +167,58 @@ def project(project_id: uuid.UUID, staff: Staff, db: DB) -> AdminProjectOut:
         concept=_concept(db, p),
         order=AdminRefOut(id=order.id, status=order.status) if order else None,
     )
+
+
+# шаги анкеты: проект дошёл до неё, но не закончил
+IN_BRIEF = (ProjectStatus.plan_confirmed, ProjectStatus.brief_in_progress)
+
+
+@router.get("/funnel")
+def funnel_view(staff: Staff, db: DB, days: Annotated[int, Query(ge=1, le=365)] = 30) -> FunnelOut:
+    """Сколько проектов на каждом статусе (все неархивные), время на шагах и блок выхода из
+    анкеты (проекты, созданные за days дней). Архивные проекты не считаются."""
+    del staff
+    live = Project.archived_at.is_(None)
+    by_status = dict(
+        db.execute(select(Project.status, func.count()).where(live).group_by(Project.status)).all()
+    )
+    since = datetime.now(UTC) - timedelta(days=days)
+    recent = db.scalars(select(Project).where(live, Project.created_at >= since)).all()
+    ids = [p.id for p in recent]
+    names = {e for _, s, t in funnel.STEP_EVENTS for e in (s, t)}
+    evs = (
+        db.execute(
+            select(Event.project_id, Event.name, Event.ts).where(
+                Event.project_id.in_(ids), Event.name.in_(names)
+            )
+        ).all()
+        if ids
+        else []
+    )
+    in_brief = [p for p in recent if p.status in IN_BRIEF]
+    answers = {
+        b.project_id: b.answers
+        for b in db.scalars(
+            select(BriefAnswers).where(BriefAnswers.project_id.in_([p.id for p in in_brief]))
+        )
+    }
+    # план нужен для видимости вопросов; таких проектов немного (только застрявшие в анкете)
+    rows = [(answers.get(p.id, {}), _plan(db, p)[0]) for p in in_brief]
+    return FunnelOut(
+        days=days,
+        projects=len(recent),
+        statuses=[
+            FunnelStatusOut(status=s.value, label=ADMIN_LABELS[s], count=by_status.get(s.value, 0))
+            for s in ProjectStatus
+        ],
+        steps=[
+            FunnelStepOut(**vars(x))
+            for x in funnel.step_times([funnel.Ev(str(a), n, _aware(t)) for a, n, t in evs])
+        ],
+        brief_exit=[FunnelBlockOut(**vars(b)) for b in funnel.brief_exit(rows)],
+    )
+
+
+def _aware(t: datetime) -> datetime:
+    """SQLite отдаёт время без пояса: считаем его UTC, чтобы разности были корректны."""
+    return t if t.tzinfo else t.replace(tzinfo=UTC)

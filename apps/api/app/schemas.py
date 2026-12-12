@@ -558,3 +558,31 @@ class AdminProjectOut(AdminProjectRow):
     brief: AdminBriefOut | None
     concept: str | None
     order: AdminRefOut | None
+
+
+class FunnelStatusOut(BaseModel):
+    status: str
+    label: str
+    count: int
+
+
+class FunnelStepOut(BaseModel):
+    title: str
+    started: int
+    done: int
+    median_s: int | None
+    p90_s: int | None
+
+
+class FunnelBlockOut(BaseModel):
+    block_id: str
+    title: str
+    count: int
+
+
+class FunnelOut(BaseModel):
+    days: int
+    projects: int  # созданы за период, без архива
+    statuses: list[FunnelStatusOut]  # все неархивные проекты сейчас
+    steps: list[FunnelStepOut]  # проекты, созданные за период
+    brief_exit: list[FunnelBlockOut]  # незаконченные анкеты проектов за период

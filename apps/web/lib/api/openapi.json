@@ -5240,6 +5240,68 @@
         }
       }
     },
+    "/api/v1/admin/funnel": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Funnel View",
+        "description": "Сколько проектов на каждом статусе (все неархивные), время на шагах и блок выхода из\nанкеты (проекты, созданные за days дней). Архивные проекты не считаются.",
+        "operationId": "funnel_view",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/{key}": {
       "get": {
         "tags": [
@@ -7231,6 +7293,141 @@
           "template_id"
         ],
         "title": "FromTemplateIn"
+      },
+      "FunnelBlockOut": {
+        "properties": {
+          "block_id": {
+            "type": "string",
+            "title": "Block Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "block_id",
+          "title",
+          "count"
+        ],
+        "title": "FunnelBlockOut"
+      },
+      "FunnelOut": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "projects": {
+            "type": "integer",
+            "title": "Projects"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/FunnelStatusOut"
+            },
+            "type": "array",
+            "title": "Statuses"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/FunnelStepOut"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "brief_exit": {
+            "items": {
+              "$ref": "#/components/schemas/FunnelBlockOut"
+            },
+            "type": "array",
+            "title": "Brief Exit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "projects",
+          "statuses",
+          "steps",
+          "brief_exit"
+        ],
+        "title": "FunnelOut"
+      },
+      "FunnelStatusOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "label",
+          "count"
+        ],
+        "title": "FunnelStatusOut"
+      },
+      "FunnelStepOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "started": {
+            "type": "integer",
+            "title": "Started"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "median_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median S"
+          },
+          "p90_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "started",
+          "done",
+          "median_s",
+          "p90_s"
+        ],
+        "title": "FunnelStepOut"
       },
       "GenerationJobOut": {
         "properties": {

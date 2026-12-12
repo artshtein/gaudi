@@ -38,5 +38,15 @@ test("пользователи и проекты: поиск, проект, ан
   await op.goto("/admin/projects")
   await op.getByLabel("Поиск по названию, адресу или email").fill("нет-такого-проекта")
   await expect(op.getByText("Проектов не нашли")).toBeVisible()
-  expect(errors).toEqual([])
+
+  await op.goto("/admin/funnel")
+  await expect(op.locator('[data-status="brief_done"] td').nth(1)).not.toHaveText("0")
+  await expect(op.locator('[data-step="Анкета"]')).toBeVisible()
+  await shot(op, "admin-funnel", testInfo.project.name)
+  await op.route("**/api/v1/admin/funnel?days=7", (r) =>
+    r.fulfill({ status: 500, json: { error: { code: "boom", message: "Сервер недоступен" } } }),
+  )
+  await op.getByLabel("Период").selectOption("7")
+  await expect(op.getByText("Сервер недоступен")).toBeVisible()
+  expect(errors.filter((e) => !e.includes("500"))).toEqual([])
 })

@@ -1002,6 +1002,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Funnel View
+         * @description Сколько проектов на каждом статусе (все неархивные), время на шагах и блок выхода из
+         *     анкеты (проекты, созданные за days дней). Архивные проекты не считаются.
+         */
+        get: operations["funnel_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{key}": {
         parameters: {
             query?: never;
@@ -1762,6 +1783,50 @@ export interface components {
              * Format: uuid
              */
             template_id: string;
+        };
+        /** FunnelBlockOut */
+        FunnelBlockOut: {
+            /** Block Id */
+            block_id: string;
+            /** Title */
+            title: string;
+            /** Count */
+            count: number;
+        };
+        /** FunnelOut */
+        FunnelOut: {
+            /** Days */
+            days: number;
+            /** Projects */
+            projects: number;
+            /** Statuses */
+            statuses: components["schemas"]["FunnelStatusOut"][];
+            /** Steps */
+            steps: components["schemas"]["FunnelStepOut"][];
+            /** Brief Exit */
+            brief_exit: components["schemas"]["FunnelBlockOut"][];
+        };
+        /** FunnelStatusOut */
+        FunnelStatusOut: {
+            /** Status */
+            status: string;
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+        };
+        /** FunnelStepOut */
+        FunnelStepOut: {
+            /** Title */
+            title: string;
+            /** Started */
+            started: number;
+            /** Done */
+            done: number;
+            /** Median S */
+            median_s: number | null;
+            /** P90 S */
+            p90_s: number | null;
         };
         /** GenerationJobOut */
         GenerationJobOut: {
@@ -5644,6 +5709,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    funnel_view: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
