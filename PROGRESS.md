@@ -2,9 +2,10 @@
 Обновлено: 2026-12-12, Claude
 
 ## Текущая задача
-Генератор дизайн-проекта в ветке `feat/generator`, параллельно с фронтендером (он работает в main через свои ветки). Спека: docs/GENERATOR.md, план G0: docs/plans/2026-12-11-generator-g0.md. G0-G4 слиты в main (PR #2), G5 готов в ветке `feat/generator-g5`, дальше G6. Решения агента: docs/DECISIONS.md.
+Генератор дизайн-проекта в ветке `feat/generator`, параллельно с фронтендером (он работает в main через свои ветки). Спека: docs/GENERATOR.md, план G0: docs/plans/2026-12-11-generator-g0.md. G0-G4 слиты в main (PR #2), G5 в PR #3 (CI зелёный), G6 в ветке `feat/generator-g6` от G5. Решения агента: docs/DECISIONS.md.
 
 ## Сделано
+- G5 (листы 21-30, развёртки) слит в main 12.12 после трёх раундов ревью, PR #3
 - MVP-путь клиента (этапы 1-5) смёржен в main, PR #1
 - Спека генератора v1: docs/GENERATOR.md (DesignModel, пайплайн из 12 шагов, CP-SAT, правила электрики, проверки H1-H11, DeepSeek под капотом, делегирование картинок ChatGPT через Codex, этапы G0-G7, что нужно от Влада); ссылка из SPEC 13
 - Настройки LLM: app/core/config.py, .env.example, infra/docker-compose.yml (ключ из infra/.env, не в git); pre-commit ловит ключи API и .env-файлы (scripts/hooks/check-pii.sh)
@@ -23,6 +24,7 @@
 - G3 (план docs/plans/2026-12-11-generator-g3.md): точки на стенах (walls), розетки (sockets), свет и выключатели (lighting), группы и проверки H7, H8, H10 (electric), листы 17-20 (sheets/electric, sockets_table, plan/electric). gen-eval: 0 нарушений H на 25 случаях, 10 листов
 - G4 (план docs/plans/2026-12-11-generator-g4.md): выводы сантехники (plumbing), полы, тёплый пол, плинтусы, потолки (finish), листы 12-16 (sheets/engineering, sheets/surfaces, plan/engineering), правила plumbing.yaml и finish.yaml. gen-eval: 0 нарушений H, 15 листов
 - G5 (план docs/plans/2026-12-12-generator-g5.md): отделка стен по зонам (finish.walls), развёртки (elevations.py), листы 21, 22, 23-28, 30 (sheets/walls, sheets/elevation, plan/elevation). Площади стен сходятся с ручным подсчётом на 5 планировках; в PDF 20-24 листа
+- G6 (план docs/plans/2026-12-12-generator-g6.md): листы 8 мудборд и 9-11 коллажи (sheets/concept.py), 29 спецификация по каталогу-заглушке (catalog.py, packages/catalog), 31 «что проверить» и «почему так» (texts.py, sheets/site_checks.py; DeepSeek только переписывает, чужие числа отклоняются). Весь комплект собирается, «Лист N из 31»
 - Журнал решений агента docs/DECISIONS.md (D-001…D-017)
 - Документы: docs/SPEC.md v1.1, docs/BRIEF.md (91 вопрос), docs/EXAMPLES.md (обезличенный разбор 6 проектов), docs/research/designer_process.md, ADR 0001
 - Агенты: AGENTS.md (+ CLAUDE.md), apps/web/AGENTS.md, apps/api/AGENTS.md, 7 скиллов .claude/skills/gaudi-*, 3 субагента .claude/agents, хуки .claude/settings.json + scripts/hooks
@@ -57,8 +59,10 @@
   - тесты: pytest 91, vitest 28, e2e 20 (full-journey.spec.ts: весь путь до заказа и заказ в админке; admin.spec.ts: доступ, очередь планов, шаблоны, обмерщики)
 
 ## Дальше
-- [ ] G6: план в docs/plans/ (мудборд и коллажи, спецификация-заглушка лист 29, «что проверить» лист 31, тексты DeepSeek)
-- [ ] PR feat/generator-g5 в main после зелёного CI
+- [ ] G6: PR #4 переведён на main, ревью G6 раунд 1 исправлен (D-051), повторное ревью, после одобрения и зелёного CI влить
+- [ ] Владу: материалы и цвета акцента wall_finish по 30 концепциям (D-050) подобрал агент
+- [ ] Для G7: записать ответы DeepSeek для site_texts в tests/llm_fixtures (make llm-record)
+- [ ] Картинки концепций (images в concepts.yaml) от фронтендера: сейчас на листах 8-11 рамки
 - [ ] Мелкое из ревью G5 (D-050): привязка выводов к центру прибора, второй ряд цепочки для слитых знаков, сторона петель двери по swing, источники чисел в примечании листа 21 и bath_tile_full, номера листов развёрток в ведомости листа 2
 - [ ] Владу: проверить правила электрики в чек-листе (новые числа с пометкой «нужно подтверждение Влада»), листы 12-30 на 5 планировках (в чек-листе 195 правил, новые разделы: сантехника, отделка)
 - [ ] Влад: оценить лист 3 на out/gen-eval (make gen-eval), чек-лист правил
@@ -105,3 +109,6 @@
 - e2e очереди планов пропускается без S3 (в CI S3 нет), локально в docker идёт. Тестовые ЖК e2e снимает с публикации, иначе они попадают в поиск клиентов dev-базы
 - shadcn CardTitle это div, не heading: в e2e искать по data-slot=card-title
 - Миграция 0002 сгенерирована по локальному Postgres; если модели меняются до мержа, откатить до 0001, удалить 0002 и сгенерировать заново с `--rev-id 0002`
+
+- Названия помещений в текстах листа 31 и в коллажах берутся по новой функции (zones.renamed), как на листе 5: в 2k-54 «Гостиная» по обмеру стала «Спальней родителей».
+- Проверка DeepSeek 12.12 на 2k-54: переписал 16 пунктов, чужих чисел нет, 4 тыс. токенов.

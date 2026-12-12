@@ -33,27 +33,7 @@ def test_generate_all_cases(template: str, family: str) -> None:
     assert el["sockets"] > 10 and el["switches"] > 3 and el["lights"] > 5 and el["groups"] > 3
     assert r.design.order_id.startswith("0f0e0d0c")
     sheets = {s["number"]: s["rendered"] for s in r.report["sheets"]}
-    assert all(
-        sheets[n]
-        for n in (
-            "1",
-            "2",
-            "3",
-            "5",
-            "6",
-            "7",
-            "12",
-            "13",
-            "14",
-            "15",
-            "16",
-            "17",
-            "18",
-            "19",
-            "20",
-        )
-    )
-    assert not sheets["31"]
+    assert all(sheets.values()), sheets  # G6: собран весь комплект (лист 4 только с перегородками)
     assert not [
         n
         for n in r.report["soft"]
@@ -186,9 +166,8 @@ def test_electric_sheets() -> None:
 
     pkg = build_case("demo-2k-54", "family_2kids_cat")
     r = generate(pkg, LlmClient(NO_LLM))
-    doc = pymupdf.open("pdf", r.pdf)
-    pages = [doc[i].get_text() for i in range(doc.page_count)]
-    light, switches, sockets, table = pages[11:15]
+    by = _pages_by_sheet(r.pdf)
+    light, switches, sockets, table = (by[n] for n in (17, 18, 19, 20))
     assert "Лист 17 из" in light and "План освещения" in light and "точечный светильник" in light
     assert "Лист 18 из" in switches and "проходной выключатель" in switches
     assert "Лист 19 из" in sockets and "Лист 20 из" in table
@@ -211,9 +190,8 @@ def test_engineering_and_surface_sheets() -> None:
 
     pkg = build_case("demo-2k-54", "family_2kids_cat")
     r = generate(pkg, LlmClient(NO_LLM))
-    doc = pymupdf.open("pdf", r.pdf)
-    pages = [doc[i].get_text() for i in range(doc.page_count)]
-    plumb, warm, floors, skirting, ceilings = pages[6:11]
+    by = _pages_by_sheet(r.pdf)
+    plumb, warm, floors, skirting, ceilings = (by[n] for n in (12, 13, 14, 15, 16))
     assert "Лист 12 из" in plumb and "Лист 16 из" in ceilings
     flat = " ".join(plumb.split())
     for p in r.design.plumbing:
@@ -243,13 +221,15 @@ def test_wall_finish_and_elevation_sheets() -> None:
     pages = [doc[i].get_text() for i in range(doc.page_count)]
     numbers = [int(m.group(1)) for t in pages for m in [re.search(r"Лист (\d+) из", t)] if m]
     el_sheets = sorted({int(e.sheet) for e in r.design.elevations})
-    assert numbers[15:] == [21, 22, *el_sheets, 30]
+    tail = numbers[numbers.index(21) :]
+    assert tail == [21, 22, *el_sheets, 29, 30, 31]
     assert el_sheets == list(range(23, 23 + len(el_sheets)))
     ctx = make_context(pkg, r.design)
     _, total = wall_rows(ctx)
     assert abs(total - sum(w.area_m2 for w in r.design.walls_finish)) < 0.011
-    assert f"{total:.2f}".replace(".", ",") in pages[15]
-    elev_text = " ".join(pages[17 : 17 + len(el_sheets)])
+    by = _pages_by_sheet(r.pdf)
+    assert f"{total:.2f}".replace(".", ",") in by[21]
+    elev_text = " ".join(by[n] for n in el_sheets)
     for e in r.design.elevations:
         assert f"{e.number}." in elev_text
     heights = [w for w in elev_text.split() if re.fullmatch(r"(\d×)?h\d+", w)]
@@ -259,7 +239,185 @@ def test_wall_finish_and_elevation_sheets() -> None:
         if any(e.wall_id == s.wall_id and e.room_id == s.room_id for e in r.design.elevations)
     )
     assert len(heights) >= sockets_on_walls
-    assert "Сводная ведомость материалов" in pages[-1] and "Полы" in pages[-1]
+    assert "Сводная ведомость материалов" in by[30] and "Полы" in by[30]
     assert not [
         x for x in r.report["soft"] if re.match(r"Лист (2[1-8]|30)", x)
     ]  # подписи не налезают
+
+
+def _pages_by_sheet(pdf: bytes) -> dict[int, str]:
+    import re
+
+    doc = pymupdf.open("pdf", pdf)
+    out: dict[int, str] = {}
+    for p in doc:
+        t = p.get_text()
+        if m := re.search(r"Лист (\d+) из", t):
+            out[int(m.group(1))] = t
+    return out
+
+
+def test_moodboard_and_collages() -> None:
+    """Листы 8-11: палитра с кодами NCS, материалы, рамки вместо картинок, три коллажа."""
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    pages = _pages_by_sheet(r.pdf)
+    assert {8, 9, 10, 11} <= set(pages)
+    for p in pkg["concept"]["palette"]:
+        assert p["code"] in pages[8] and p["name"] in pages[8]
+    assert pkg["concept"]["materials"]["floor"] in pages[8]
+    assert "Место для фото-референса концепции" in pages[8]  # картинок в библиотеке нет
+    assert any("картинки концепции нет" in t for t in r.design.designer_todo)
+    assert any("на коллажах" in t and "рамки вместо фото" in t for t in r.design.designer_todo)
+    collages = [pages[n] for n in (9, 10, 11)]
+    assert all("Место для фото-референса помещения" in t for t in collages)
+    assert "кухня" in collages[0].lower() and "санузел" in collages[2].lower()
+    assert any(pkg["concept"]["materials"]["kitchen_fronts"] in t for t in collages)
+    assert not [x for x in r.report["soft"] if x.startswith(("Лист 9", "Лист 10", "Лист 11"))]
+
+
+def test_studio_still_gets_three_collages() -> None:
+    """В студии нет спальни: третий коллаж добирается из других помещений."""
+    r = generate(build_case("demo-studio-27", "single_studio"), LlmClient(NO_LLM))
+    pages = _pages_by_sheet(r.pdf)
+    assert {9, 10, 11} <= set(pages)
+    heads = [pages[n].split("Коллаж помещения: ")[1].split("\n")[0] for n in (9, 10, 11)]
+    assert len(set(heads)) == 3
+
+
+def test_concept_image_inserted(tmp_path, monkeypatch) -> None:
+    """Картинка концепции из apps/web/public встаёт вместо рамки; путь за папку не берётся."""
+    from app.core.config import get_settings
+    from app.generator.sheets import concept
+
+    pkgs = tmp_path / "packages"
+    public = tmp_path / "apps" / "web" / "public" / "concepts"
+    pkgs.mkdir()
+    public.mkdir(parents=True)
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 4, 4), False)
+    pix.save(str(public / "mb.png"))
+    pix.save(str(tmp_path / "apps" / "web" / "secret.png"))
+    monkeypatch.setattr(get_settings(), "packages_dir", str(pkgs))
+    assert concept.image_path({"images": {"moodboard": "/concepts/mb.png"}}, "moodboard")
+    assert concept.image_path({"images": {"moodboard": "/../secret.png"}}, "moodboard") is None
+    assert concept.image_path({}, "moodboard") is None
+
+
+def test_spec_sheet() -> None:
+    """Лист 29: каждая позиция спецификации в таблице, у мебели три уровня."""
+    from app.generator.context import make_context
+    from app.generator.sheets.spec import table_rows
+
+    pkg = build_case("demo-3k-68", "family_2kids_cat")
+    r = generate(pkg, LlmClient(NO_LLM))
+    page = "".join(_pages_by_sheet(r.pdf)[29].split())  # перенос строки в ячейке не мешает
+    rows = table_rows(make_context(pkg, r.design))
+    assert len(rows) >= 15
+    for row in rows:
+        assert "".join(row[1].split()) in page and "".join(row[5].split()) in page
+    assert all(f.tiers.budget and f.tiers.premium for f in r.design.furniture)
+    assert not [x for x in r.report["soft"] if x.startswith("Лист 29")]
+
+
+def test_site_checks_sheet_and_full_set() -> None:
+    """Лист 31 с пунктами и пояснениями; все листы комплекта кроме 4 без перегородок, «из 31»."""
+    r = generate(build_case("demo-2k-54", "family_2kids_cat"), LlmClient(NO_LLM))
+    by = _pages_by_sheet(r.pdf)
+    page = "".join(by[31].split())
+    for c in r.design.site_checks:
+        assert "".join(c.split(": ", 1)[1].split())[:40] in page
+    assert "Почемутак" in page
+    expected = {1, 2, 3, *range(5, 23), 30, 29, 31}
+    assert expected <= set(by) and 4 not in by
+    assert all("из 31" in t for t in by.values())
+
+
+def test_collages_fallback_and_todo() -> None:
+    """Непрямоугольные помещения в коллаж не идут: добираем любыми прямоугольными, а если и их
+    не хватило, дизайнеру задача и замечание по листам."""
+    from dataclasses import replace
+
+    from app.generator import analyze as an
+    from app.generator.context import make_context
+    from app.generator.pipeline import shown_plan
+    from app.generator.sheets import concept
+
+    pkg = build_case("demo-studio-27", "single_studio")
+    r = generate(pkg, LlmClient(NO_LLM))
+    plans = an.analyze(make_context(pkg, r.design).model)
+    hall = next(k for k, p in plans.items() if p.room.type == "hallway")
+    plans[hall] = replace(plans[hall], is_rect=False)
+    picked = concept.pick_rooms(plans, r.design)
+    assert hall not in picked and len(picked) == min(3, sum(p.is_rect for p in plans.values()))
+    rooms = {k: p.room.name for k, p in plans.items()}
+    plan = [
+        {"number": "9-11", "title": "x", "scale": None, "stage": "base", "rendered": True},
+        {"number": "23-28", "title": "y", "scale": None, "stage": "tech", "rendered": True},
+    ]
+    shown = shown_plan(plan, picked[:2], rooms, r.design)
+    assert shown[0]["number"] == "9-10" and rooms[picked[0]].lower() in shown[0]["title"]
+    last = max(int(e.sheet) for e in r.design.elevations)
+    assert shown[1]["number"] == ("23" if last == 23 else f"23-{last}")
+
+
+def test_tile_step_and_colors() -> None:
+    from app.generator.sheets import concept
+
+    assert concept.tile_step("плитка белая 20×20", "tile") == (200, 200)
+    assert concept.tile_step("керамогранит 60x120", "tile") == (600, 1200)
+    assert concept.tile_step("микроцемент графит", "tile") is None
+    assert concept.tile_step("плитка кабанчик белая", "backsplash") == (300, 75)
+    assert concept.tile_step("кабанчик 7,5×30", "backsplash") == (300, 75)
+
+
+def test_collage_shortage_reported_by_pipeline(monkeypatch) -> None:
+    from app.generator.sheets import concept
+
+    real = concept.pick_rooms
+    monkeypatch.setattr(concept, "pick_rooms", lambda plans, design: real(plans, design)[:2])
+    r = generate(build_case("demo-2k-54", "family_2kids_cat"), LlmClient(NO_LLM))
+    assert 11 not in _pages_by_sheet(r.pdf)
+    assert any(x.startswith("Листы 11: не хватило") for x in r.report["soft"])
+    assert any("собрано 2 из 3" in t for t in r.design.designer_todo)
+
+
+def test_backsplash_drawn_over_wall_paint() -> None:
+    """Фартук на коллаже кухни в цвет своего материала, а не краски стены (зона main снизу)."""
+    from collections import Counter
+
+    from app.domain.concepts import with_collages
+    from app.generator.cases import _concepts
+    from app.generator.context import make_context
+    from app.generator.sheets import concept
+
+    pkg = build_case("demo-2k-54", "family_2kids_cat")
+    pkg["concept"] = with_collages(next(c for c in _concepts() if c["slug"] == "minimal-graphite"))
+    r = generate(pkg, LlmClient(NO_LLM))
+    ctx = make_context(pkg, r.design)
+    plans = concept.analyze(ctx.model)
+    kid = next(k for k, p in plans.items() if p.room.type in ("kitchen", "kitchen_living"))
+    v = concept.main_wall(ctx.model, plans[kid], ctx.design)
+    z = next(z for z in v.zones if z.kind == "backsplash")
+    doc = pymupdf.open()
+    page = doc.new_page(width=600, height=400)
+    area = pymupdf.Rect(0, 0, 600, 400)
+    right, _ = concept._draw_wall(page, ctx, v, area, "пол", False)
+    k = right / v.length
+    base = (area.height - (v.height + concept.FLOOR_H) * k) / 2 + v.height * k
+    pix = page.get_pixmap(dpi=144)
+    zoom = 2.0
+    samples = Counter(
+        "{:02x}{:02x}{:02x}".format(
+            *pix.pixel(
+                round((z.x0 + (z.x1 - z.x0) * fx) * k * zoom),
+                round((base - (z.y0 + (z.y1 - z.y0) * fy) * k) * zoom),
+            )
+        )
+        for fx in (0.13, 0.37, 0.61, 0.83)
+        for fy in (0.21, 0.47, 0.73)
+    )
+    mat = next(w.material for w in ctx.design.walls_finish if w.code == z.label)
+    assert (
+        samples.most_common(1)[0][0]
+        == concept.material_color(mat, ctx, "#000000").lstrip("#").lower()
+    )
