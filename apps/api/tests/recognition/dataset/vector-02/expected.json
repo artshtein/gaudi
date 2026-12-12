@@ -307,7 +307,7 @@
   },
   {
    "id": "o4",
-   "type": "door",
+   "type": "arch",
    "wall_id": "w12",
    "offset": 265,
    "width": 800,

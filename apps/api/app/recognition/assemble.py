@@ -67,9 +67,10 @@ def _extend(runs: list[Run]) -> None:
     """Концы прогонов до осей перпендикулярных стен (на месте, по исходным прогонам)."""
     base = [(r.hor, r.axis, r.lo, r.hi, r.thickness) for r in runs]
     for r in runs:
-        for end in ("lo", "hi"):
+        for end, sign in (("lo", -1), ("hi", 1)):
             e = getattr(r, end)
-            best = None
+            near: list[float] = []
+            inside: list[float] = []
             for hor, axis, lo, hi, t in base:
                 if hor == r.hor:
                     continue
@@ -77,10 +78,14 @@ def _extend(runs: list[Run]) -> None:
                     continue
                 if not lo - r.thickness / 2 - END_TOL <= r.axis <= hi + r.thickness / 2 + END_TOL:
                     continue
-                if best is None or abs(axis - e) < abs(best - e):
-                    best = axis
-            if best is not None:
-                setattr(r, end, best)
+                near.append(axis)
+                if abs(axis - e) <= t / 2 + NODE_MM:
+                    inside.append(axis)
+            if inside:
+                # торец в полосе двух стен (одна примыкает сбоку): стена идёт до дальней
+                setattr(r, end, max(inside, key=lambda a: sign * a))
+            elif near:
+                setattr(r, end, min(near, key=lambda a: abs(a - e)))
 
 
 def _clusters(vals: list[float], prefer: set[float]) -> dict[float, float]:

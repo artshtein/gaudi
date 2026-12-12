@@ -211,6 +211,15 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
                 continue
             if hi - lo < WINDOW_MIN or line.covered((lo + hi) / 2):
                 continue
+            # грань соседней параллельной стены, а не рама в разрыве
+            if any(
+                o is not line
+                and o.hor == line.hor
+                and abs(a[1] - o.axis) <= o.thickness / 2 + FACE_GAP
+                and o.covered((lo + hi) / 2)
+                for o in lines
+            ):
+                continue
             if lo < line.pieces[0][0] - GAP[1] or hi > line.pieces[-1][1] + GAP[1]:
                 continue  # таблица или штамп на той же высоте, что стена
             items.append((lo, hi, a[1]))
@@ -276,10 +285,11 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
 
     windows = _windows(prims, lines, k)
     for line, lo, hi, hint in _doors(prims, lines, k):
-        two_lines = any(
-            w[0] is line and w[3] == 2 and _overlaps((lo, hi), (w[1], w[2])) for w in windows
-        )
-        add("balcony_door" if two_lines else "door", line, lo, hi, hint)
+        # дверь в остеклении: балконный блок, проём по всему остеклению
+        glass = [w for w in windows if w[0] is line and _overlaps((lo, hi), (w[1], w[2]))]
+        if glass:
+            lo, hi = min(lo, *(w[1] for w in glass)), max(hi, *(w[2] for w in glass))
+        add("balcony_door" if glass else "door", line, lo, hi, hint)
     for line, lo, hi, _ in windows:
         if not any(_overlaps((lo, hi), t) for t in taken[id(line)]):
             add("window", line, lo, hi, "")

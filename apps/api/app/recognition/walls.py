@@ -7,6 +7,7 @@
 концы стен до осей соседних достраивает сборка. Разрывы в куске это проёмы (задача 4).
 """
 
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import Literal
 
@@ -16,6 +17,7 @@ from app.recognition.types import Prims, Pt
 
 T_MIN, T_MAX = 60, 700  # толщина стены, мм: перегородки в обмерах бывают 65-75
 DARK = 0.8  # заливка стены темнее (яркость 0-1)
+BLACK = 0.1  # заливка темнее: чёрная
 SNAP_MM = 10  # координаты сетки ближе этого склеиваются
 AXIS_MM = 30  # оси ближе: один и тот же кусок
 MIN_LEN = 150  # кусок короче не стена (заглушка, засечка)
@@ -72,14 +74,22 @@ def _snap(vals: list[float]) -> list[float]:
 def wall_polys(prims: Prims, scale: Scale) -> list[list[Pt]]:
     """Контуры стен в мм: тёмная заливка и площадь не меньше MIN_AREA_MM2."""
     k = scale.mm_per_pt
-    out = []
+    by_color: dict[tuple, list[list[Pt]]] = defaultdict(list)
     for p in prims.polys:
         if _brightness(p.fill) >= DARK:
             continue
         mm = [(x * k, y * k) for x, y in p.points]
         if _area(mm) >= MIN_AREA_MM2:
-            out.append(mm)
-    return out
+            by_color[tuple(round(c, 2) for c in p.fill or ())].append(mm)
+    if not by_color:
+        return []
+    area = {c: sum(_area(m) for m in ps) for c, ps in by_color.items()}
+    grey = max((a for c, a in area.items() if _brightness(c) >= BLACK), default=0.0)
+    # стены серые, а чёрным залиты значки (шахта, вентканал); если стены сами чёрные,
+    # серой заливки больше чёрной нет и чёрное остаётся
+    return [
+        m for c, ps in by_color.items() if _brightness(c) >= BLACK or area[c] >= grey for m in ps
+    ]
 
 
 def _runs(flags: list[bool]) -> list[tuple[int, int]]:
