@@ -101,6 +101,16 @@ def shown_plan(
     return out
 
 
+def prepare(ctx: Context, llm: LlmClient) -> tuple[furnish.Furnished, list[str], list[str]]:
+    """Расстановка, электрика, сантехника и отделка: всё, из чего потом строятся тексты.
+    Общая часть generate и образца фикстуры site_texts (cases.texts_sample)."""
+    furnished = furnish.run(ctx, llm)
+    electric_notes = electric.run(ctx, furnished)
+    ctx.design.plumbing = plumbing.place(ctx.model, furnished.plans, ctx.design, ctx.profile)
+    finish_notes = finish.run(ctx, furnished.plans)
+    return furnished, electric_notes, finish_notes
+
+
 def generate(
     package: dict[str, Any], llm: LlmClient, order_id: str | None = None
 ) -> GenerationResult:
@@ -112,10 +122,7 @@ def generate(
         concept_slug=str((package.get("concept") or {}).get("slug", "")),
     )
     ctx = make_context(package, design)
-    furnished = furnish.run(ctx, llm)
-    electric_notes = electric.run(ctx, furnished)
-    design.plumbing = plumbing.place(ctx.model, furnished.plans, design, ctx.profile)
-    finish_notes = finish.run(ctx, furnished.plans)
+    furnished, electric_notes, finish_notes = prepare(ctx, llm)
     fr = field_rect()
     design.elevations, elevation_todo = elevations.run(
         ctx.model, furnished.plans, design, (fr.width / PT_PER_MM, fr.height / PT_PER_MM)

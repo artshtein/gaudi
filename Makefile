@@ -15,7 +15,7 @@ help:
 	@echo "check     линт + типы + тесты бэка и фронта"
 	@echo "e2e       Playwright: сквозной путь клиента"
 	@echo "migrate   применить миграции"
-	@echo "llm-record проверить связь с DeepSeek и записать фикстуру replay"
+	@echo "llm-record проверить связь с DeepSeek и записать фикстуры replay (ONLY=site_texts: одну)"
 	@echo "gen-eval  прогнать генератор на 25 тестовых случаях (out/gen-eval)"
 
 install:
@@ -68,7 +68,7 @@ recog-eval:
 
 
 llm-record:
-	$(API) uv run python scripts/llm_smoke.py
+	$(API) uv run python scripts/llm_smoke.py $(ONLY)
 
 gen-eval:
 	$(API) uv run python scripts/gen_eval.py $(ARGS)

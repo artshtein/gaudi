@@ -194,18 +194,35 @@ def test_cardinal_lowercase_latin_ok() -> None:
 
 
 def test_site_texts_replay_fixture() -> None:
-    """Записанный ответ DeepSeek (make llm-record) проходит проверки и не оставляет псевдонимов."""
+    """Записанный ответ DeepSeek (make llm-record) находится по ключу, проходит проверки
+    и не оставляет псевдонимов. Три разных падения, три разных причины."""
     from app.generator.cases import texts_sample
 
-    ctx, plans = texts_sample()
+    ctx, plans, missing = texts_sample()
+    # расстановка ограничена и временем: под нагрузкой предмет может выпасть, тексты и ключ
+    # тогда другие. Перезаписывать фикстуру в таком состоянии нельзя
+    assert not missing, (
+        f"расстановка demo-2k-54 потеряла предметы (машина под нагрузкой?): {missing}"
+    )
     texts.run(ctx, plans, {}, LlmClient(Settings(llm_provider="none")))
     template = list(ctx.design.site_checks)
 
-    ctx, plans = texts_sample()
+    ctx, plans, _ = texts_sample()
     llm = LlmClient(Settings(llm_provider="replay"))
+    found: list[bool] = []
+    replay = llm._replay
+
+    def spy(key, out):  # type: ignore[no-untyped-def]
+        found.append((llm.fixtures / f"{key}.json").exists())
+        return replay(key, out)
+
+    llm._replay = spy  # type: ignore[method-assign]
     texts.run(ctx, plans, {}, llm)
+    assert found == [True], (
+        "вход site_texts изменился (шаблоны texts или расстановка demo-2k-54): если меняли их, "
+        "перезапишите make llm-record на ненагруженной машине"
+    )
+    assert ctx.design.site_checks != template, "ответ из фикстуры отвергнут проверками _same"
     assert len(ctx.design.site_checks) == len(template)
-    # фикстура нашлась и переписанный текст принят, а не шаблон; иначе make llm-record
-    assert ctx.design.site_checks != template
     text = " ".join([*ctx.design.site_checks, *(n.text for n in ctx.design.notes)])
     assert "Помещение " not in text and "—" not in text
