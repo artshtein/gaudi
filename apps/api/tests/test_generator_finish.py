@@ -219,13 +219,52 @@ def test_accent_in_kitchen_living_not_on_backsplash() -> None:
             )
 
 
-def test_wall_material_first_clause_and_todo() -> None:
-    mat, todo = finish.wall_material({"walls": "краска матовая белая, в спальне песочная"})
-    assert mat == "краска матовая белая" and todo and "в спальне песочная" in todo[0]
-    assert finish.wall_material({"walls": "краска белая и микроцемент серый"}) == (
-        "краска белая и микроцемент серый",
-        [],
+def test_wall_finish_from_catalog_every_concept() -> None:
+    """Каждая концепция каталога задаёт материалы стен данными: подписи без обрывков текста,
+    номера цветов в пределах палитры, у акцента другой код, чем у основных стен."""
+    from pathlib import Path
+
+    import yaml
+
+    from app.core.config import get_settings
+
+    data = yaml.safe_load(
+        (Path(get_settings().packages_dir) / "concepts" / "concepts.yaml").read_text()
     )
+    for c in data["concepts"]:
+        wf = c["wall_finish"]
+        assert 0 <= wf["main_color"] < len(c["palette"]) and 0 <= wf["accent_color"] < len(
+            c["palette"]
+        )
+        main, mc, acc, ac, todo = finish.wall_finish(c)
+        assert todo == []
+        for label in (main, acc):
+            assert (
+                label
+                and " и," not in label
+                and ",," not in label
+                and "акцентная стена" not in label
+            )
+            assert not label.endswith((",", " и"))
+        assert (main, mc) != (acc, ac), c["slug"]  # иначе акцент сольётся с основным кодом
+
+
+def test_wall_finish_fallback_without_block() -> None:
+    main, mc, acc, ac, todo = finish.wall_finish(
+        {
+            "materials": {"walls": "краска белая"},
+            "palette": [{"hex": "#FFFFFF"}, {"hex": "#EEEEEE"}],
+        }
+    )
+    assert main == acc == "краска белая" and mc and ac and mc.hex != ac.hex and todo
+
+
+def test_accent_uses_concept_accent_material() -> None:
+    ctx, _, _ = built("demo-euro2-44", "single_studio")
+    wf = ctx.concept["wall_finish"]
+    acc = [w for w in ctx.design.walls_finish if w.zone == "accent"]
+    want = ctx.concept["palette"][wf["accent_color"]]["hex"]
+    assert acc and all(w.material == wf["accent"] and w.color and w.color.hex == want for w in acc)
 
 
 def test_odd_shaped_room_goes_to_todo() -> None:

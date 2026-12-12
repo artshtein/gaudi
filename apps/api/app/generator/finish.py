@@ -372,7 +372,7 @@ def run(ctx: Any, plans: dict[str, RoomPlan]) -> list[str]:
     d.skirting = skirting(m, plans, d)
     d.ceilings, c_notes = ceilings(m, plans, ctx)
     d.walls_finish = walls(m, plans, d, ctx)
-    _, wall_todo = wall_material((ctx.concept or {}).get("materials", {}))
+    *_, wall_todo = wall_finish(ctx.concept or {})
     d.designer_todo += wall_todo
     d.designer_todo += [
         f"«{p.room.name}»: помещение сложной формы, отделку стен и развёртки сделает дизайнер"
@@ -440,16 +440,33 @@ def counter_spans(plan: RoomPlan, side: Side, design: DesignModel) -> list[tuple
     return _runs(spans)
 
 
-def wall_material(mats: dict[str, Any]) -> tuple[str, list[str]]:
-    """Материал стен для ведомости: первая фраза materials.walls концепции. Если в концепции
-    варианты по комнатам («…, в спальне песочная»), они уходят дизайнеру задачей."""
-    full = str(mats.get("walls") or "краска матовая")
-    main, _, rest = full.partition(",")
-    if not rest.strip():
-        return full, []
-    return main.strip(), [
-        f"в концепции стены с вариантами («{full}»): в ведомость взято «{main.strip()}», варианты по комнатам разнести"
-    ]
+def wall_finish(concept: dict[str, Any]) -> tuple[str, Color | None, str, Color | None, list[str]]:
+    """Материалы и цвета основных и акцентной стен из concept.wall_finish (номера цветов в palette).
+    Без блока берём materials.walls целиком и первый и второй цвет палитры, дизайнеру задача."""
+    palette = concept.get("palette") or []
+    wf = concept.get("wall_finish") or {}
+
+    def color(i: int) -> Color | None:
+        if not palette:
+            return None
+        p = palette[min(max(i, 0), len(palette) - 1)]
+        return Color(hex=p["hex"], code=p.get("code"))
+
+    todo: list[str] = []
+    main = wf.get("main")
+    if not main:
+        main = str((concept.get("materials") or {}).get("walls") or "краска матовая")
+        todo.append(
+            f"у концепции нет разбивки материалов стен, в ведомость взято «{main}»: проверить"
+        )
+    accent = wf.get("accent") or main
+    return (
+        main,
+        color(int(wf.get("main_color", 0))),
+        accent,
+        color(int(wf.get("accent_color", 1))),
+        todo,
+    )
 
 
 def _accent_side(plan: RoomPlan, design: DesignModel) -> Side | None:
@@ -470,11 +487,8 @@ def walls(
 ) -> list[WallFinish]:
     concept = ctx.concept or {}
     mats = concept.get("materials", {})
-    palette = concept.get("palette") or []
-    main_c = Color(hex=palette[0]["hex"], code=palette[0].get("code")) if palette else None
-    acc_c = Color(hex=palette[1]["hex"], code=palette[1].get("code")) if len(palette) > 1 else None
+    wall_mat, main_c, acc_mat, acc_c, _ = wall_finish(concept)
     accents = concept.get("accents", "none") != "none" and acc_c is not None
-    wall_mat, _ = wall_material(mats)
     accent_rooms = tuple(rule("finish", "walls.accent_rooms"))
     counter_h = design.kitchen.counter_h if design.kitchen else 900
     splash_h = _r("walls.backsplash_h")
@@ -512,7 +526,7 @@ def walls(
                             )
                         )
                 if side == accent:
-                    zones.append(("accent", wall_mat, acc_c, 0, L, 0, H))
+                    zones.append(("accent", acc_mat, acc_c, 0, L, 0, H))
                 else:
                     zones.append(("main", wall_mat, main_c, 0, L, 0, H))
             holes = unary_union(openings_on(m, plan, side))
