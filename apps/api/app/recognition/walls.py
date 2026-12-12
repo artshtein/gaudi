@@ -14,7 +14,7 @@ from app.recognition.hatch import hatch_grid
 from app.recognition.scale import Scale
 from app.recognition.types import Prims, Pt
 
-T_MIN, T_MAX = 80, 700  # толщина стены, мм
+T_MIN, T_MAX = 60, 700  # толщина стены, мм: перегородки в обмерах бывают 65-75
 DARK = 0.8  # заливка стены темнее (яркость 0-1)
 SNAP_MM = 10  # координаты сетки ближе этого склеиваются
 AXIS_MM = 30  # оси ближе: один и тот же кусок
@@ -279,16 +279,25 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
                 grown = True
 
     def abuts(k: int) -> bool:
-        """Торец куска упирается в другую стену (перегородка), а не висит у стены (щит)."""
+        """Торец куска упирается в другую стену (перегородка), а не висит у стены (щит).
+        Ячейка Т-узла не входит ни в одну полосу, поэтому смотрим и саму заливку за торцами:
+        стена между двумя стенами (лоджия) упирается обоими, значок у стены только одним."""
         c = cands[k]
-        for end in (c.a, c.b):
-            for m, r in enumerate(rects):
-                if owners[m] != owners[k] and (
-                    r[0] - TOUCH_MM <= end[0] <= r[2] + TOUCH_MM
-                    and r[1] - TOUCH_MM <= end[1] <= r[3] + TOUCH_MM
-                ):
-                    return True
-        return False
+        hor = c.a[1] == c.b[1]
+        both = True
+        for end, sign in ((min(c.a, c.b), -1), (max(c.a, c.b), 1)):
+            d = sign * TOUCH_MM
+            beyond = (end[0] + d, end[1]) if hor else (end[0], end[1] + d)
+            both = both and any(m != owners[k] and _inside(beyond, p) for m, p in enumerate(polys))
+        if both:
+            return True
+        return any(
+            owners[m] != owners[k]
+            and r[0] - TOUCH_MM <= end[0] <= r[2] + TOUCH_MM
+            and r[1] - TOUCH_MM <= end[1] <= r[3] + TOUCH_MM
+            for end in (c.a, c.b)
+            for m, r in enumerate(rects)
+        )
 
     def collinear(k: int) -> bool:
         """Простенок между окнами: та же ось и толщина, что у соседнего куска через проём."""
