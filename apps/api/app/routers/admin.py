@@ -359,15 +359,27 @@ def hard_list(d: Design) -> list[HardViolationOut]:
     ]
 
 
+def preview_titles(d: Design) -> list[str]:
+    """Подписи превью по штампам листов: номера комплекта идут с пропусками (D-049)."""
+    titles = [str(t) for t in d.report.get("page_titles") or []]
+    n = len(d.previews or [])
+    if len(titles) != n:  # отчёт до G7 или превью не сохранились: подписываем страницами
+        return [f"Страница {i}" for i in range(1, n + 1)]
+    return titles
+
+
 def _version_out(d: Design) -> DesignVersionOut:
+    base = f"/api/v1/admin/orders/{d.order_id}/design/{d.version}"
     return DesignVersionOut(
         id=d.id,
         version=d.version,
         status=d.status,  # type: ignore[arg-type]
         author=d.author,  # type: ignore[arg-type]
         report=d.report,
-        pdf_url=storage.presign_get(d.pdf_key) if d.pdf_key else None,
-        previews=[storage.presign_get(k) for k in d.previews or []],
+        # постоянные ссылки: роут каждый раз даёт свежую подписанную, проверка может идти часами
+        pdf_url=f"{base}/pdf" if d.pdf_key else None,
+        previews=[f"{base}/previews/{n}" for n in range(1, len(d.previews or []) + 1)],
+        preview_titles=preview_titles(d),
         hard=hard_list(d),
         soft=[str(x) for x in d.report.get("soft") or []],
         designer_todo=[str(x) for x in d.report.get("designer_todo") or []],
@@ -443,6 +455,28 @@ def order_design(order_id: uuid.UUID, staff: Staff, db: DB) -> OrderDesignOut:
     """Проверка проекта: статус заказа, последняя версия, превью, отчёт проверок."""
     del staff
     return _order_design(db, _order(db, order_id))
+
+
+def _redirect(key: str) -> Response:
+    return Response(status_code=302, headers={"Location": storage.presign_get(key)})
+
+
+@router.get("/orders/{order_id}/design/{version}/pdf", responses=ERR, status_code=302)
+def design_pdf(order_id: uuid.UUID, version: int, staff: Staff, db: DB) -> Response:
+    del staff
+    d = _version(db, _order(db, order_id), version)
+    if not d.pdf_key:
+        raise not_found("PDF нет")
+    return _redirect(d.pdf_key)
+
+
+@router.get("/orders/{order_id}/design/{version}/previews/{n}", responses=ERR, status_code=302)
+def design_preview(order_id: uuid.UUID, version: int, n: int, staff: Staff, db: DB) -> Response:
+    del staff
+    d = _version(db, _order(db, order_id), version)
+    if not 1 <= n <= len(d.previews or []):
+        raise not_found("Превью нет")
+    return _redirect(d.previews[n - 1])
 
 
 @router.patch("/orders/{order_id}/design/{version}", responses=ERR)

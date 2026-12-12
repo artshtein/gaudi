@@ -135,7 +135,10 @@ def generate(
     # «Лист 5 из 31»: номер как в ведомости, «из» по последнему номеру комплекта (D-036, D-049)
     total = max(int(str(s["number"]).split("-")[-1]) for s in plan)
 
+    stamps: list[str] = []  # штамп каждой страницы по порядку: подписи превью в админке
+
     def meta(n: int, t: str, scale: int | None = None) -> SheetMeta:
+        stamps.append(f"Лист {n}. {t}")
         return SheetMeta(n, total, t, scale, ctx.code, concept_name, ctx.date)
 
     title.render(doc, ctx, meta(1, title.TITLE))
@@ -202,6 +205,8 @@ def generate(
     report = {
         "generator_version": design.generator.version,
         "pages": page_count,
+        # лист рисует одну страницу; если это нарушат, подписи превью станут «Страница N»
+        "page_titles": stamps if len(stamps) == page_count else [],
         "sheets": [
             {"number": s["number"], "title": s["title"], "rendered": s["rendered"]} for s in plan
         ],

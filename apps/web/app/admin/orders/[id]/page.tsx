@@ -40,7 +40,7 @@ export default function OrderReview({ params }: { params: Promise<{ id: string }
           ← Заказы
         </Link>
         <h1 className="text-xl font-medium">Проверка проекта</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground" aria-live="polite">
           Статус: <span data-status={v.order_status}>{ORDER_STATUS[v.order_status]}</span>
           {v.delivered_at && <> · отправлен клиенту {fmtDate(v.delivered_at)}</>}
         </p>
@@ -71,8 +71,8 @@ function JobState({ view }: { view: View }) {
       <Alert variant="destructive">
         <AlertTitle>Генерация не удалась</AlertTitle>
         <AlertDescription>
-          {view.job?.error ?? "Причина неизвестна"}
-          {view.design && ". Прошлую версию можно отправить клиенту."}
+          <p>{view.job?.error ?? "Причина неизвестна"}</p>
+          {view.design && <p>Прошлую версию можно отправить клиенту.</p>}
         </AlertDescription>
       </Alert>
     )
@@ -101,7 +101,9 @@ function DesignReview({ view, design }: { view: View; design: Design }) {
   const patch = usePatchDesign(view.order_id, design.version)
   const approve = useApproveDesign(view.order_id, design.version)
   const [note, setNote] = useState(design.note)
-  useEffect(() => setNote(design.note), [design.note, design.version])
+  const [confirm, setConfirm] = useState(false)
+  // новая версия: заметка своя; несохранённый текст старой версии не переносим молча
+  useEffect(() => setNote(design.note), [design.version]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const locked = design.status === "approved" || CLOSED.includes(view.order_status)
   const open = design.hard.filter((h) => !h.acknowledged)
@@ -145,12 +147,14 @@ function DesignReview({ view, design }: { view: View; design: Design }) {
                 {/* eslint-disable-next-line @next/next/no-img-element -- presigned URL, next/image не нужен */}
                 <img
                   src={src}
-                  alt={`Лист ${i + 1}`}
+                  alt={design.preview_titles[i] ?? `Страница ${i + 1}`}
                   loading="lazy"
                   className="aspect-[1.41] w-full rounded border object-contain"
                 />
               </a>
-              <p className="mt-1 text-xs text-muted-foreground">Лист {i + 1}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {design.preview_titles[i] ?? `Страница ${i + 1}`}
+              </p>
             </li>
           ))}
         </ul>
@@ -168,6 +172,7 @@ function DesignReview({ view, design }: { view: View; design: Design }) {
               <li key={h.key} className="flex items-start gap-3 rounded-lg border p-3 text-sm">
                 <Checkbox
                   id={`ack-${h.key}`}
+                  aria-describedby={`hard-${h.key}`}
                   checked={h.acknowledged}
                   disabled={locked || patch.isPending}
                   onCheckedChange={(on) => ack(h.key, Boolean(on))}
@@ -176,9 +181,8 @@ function DesignReview({ view, design }: { view: View; design: Design }) {
                   <Label htmlFor={`ack-${h.key}`} className="font-normal">
                     Решит дизайнер
                   </Label>
-                  <p>
-                    <b>{h.code}</b>
-                    {h.room_id && <> · {h.room_id}</>}: {h.text}
+                  <p id={`hard-${h.key}`}>
+                    <b>{h.code}</b>: {h.text}
                   </p>
                 </div>
               </li>
@@ -225,17 +229,30 @@ function DesignReview({ view, design }: { view: View; design: Design }) {
               Отметьте жёсткие нарушения, которые решит дизайнер, или перегенерируйте проект.
             </p>
           )}
-          <Button
-            disabled={!canApprove || approve.isPending}
-            onClick={() =>
-              approve.mutate(undefined, {
-                onSuccess: () => toast.success("Проект отправлен клиенту"),
-                onError: (e) => toast.error(errorMessage(e)),
-              })
-            }
-          >
-            Одобрить и отправить
-          </Button>
+          {confirm ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm">Клиент сразу получит PDF, изменить будет нельзя.</span>
+              <Button
+                disabled={approve.isPending}
+                onClick={() =>
+                  approve.mutate(undefined, {
+                    onSuccess: () => toast.success("Проект отправлен клиенту"),
+                    onError: (e) => toast.error(errorMessage(e)),
+                    onSettled: () => setConfirm(false),
+                  })
+                }
+              >
+                Да, отправить
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirm(false)}>
+                Не отправлять
+              </Button>
+            </div>
+          ) : (
+            <Button disabled={!canApprove} onClick={() => setConfirm(true)}>
+              Одобрить и отправить
+            </Button>
+          )}
         </div>
       )}
     </div>

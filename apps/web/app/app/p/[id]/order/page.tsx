@@ -6,7 +6,6 @@ import { use, useEffect } from "react"
 
 import { ErrorState, LoadingState } from "@/components/screen-states"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { useMe } from "@/features/auth/model/hooks"
 import { useOrder } from "@/features/order/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
 
@@ -14,7 +13,6 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const { id } = use(params)
   const router = useRouter()
   const q = useOrder(id)
-  const { data: me } = useMe()
   const missing = q.error instanceof ApiError && q.error.status === 404
 
   useEffect(() => {
@@ -41,7 +39,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
           </a>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Файла здесь нет. Напишите нам, и мы пришлём проект.
+            Файл проекта пока не прикреплён. Он появится здесь, как только мы его загрузим.
           </p>
         )}
         <p className="text-sm text-muted-foreground">
@@ -58,7 +56,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
     return (
       <section className="max-w-xl space-y-4">
         <h2 className="text-xl font-medium">Заказ отменён</h2>
-        <p>Если это ошибка, напишите нам, и мы разберёмся.</p>
+        <p>Проект по этому заказу делать не будем. Чтобы заказать снова, создайте новый проект.</p>
         <p className="text-sm text-muted-foreground">Заказ принят {created}.</p>
         <Button variant="outline" render={<Link href="/app" />}>
           К моим проектам
@@ -70,8 +68,8 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
     <section className="max-w-xl space-y-4">
       <h2 className="text-xl font-medium">Команда готовит ваш проект</h2>
       <p>
-        Мы напишем на {me?.email ? <b>{me.email}</b> : "вашу почту"}, когда проект будет готов.
-        Ничего делать не нужно, страницу можно закрыть.
+        Когда проект будет готов, он появится на этой странице. Ничего делать не нужно, страницу
+        можно закрыть.
       </p>
       <p className="text-sm text-muted-foreground">Заказ принят {created}.</p>
       <Button variant="outline" render={<Link href="/app" />}>

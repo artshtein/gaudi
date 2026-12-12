@@ -85,13 +85,14 @@ test("сквозной путь: заказ, проверка в админке,
   await row.getByRole("link", { name: "Проверка" }).click()
   await expect(op.page.getByRole("heading", { name: "Проверка проекта" })).toBeVisible()
   await expect(op.page.getByRole("heading", { name: /^Версия 1 из 1/ })).toBeVisible()
-  const sheet = op.page.getByRole("img", { name: "Лист 1", exact: true })
+  const sheet = op.page.getByRole("img", { name: /^Лист 1\. / })
   await expect(sheet).toBeVisible()
   await expect // превью грузится по подписанной ссылке
     .poll(() => sheet.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth))
     .toBeGreaterThan(0)
   const send = op.page.getByRole("button", { name: "Одобрить и отправить" })
   const hard = op.page.getByRole("checkbox", { name: "Решит дизайнер" })
+  expect(await hard.count()).toBeGreaterThan(0) // демо-квартира без LLM даёт нарушения NEED
   for (let i = 0; i < (await hard.count()); i++) {
     await expect(send).toBeDisabled()
     await hard.nth(i).click()
@@ -99,6 +100,10 @@ test("сквозной путь: заказ, проверка в админке,
   }
   await shot(op.page, "admin-review", testInfo.project.name)
   await send.click()
+  await op.page.getByRole("button", { name: "Не отправлять" }).click()
+  await expect(op.page.locator("[data-status]")).toHaveText("На проверке")
+  await send.click()
+  await op.page.getByRole("button", { name: "Да, отправить" }).click()
   await expect(op.page.locator("[data-status]")).toHaveText("Выдан клиенту")
   await expect(send).toHaveCount(0)
 
@@ -107,7 +112,7 @@ test("сквозной путь: заказ, проверка в админке,
   await expect(page.getByRole("heading", { name: "Проект готов" })).toBeVisible()
   const pdf = page.getByText("Скачать проект (PDF)")
   const href = await pdf.getAttribute("href")
-  expect(href).toContain(`/api/v1/files/designs/${o1.id}/v1.pdf`)
+  expect(href).toBe(`/api/v1/projects/${projectId}/order/pdf`) // постоянная ссылка
   const file = await page.request.get(href!)
   expect(file.status()).toBe(200)
   expect(file.headers()["content-type"]).toBe("application/pdf")

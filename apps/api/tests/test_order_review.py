@@ -28,7 +28,16 @@ def test_design_view_for_review(client, make_client, s3) -> None:
     d = op.get(f"{API}/admin/orders/{oid}/design").json()
     assert d["order_status"] == "review" and d["delivered_at"] is None
     v = d["design"]
-    assert len(v["previews"]) == v["report"]["pages"] and v["previews"][0].startswith("http")
+    assert len(v["previews"]) == v["report"]["pages"] == len(v["preview_titles"])
+    assert v["preview_titles"][0].startswith("Лист 1. ")
+    # постоянная ссылка: роут отдаёт свежую подписанную на файл в S3
+    r = op.get(v["previews"][0], follow_redirects=False)
+    assert r.status_code == 302 and "/p01.png" in r.headers["location"]
+    r = op.get(v["pdf_url"], follow_redirects=False)
+    assert r.status_code == 302 and "/v1.pdf" in r.headers["location"]
+    assert client.get(v["pdf_url"], follow_redirects=False).status_code == 403
+    assert client.get(v["previews"][0], follow_redirects=False).status_code == 403
+    assert op.get(f"{API}/admin/orders/{oid}/design/1/previews/999").status_code == 404
     assert v["hard"] == [
         {
             "key": "H5:r1",

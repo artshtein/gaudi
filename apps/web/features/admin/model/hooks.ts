@@ -161,13 +161,14 @@ export function useOrderDesign(orderId: string) {
   })
 }
 
-function useOrderMutation<T>(orderId: string, fn: (v: T) => Promise<unknown>) {
+function useOrderMutation<T>(orderId: string, fn: (v: T) => Promise<Schemas["OrderDesignOut"]>) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin", "order-design", orderId] })
-      qc.invalidateQueries({ queryKey: ["admin", "orders"] })
+    // ответ мутации сразу в кэш: флажки и кнопки не оживают со старыми данными до refetch
+    onSuccess: (data) => {
+      qc.setQueryData(["admin", "order-design", orderId], data)
+      return qc.invalidateQueries({ queryKey: ["admin", "orders"] })
     },
   })
 }
