@@ -398,6 +398,14 @@ class AdminTemplateIn(BaseModel):
     published: bool = False
 
 
+class TemplateWorkspaceIn(BaseModel):
+    reset: bool = False  # начать заново: черновик снова равен шаблону
+
+
+class TemplateWorkspaceOut(BaseModel):
+    project_id: uuid.UUID
+
+
 class AdminTemplatePatch(BaseModel):
     source_project_id: uuid.UUID | None = None
     city: City | None = None

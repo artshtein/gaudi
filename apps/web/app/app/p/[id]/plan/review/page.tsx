@@ -47,7 +47,12 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const warnings = issues.filter((i) => i.level === "warning").length
 
   const onConfirm = async () => {
-    await save()
+    let ok = await save()
+    if (ok && useEditor.getState().dirty) ok = await save() // правили во время сохранения
+    if (!ok || useEditor.getState().dirty) {
+      toast.error("Не получилось сохранить план. Попробуйте ещё раз")
+      return
+    }
     const v = useEditor.getState().version
     confirm.mutate(v, {
       onSuccess: () => {

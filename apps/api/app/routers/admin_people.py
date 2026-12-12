@@ -12,7 +12,16 @@ from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import QueryableAttribute
 
 from app.core.errors import not_found
-from app.db.models import BriefAnswers, Concept, ConceptSelection, Event, Order, Project, User
+from app.db.models import (
+    BriefAnswers,
+    Concept,
+    ConceptSelection,
+    Event,
+    Order,
+    Project,
+    User,
+    ZhkTemplate,
+)
 from app.deps import DB
 from app.domain import funnel
 from app.domain.brief.config import questions
@@ -42,6 +51,14 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 MAX_USERS, MAX_PROJECTS, MAX_EVENTS, MAX_BRIEF = 100, 200, 200, 500
 
 
+def _not_workspace() -> ColumnElement[bool]:
+    """Черновики правки шаблонов (D-058) служебные: в списках людей и проектов их нет."""
+    ws = select(ZhkTemplate.workspace_project_id).where(
+        ZhkTemplate.workspace_project_id.is_not(None)
+    )
+    return Project.id.not_in(ws)
+
+
 def _like(col: QueryableAttribute[Any], q: str) -> ColumnElement[bool]:
     """Подстрока без учёта регистра; % и _ в запросе обычные символы. Кириллицу lower()
     приводит в Postgres (локаль UTF-8), SQLite в тестах только латиницу."""
@@ -55,7 +72,7 @@ def users(staff: Staff, db: DB, q: str = "") -> list[AdminUserOut]:
     del staff
     n = (
         select(func.count(Project.id))
-        .where(Project.user_id == User.id)
+        .where(Project.user_id == User.id, _not_workspace())
         .correlate(User)
         .scalar_subquery()
     )
@@ -95,7 +112,7 @@ def projects(
     user_id: uuid.UUID | None = None,
 ) -> list[AdminProjectRow]:
     del staff
-    stmt = select(Project, User).join(User, User.id == Project.user_id)
+    stmt = select(Project, User).join(User, User.id == Project.user_id).where(_not_workspace())
     if q.strip():
         s = q.strip()
         stmt = stmt.where(

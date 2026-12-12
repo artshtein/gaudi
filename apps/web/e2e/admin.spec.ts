@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { confirmTemplatePlan, operatorPage, signUpWithProject } from "./helpers"
+import { confirmTemplatePlan, operatorPage, shot, signUpWithProject } from "./helpers"
 
 const H = { "x-gaudi-csrf": "1" }
 // PNG 1×1: план-картинка для очереди инженера
@@ -110,5 +110,36 @@ test("шаблоны ЖК и заявки на обмер", async ({ page, brows
   await row.getByRole("button", { name: "Снять с публикации" }).click()
   await expect(row).toContainText("Скрыт")
   expect(await (await page.request.get(q)).json()).toHaveLength(0)
+
+  // правка геометрии шаблона через черновик (D-058)
+  await row.getByRole("link", { name: "Править план" }).click()
+  await expect(op.page.getByRole("heading", { name: `План шаблона: ${zhk}` })).toBeVisible()
+  await expect(op.page.getByRole("application", { name: "Редактор плана квартиры" })).toBeVisible()
+  await shot(op.page, "admin-template-plan", test.info().project.name)
+  await op.page.getByRole("button", { name: "Начать заново", exact: true }).click()
+  await op.page.getByRole("button", { name: "Да, начать заново" }).click()
+  // exact: иначе локатор совпадёт и с «Да, начать заново» до перезагрузки плана
+  await expect(op.page.getByRole("button", { name: "Начать заново", exact: true })).toBeVisible()
+  // правка и сразу «Сохранить в шаблон», не дожидаясь автосохранения: правка в шаблоне
+  const ceiling = op.page.getByLabel("Высота потолка от чернового пола")
+  await ceiling.fill("2850")
+  await ceiling.press("Enter")
+  await expect(op.page.getByText("Есть несохранённые изменения")).toBeVisible()
+  await op.page.getByRole("button", { name: "Сохранить в шаблон" }).click()
+  await expect(op.page).toHaveURL(/\/admin\/templates$/)
+  await expect(op.page.getByText("План шаблона обновлён")).toBeVisible()
+  const tid = (await row.getByRole("link", { name: "Править план" }).getAttribute("href"))!.split(
+    "/",
+  )[3]
+  const ws = await (
+    await op.page.request.post(`/api/v1/admin/templates/${tid}/workspace`, {
+      headers: H,
+      data: { reset: true },
+    })
+  ).json()
+  const saved = await (
+    await op.page.request.get(`/api/v1/admin/projects/${ws.project_id}/apartment`)
+  ).json()
+  expect(saved.model.meta.ceiling_height).toBe(2850)
   await op.close()
 })

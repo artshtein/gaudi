@@ -90,6 +90,34 @@ export function usePatchTemplate() {
   })
 }
 
+/** Черновик правки шаблона (D-058): запрос идемпотентен, поэтому зовём его при открытии. */
+export function useTemplateWorkspace(templateId: string) {
+  return useQuery({
+    queryKey: ["admin", "template-workspace", templateId],
+    queryFn: () =>
+      call(() =>
+        api.POST("/api/v1/admin/templates/{template_id}/workspace", {
+          params: { path: { template_id: templateId } },
+          body: { reset: false },
+        }),
+      ),
+    refetchOnWindowFocus: false,
+    retry: false,
+  })
+}
+
+export function useResetTemplateWorkspace(templateId: string) {
+  return useMutation({
+    mutationFn: () =>
+      call(() =>
+        api.POST("/api/v1/admin/templates/{template_id}/workspace", {
+          params: { path: { template_id: templateId } },
+          body: { reset: true },
+        }),
+      ),
+  })
+}
+
 export function useAdminOrders(status: string) {
   return useQuery({
     queryKey: ["admin", "orders", status],
