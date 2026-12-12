@@ -792,11 +792,51 @@ export interface paths {
         };
         /**
          * Order Design
-         * @description Проект заказа: статус генерации, последняя версия, ссылка на PDF.
+         * @description Проверка проекта: статус заказа, последняя версия, превью, отчёт проверок.
          */
         get: operations["order_design"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/design/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Design
+         * @description Заметка и отметки «решит дизайнер» у жёстких нарушений этой версии.
+         */
+        patch: operations["patch_design"];
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/design/{version}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Design
+         * @description «Одобрить и отправить»: последняя версия без неотмеченных жёстких нарушений уходит клиенту.
+         */
+        post: operations["approve_design"];
         delete?: never;
         options?: never;
         head?: never;
@@ -926,8 +966,11 @@ export interface components {
             project_title: string;
             /** City */
             city: string;
-            /** Status */
-            status: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "generating" | "review" | "approved" | "delivered" | "failed" | "cancelled";
             /**
              * Created At
              * Format: date-time
@@ -1297,6 +1340,13 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** DesignPatchIn */
+        DesignPatchIn: {
+            /** Note */
+            note?: string | null;
+            /** Acknowledged */
+            acknowledged?: string[] | null;
+        };
         /** DesignVersionOut */
         DesignVersionOut: {
             /**
@@ -1322,6 +1372,16 @@ export interface components {
             };
             /** Pdf Url */
             pdf_url: string | null;
+            /** Previews */
+            previews: string[];
+            /** Hard */
+            hard: components["schemas"]["HardViolationOut"][];
+            /** Soft */
+            soft: string[];
+            /** Designer Todo */
+            designer_todo: string[];
+            /** Note */
+            note: string;
             /**
              * Created At
              * Format: date-time
@@ -1455,6 +1515,23 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HardViolationOut
+         * @description Жёсткое нарушение (docs/GENERATOR.md 6.1): выдачу останавливает, пока не отмечено
+         *     «решит дизайнер». key = «код:помещение», по нему отметка.
+         */
+        HardViolationOut: {
+            /** Key */
+            key: string;
+            /** Code */
+            code: string;
+            /** Room Id */
+            room_id: string;
+            /** Text */
+            text: string;
+            /** Acknowledged */
+            acknowledged: boolean;
+        };
         /** Highlight */
         Highlight: {
             /** Title */
@@ -1580,7 +1657,7 @@ export interface components {
         };
         /**
          * OrderDesignOut
-         * @description Проект заказа для админки: последняя задача генерации и последняя версия проекта.
+         * @description Проект заказа для админки: статус, последняя задача генерации и последняя версия.
          */
         OrderDesignOut: {
             /**
@@ -1588,6 +1665,13 @@ export interface components {
              * Format: uuid
              */
             order_id: string;
+            /**
+             * Order Status
+             * @enum {string}
+             */
+            order_status: "queued" | "generating" | "review" | "approved" | "delivered" | "failed" | "cancelled";
+            /** Delivered At */
+            delivered_at: string | null;
             job: components["schemas"]["GenerationJobOut"] | null;
             design: components["schemas"]["DesignVersionOut"] | null;
             /** Versions */
@@ -4632,6 +4716,132 @@ export interface operations {
             header?: never;
             path: {
                 order_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDesignOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    patch_design: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                version: number;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderDesignOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approve_design: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                version: number;
             };
             cookie?: {
                 gaudi_at?: string | null;

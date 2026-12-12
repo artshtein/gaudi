@@ -1,4 +1,4 @@
-"""order statuses previews: статусы заказа G7, превью листов, время выдачи
+"""order statuses previews: статусы заказа G7, превью листов, проверка, время выдачи
 
 Revision ID: 0004
 Revises: 0003
@@ -23,6 +23,8 @@ OLD_TO_NEW = {"in_work": "review", "done": "delivered"}
 
 def upgrade() -> None:
     op.add_column("designs", sa.Column("previews", JSON, nullable=False, server_default="[]"))
+    op.add_column("designs", sa.Column("note", sa.Text(), nullable=False, server_default=""))
+    op.add_column("designs", sa.Column("acknowledged", JSON, nullable=False, server_default="[]"))
     op.add_column("orders", sa.Column("delivered_at", sa.DateTime(timezone=True), nullable=True))
     for old, new in OLD_TO_NEW.items():
         op.execute(
@@ -30,6 +32,8 @@ def upgrade() -> None:
                 old=old, new=new
             )
         )
+    # заказы до генератора закрывали вручную: время выдачи неизвестно, ставим время заказа
+    op.execute("UPDATE orders SET delivered_at = created_at WHERE status = 'delivered'")
 
 
 def downgrade() -> None:
@@ -45,4 +49,6 @@ def downgrade() -> None:
         )
     )
     op.drop_column("orders", "delivered_at")
+    op.drop_column("designs", "acknowledged")
+    op.drop_column("designs", "note")
     op.drop_column("designs", "previews")

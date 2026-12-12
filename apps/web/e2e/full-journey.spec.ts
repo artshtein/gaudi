@@ -68,12 +68,16 @@ test("сквозной путь до заказа и заказ в админк�
   )
   const pkg = await (await op.page.request.get(`/api/v1/admin/orders/${o1.id}/package`)).json()
   expect(pkg.package_version).toBe("1.0")
-  await expect(row.getByLabel("Статус заказа")).toHaveText("В очереди")
+  await expect(row.locator("[data-status]")).toHaveText("В очереди")
   await op.page.getByLabel("Фильтр").selectOption("queued")
   await expect(row).toBeVisible()
   await row.getByRole("button", { name: "Отменить заказ" }).click()
+  await row.getByRole("button", { name: "Не отменять" }).click() // без подтверждения не отменяем
+  await expect(row.locator("[data-status]")).toHaveText("В очереди")
+  await row.getByRole("button", { name: "Отменить заказ" }).click()
+  await row.getByRole("button", { name: "Да, отменить" }).click()
   await expect(row).toHaveCount(0) // ушёл из фильтра «В очереди»
   await op.page.getByLabel("Фильтр").selectOption("cancelled")
-  await expect(row.getByLabel("Статус заказа")).toHaveText("Отменён")
+  await expect(row.locator("[data-status]")).toHaveText("Отменён")
   await op.close()
 })

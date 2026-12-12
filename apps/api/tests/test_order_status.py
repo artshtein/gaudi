@@ -71,6 +71,8 @@ def test_failed_generation_then_regenerate(client, make_client, monkeypatch) -> 
     monkeypatch.setattr(storage, "put_bytes", boom)
     generation.run(str(_jobs(oid)[0].id))
     assert _order(oid).status == "failed"
+    d = op.get(f"{API}/admin/orders/{oid}/design").json()
+    assert d["order_status"] == "failed" and "S3 недоступно" in d["job"]["error"]
     assert client.get(f"{API}/admin/orders/{oid}/design").status_code == 403
     assert op.post(f"{API}/admin/orders/{oid}/regenerate").status_code == 200
     assert _order(oid).status == "generating"
@@ -90,6 +92,9 @@ def test_no_regenerate_after_delivery_and_manual_cancel_only(client, make_client
     r = op.patch(f"{API}/admin/orders/{oid}", json={"status": "review"})
     assert r.status_code == 422
     assert op.patch(f"{API}/admin/orders/{oid}", json={"status": "cancelled"}).status_code == 409
+    assert (
+        client.patch(f"{API}/admin/orders/{oid}", json={"status": "cancelled"}).status_code == 403
+    )
 
 
 def test_cancel_queued_order_and_worker_skips(client, make_client, s3) -> None:
@@ -132,3 +137,58 @@ def test_migration_maps_old_statuses(tmp_path, monkeypatch) -> None:
     with eng.begin() as c:
         got = sorted(r[0] for r in c.execute(sa.text("SELECT status FROM orders")))
     assert got == ["cancelled", "delivered", "queued", "review"]
+
+
+def test_cancel_during_generation_kept(client, make_client, s3, monkeypatch) -> None:
+    """Отмена, пока генерация идёт минутами, не затирается статусом review."""
+    oid, op = _ordered(client, make_client)
+    real = generation.generate
+
+    def slow(*a, **kw):
+        r = op.patch(f"{API}/admin/orders/{oid}", json={"status": "cancelled"})
+        assert r.status_code == 200
+        return real(*a, **kw)
+
+    monkeypatch.setattr(generation, "generate", slow)
+    generation.run(str(_jobs(oid)[0].id))
+    assert _order(oid).status == "cancelled"
+    assert op.post(f"{API}/admin/orders/{oid}/regenerate").status_code == 409
+
+
+def test_unknown_status_fails_job_not_worker(client, make_client) -> None:
+    oid, _ = _ordered(client, make_client)
+    with session_scope() as db:
+        o = db.get(Order, uuid.UUID(oid))
+        assert o is not None
+        o.status = "in_work"  # старое значение, воркер раньше миграции
+    generation.run(str(_jobs(oid)[0].id))  # не бросает
+    job = _jobs(oid)[0]
+    assert job.status == "failed" and "in_work" in (job.error or "")
+
+
+def test_stale_job_does_not_block_regenerate(client, make_client) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    oid, op = _ordered(client, make_client)
+    assert op.post(f"{API}/admin/orders/{oid}/regenerate").status_code == 409  # свежая в очереди
+    with session_scope() as db:
+        job = db.get(type(_jobs(oid)[0]), _jobs(oid)[0].id)
+        assert job is not None
+        job.status, job.started_at = "running", datetime.now(UTC) - timedelta(hours=1)
+    r = op.post(f"{API}/admin/orders/{oid}/regenerate")
+    assert r.status_code == 200
+    jobs = _jobs(oid)
+    assert jobs[0].status == "failed" and "зависла" in (jobs[0].error or "") and len(jobs) == 2
+
+
+def test_preview_failure_keeps_design(client, make_client, s3, monkeypatch) -> None:
+    oid, op = _ordered(client, make_client)
+
+    def boom(*a, **kw):
+        raise RuntimeError("диск полон")
+
+    monkeypatch.setattr(generation, "save_previews", boom)
+    generation.run(str(_jobs(oid)[0].id))
+    d = op.get(f"{API}/admin/orders/{oid}/design").json()
+    assert d["order_status"] == "review" and d["design"]["previews"] == []
+    assert any("Превью листов не сохранились" in x for x in d["design"]["soft"])
