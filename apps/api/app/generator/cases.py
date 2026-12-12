@@ -107,3 +107,17 @@ def review_sample() -> tuple[Any, list[Any]]:
     plan = next(p for p in plans.values() if p.room.type == "bedroom")
     variants = place_room(plan, items[plan.room.id], room_passage(plan, ctx.profile), 8, 5, 42)
     return plan, variants
+
+
+def texts_sample() -> tuple[Any, dict[str, Any], list[Any]]:
+    """demo-2k-54 после расстановки без LLM: эталон для фикстуры site_texts (make llm-record).
+    Контекст, планы комнат и что не поместилось; в LLM уходят шаблонные тексты с псевдонимами."""
+    from app.core.config import Settings
+    from app.generator.context import make_context
+    from app.generator.design import empty_design
+    from app.generator.pipeline import prepare
+    from app.llm.client import LlmClient
+
+    ctx = make_context(build_case("demo-2k-54", "couple_euro2"), empty_design("case", 1, 1, ""))
+    furnished, _, _ = prepare(ctx, LlmClient(Settings(llm_provider="none")))
+    return ctx, furnished.plans, furnished.missing

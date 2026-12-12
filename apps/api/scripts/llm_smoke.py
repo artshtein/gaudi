@@ -1,4 +1,5 @@
-"""Проверка связи с DeepSeek и запись фикстур replay (make llm-record): смоук и ревью расстановки.
+"""Проверка связи с DeepSeek и запись фикстур replay (make llm-record): смоук, ревью расстановки
+и тексты листа 31 (site_texts).
 
 Нужен DEEPSEEK_API_KEY в apps/api/.env. Данные вымышленные, без ПДн.
 """
@@ -11,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 from pydantic import BaseModel
 
 from app.core.config import get_settings
-from app.generator import review
-from app.generator.cases import review_sample
+from app.generator import review, texts
+from app.generator.cases import review_sample, texts_sample
 from app.llm.client import LlmClient
 
 
@@ -21,12 +22,24 @@ class WallPick(BaseModel):
     why: str
 
 
-def main() -> int:
-    s = get_settings().model_copy(update={"llm_provider": "deepseek", "llm_record": True})
-    if not s.deepseek_api_key:
-        print("нет DEEPSEEK_API_KEY в apps/api/.env")
+def _site_texts(c: LlmClient) -> int:
+    """Фикстура переписывания текстов листа 31: шаблоны demo-2k-54 с псевдонимами помещений."""
+    ctx, plans, missing = texts_sample()
+    if missing:
+        print("расстановка потеряла предметы, машина под нагрузкой? Запись отменена:", missing)
         return 1
-    c = LlmClient(s)
+    texts.run(ctx, plans, {}, LlmClient(c.s.model_copy(update={"llm_provider": "none"})))
+    template = list(ctx.design.site_checks)
+    ctx, plans, _ = texts_sample()
+    texts.run(ctx, plans, {}, c)
+    ok = ctx.design.site_checks != template
+    print(
+        f"тексты листа 31: {'приняты' if ok else 'отвергнуты, фикстура бесполезна'}", c.used_tokens
+    )
+    return 0 if ok else 1
+
+
+def _smoke(c: LlmClient) -> int:
     ans = c.ask(
         "smoke_bed_wall",
         "fast",
@@ -44,13 +57,32 @@ def main() -> int:
         WallPick,
     )
     print(ans, f"токенов {c.used_tokens}")
-    if not ans or ans.wall not in {"w_left", "w_window", "w_door"}:
-        return 1
-    # фикстура ревью расстановки: спальня demo-2k-54, только геометрия
+    return 0 if ans and ans.wall in {"w_left", "w_window", "w_door"} else 1
+
+
+def _review(c: LlmClient) -> int:
+    """Фикстура ревью расстановки: спальня demo-2k-54, только геометрия."""
     plan, variants = review_sample()
     idx, why = review.pick(plan, variants, c)
     print(f"ревью: вариант {idx}: {why}", f"токенов {c.used_tokens}")
     return 0 if why else 1
+
+
+STEPS = {"smoke": _smoke, "review": _review, "site_texts": _site_texts}
+
+
+def main() -> int:
+    """make llm-record [ONLY=site_texts]: без ONLY пишет все фикстуры заново."""
+    s = get_settings().model_copy(update={"llm_provider": "deepseek", "llm_record": True})
+    if not s.deepseek_api_key:
+        print("нет DEEPSEEK_API_KEY в apps/api/.env")
+        return 1
+    only = sys.argv[1:] or list(STEPS)
+    if unknown := set(only) - set(STEPS):
+        print("нет такого шага:", ", ".join(sorted(unknown)), "; есть:", ", ".join(STEPS))
+        return 1
+    c = LlmClient(s)
+    return max(STEPS[name](c) for name in only)
 
 
 if __name__ == "__main__":
