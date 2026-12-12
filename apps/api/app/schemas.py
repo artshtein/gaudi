@@ -469,8 +469,8 @@ class DesignVersionOut(BaseModel):
     author: Literal["generator", "designer"]
     report: dict[str, Any]
     pdf_url: str | None
-    previews: list[str]
-    preview_titles: list[str]  # ссылки на PNG листов по порядку страниц
+    previews: list[str]  # ссылки на PNG листов по порядку страниц
+    preview_titles: list[str]  # подписи превью по штампам листов
     hard: list[HardViolationOut]
     soft: list[str]
     designer_todo: list[str]

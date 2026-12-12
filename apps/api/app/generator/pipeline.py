@@ -135,10 +135,12 @@ def generate(
     # «Лист 5 из 31»: номер как в ведомости, «из» по последнему номеру комплекта (D-036, D-049)
     total = max(int(str(s["number"]).split("-")[-1]) for s in plan)
 
-    stamps: list[str] = []  # штамп каждой страницы по порядку: подписи превью в админке
+    # штамп по индексу страницы, которую нарисует лист: подписи превью в админке. Лист без
+    # страницы перезапишется следующим, вторая страница одного листа останется без подписи
+    stamps: dict[int, str] = {}
 
     def meta(n: int, t: str, scale: int | None = None) -> SheetMeta:
-        stamps.append(f"Лист {n}. {t}")
+        stamps[doc.page_count] = f"Лист {n}. {t}"
         return SheetMeta(n, total, t, scale, ctx.code, concept_name, ctx.date)
 
     title.render(doc, ctx, meta(1, title.TITLE))
@@ -205,8 +207,10 @@ def generate(
     report = {
         "generator_version": design.generator.version,
         "pages": page_count,
-        # лист рисует одну страницу; если это нарушат, подписи превью станут «Страница N»
-        "page_titles": stamps if len(stamps) == page_count else [],
+        # если у какой-то страницы нет штампа, админка подпишет все «Страница N»
+        "page_titles": [stamps[i] for i in range(page_count)]
+        if all(i in stamps for i in range(page_count))
+        else [],
         "sheets": [
             {"number": s["number"], "title": s["title"], "rendered": s["rendered"]} for s in plan
         ],
