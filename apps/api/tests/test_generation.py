@@ -267,7 +267,8 @@ def test_moodboard_and_collages() -> None:
         assert p["code"] in pages[8] and p["name"] in pages[8]
     assert pkg["concept"]["materials"]["floor"] in pages[8]
     assert "Место для фото-референса концепции" in pages[8]  # картинок в библиотеке нет
-    assert any("картинок концепции нет" in t for t in r.design.designer_todo)
+    assert any("картинки концепции нет" in t for t in r.design.designer_todo)
+    assert any("на коллажах" in t and "рамки вместо фото" in t for t in r.design.designer_todo)
     collages = [pages[n] for n in (9, 10, 11)]
     assert all("Место для фото-референса помещения" in t for t in collages)
     assert "кухня" in collages[0].lower() and "санузел" in collages[2].lower()
@@ -329,3 +330,40 @@ def test_site_checks_sheet_and_full_set() -> None:
     expected = {1, 2, 3, *range(5, 23), 30, 29, 31}
     assert expected <= set(by) and 4 not in by
     assert all("из 31" in t for t in by.values())
+
+
+def test_collages_fallback_and_todo() -> None:
+    """Непрямоугольные помещения в коллаж не идут: добираем любыми прямоугольными, а если и их
+    не хватило, дизайнеру задача и замечание по листам."""
+    from dataclasses import replace
+
+    from app.generator import analyze as an
+    from app.generator.context import make_context
+    from app.generator.pipeline import shown_plan
+    from app.generator.sheets import concept
+
+    pkg = build_case("demo-studio-27", "single_studio")
+    r = generate(pkg, LlmClient(NO_LLM))
+    plans = an.analyze(make_context(pkg, r.design).model)
+    hall = next(k for k, p in plans.items() if p.room.type == "hallway")
+    plans[hall] = replace(plans[hall], is_rect=False)
+    picked = concept.pick_rooms(plans, r.design)
+    assert hall not in picked and len(picked) == min(3, sum(p.is_rect for p in plans.values()))
+    rooms = {k: p.room.name for k, p in plans.items()}
+    plan = [
+        {"number": "9-11", "title": "x", "scale": None, "stage": "base", "rendered": True},
+        {"number": "23-28", "title": "y", "scale": None, "stage": "tech", "rendered": True},
+    ]
+    shown = shown_plan(plan, picked[:2], rooms, r.design)
+    assert shown[0]["number"] == "9-10" and rooms[picked[0]].lower() in shown[0]["title"]
+    last = max(int(e.sheet) for e in r.design.elevations)
+    assert shown[1]["number"] == ("23" if last == 23 else f"23-{last}")
+
+
+def test_tile_step_and_colors() -> None:
+    from app.generator.sheets import concept
+
+    assert concept.tile_step("плитка белая 20×20", "tile") == (200, 200)
+    assert concept.tile_step("керамогранит 60x120", "tile") == (600, 1200)
+    assert concept.tile_step("микроцемент графит", "tile") is None
+    assert concept.tile_step("плитка кабанчик белая", "backsplash") == (300, 75)

@@ -5,6 +5,7 @@
 стена помещения в цветах концепции с выносками материалов и мини-план с направлением взгляда.
 """
 
+import re
 from math import ceil
 from pathlib import Path
 from typing import Any
@@ -82,8 +83,11 @@ def image_path(concept: dict[str, Any], key: str) -> Path | None:
 def _picture(page: pymupdf.Page, r: pymupdf.Rect, path: Path | None, caption: str) -> bool:
     """Фото в рамку или рамка-заглушка. True, если фото вставлено."""
     if path is not None:
-        page.insert_image(r, filename=str(path), keep_proportion=True)
-        return True
+        try:
+            page.insert_image(r, filename=str(path), keep_proportion=True)
+            return True
+        except (RuntimeError, ValueError):  # битый файл: рамка вместо фото
+            pass
     page.draw_rect(r, color=rgb("#9a9a9a"), fill=rgb("#f4f2ee"), width=0.3 * MM, dashes="[3 2] 0")
     mid = r.y0 + r.height / 2
     box = pymupdf.Rect(r.x0, mid - 6 * MM, r.x1, mid + 6 * MM)
@@ -136,13 +140,26 @@ def render_mood(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[st
                 )
         y += 45 * MM + 19 * MM
     mats = c.get("materials") or {}
-    rows = [[title, str(mats[key])] for key, title in MATERIALS if mats.get(key)]
+    used = [(key, title) for key, title in MATERIALS if mats.get(key)]
+    rows = [["", title, str(mats[key])] for key, title in used]
     if rows:
         fit_text(page, pymupdf.Rect(x0, y, x0 + left_w, y + 7 * MM), "Материалы", 9.5, bold=True)
         y += 8 * MM
-        y, _ = table(
-            page, x0, y, [("Поверхность", 38 * MM), ("Материал", left_w - 38 * MM)], rows, 7.5 * MM
-        )
+        row_h, sample = 7.5 * MM, 12 * MM
+        cols = [("", sample), ("Поверхность", 34 * MM), ("Материал", left_w - 34 * MM - sample)]
+        top = y
+        y, _ = table(page, x0, y, cols, rows, row_h)
+        pal_hex = _palette(ctx)
+        for i, (key, _) in enumerate(used, start=1):  # плашка цвета материала в первом столбце
+            default = _wood(ctx) if key == "floor" else _pal(pal_hex, 0)
+            pad = 1.5 * MM
+            y_i = top + i * row_h
+            page.draw_rect(
+                pymupdf.Rect(x0 + pad, y_i + pad, x0 + sample - pad, y_i + row_h - pad),
+                color=rgb("#8a8a8a"),
+                fill=rgb(material_color(str(mats[key]), ctx, default)),
+                width=0.2 * MM,
+            )
         y += 6 * MM
     mood = c.get("mood") or []
     if mood:
@@ -172,9 +189,7 @@ def render_mood(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[st
         page, sx, max(yy + 70 * MM, side.y0 + 125 * MM), sw2, side.y1 - 2 * MM, "Примечание", notes
     )
     return (
-        []
-        if shown
-        else ["картинок концепции нет: на листах 8-11 рамки вместо фото, вставить референсы"]
+        [] if shown else ["картинки концепции нет: на листе 8 рамка вместо фото, вставить референс"]
     )
 
 
@@ -205,8 +220,8 @@ def pick_rooms(plans: dict[str, RoomPlan], design: DesignModel) -> list[str]:
         if g and g[0] not in out:
             out.append(g[0])
     rest = sorted(
-        (r for r in ok if r not in out and plans[r].room.type in FILL_ORDER),
-        key=lambda r: (FILL_ORDER[plans[r].room.type], -_area(plans[r])),
+        (r for r in ok if r not in out),  # потом кладовая, гардеробная: лишь бы прямоугольные
+        key=lambda r: (FILL_ORDER.get(plans[r].room.type, 9), -_area(plans[r])),
     )
     return (out + rest)[:3]
 
@@ -217,17 +232,27 @@ def main_wall(m: ApartmentModel, plan: RoomPlan, design: DesignModel) -> View:
     def score(v: View) -> int:
         special = any(z.kind in ("accent", "backsplash") for z in v.zones)
         wet = sum(1 for mk in v.marks if mk.kind in ("cold", "hot", "sewer"))
-        return 5000 * special + 1500 * wet + sum(b.x1 - b.x0 for b in v.furniture)
+        tub = sum(1 for b in v.furniture if b.kind in ("bath", "shower", "shower_small"))
+        return 5000 * special + 6000 * tub + 1500 * wet + sum(b.x1 - b.x0 for b in v.furniture)
 
     views = [view(m, plan, s, design) for s in side_order(plan)]
     return max(views, key=score)
 
 
+WOOD_WORDS = ("дуб", "дерев", "орех", "тик", "бук", "ясен", "шпон", "сосн", "берёз", "махагон")
+WALNUT = "#7B5B3E"
+
+
 def _wood(ctx: Context) -> str:
+    """Цвет дерева мебели: дерево из палитры, иначе по полу (орех темнее дуба), иначе светлый дуб."""
     named = {
         str(p.get("name", "")).lower(): str(p["hex"]) for p in ctx.concept.get("palette") or []
     }
-    return next((h for n, h in named.items() if "дуб" in n or "дерев" in n), "#C8A97E")
+    hit = next((h for n, h in named.items() if any(w in n for w in WOOD_WORDS)), None)
+    if hit:
+        return hit
+    floor = str((ctx.concept.get("materials") or {}).get("floor", "")).lower()
+    return WALNUT if "орех" in floor or "тёмн" in floor else "#C8A97E"
 
 
 def _textile(ctx: Context, pal: list[str]) -> str:
@@ -238,20 +263,42 @@ def _textile(ctx: Context, pal: list[str]) -> str:
 
 def material_color(text: str, ctx: Context, default: str) -> str:
     """Цвет образца по названию материала: белый, дуб, графит; иначе цвет по умолчанию."""
-    t = text.lower()
+    t = text.lower().split(" или ")[0]  # «паркет тёмный или мрамор»: берём первый вариант
+    for p in ctx.concept.get("palette") or []:  # «краска изумрудная» -> цвет «Изумруд» палитры
+        stem = str(p.get("name", "")).lower().split(" ")[-1][:5]
+        if len(stem) >= 4 and re.search(rf"\b{re.escape(stem)}", t):
+            return str(p["hex"])
     wood = _wood(ctx)
     for keys, color in (
-        (("бел",), "#F7F7F5"),
-        (("дуб", "дерев", "шпон", "ясен"), wood),
-        (("орех",), "#7B5B3E"),
-        (("графит", "антрацит"), "#45474A"),
         (("чёрн", "черн"), "#2B2B2B"),
+        (("графит", "антрацит"), "#45474A"),
+        (("тёмн", "темн"), "#5A4A3E"),
+        (("бел",), "#F7F7F5"),
+        (("орех",), WALNUT),
+        (("дуб", "дерев", "шпон", "ясен"), wood),
         (("бетон", "серы"), "#B8B5AE"),
         (("терраццо", "травертин", "мрамор", "камен"), "#E6E1D8"),
     ):
         if any(k in t for k in keys):
             return color
     return default
+
+
+SEAMLESS = ("микроцемент", "краск", "штукатур", "стекл", "панел")
+TILE_SIZE = re.compile(r"(\d+(?:[.,]\d+)?)\s*[×xх]\s*(\d+(?:[.,]\d+)?)")
+
+
+def tile_step(material: str, kind: str) -> tuple[int, int] | None:
+    """Шаг сетки плитки в мм: размер из названия («20×20» в см), у бесшовных покрытий сетки нет."""
+    t = material.lower()
+    if any(w in t for w in SEAMLESS):
+        return None
+    m = TILE_SIZE.search(t)
+    if m:
+        a, b = (round(float(g.replace(",", ".")) * 10) for g in m.groups())
+        if a >= 50 and b >= 50:
+            return a, b
+    return (300, 75) if kind == "backsplash" or "кабанчик" in t else (150, 150)
 
 
 def _fill(kind: str, ctx: Context, pal: list[str]) -> str:
@@ -284,16 +331,19 @@ def _callouts(ctx: Context, v: View, floor_text: str) -> list[tuple[tuple[int, i
         text = w.material if w else str(mats.get("walls", ""))
         if w and w.color and w.color.code:
             text += f", {w.color.code}"
-        if z.kind == "main":  # точка там, где над мебелью и проёмами больше всего стены
-            covers = [*v.furniture, *v.openings, *(o for o in v.zones if o.kind != "main")]
-            mid = (z.x0 + z.x1) // 2
-            spots = [
-                (_top(covers, x, z.y0), abs(x - mid), x) for x in range(z.x0 + 100, z.x1 - 99, 50)
-            ]
-            x = min(spots)[2] if spots else mid
-            out.append(((x, (_top(covers, x, z.y0) + z.y1) // 2), text))
-        else:
-            out.append((((z.x0 + z.x1) // 2, (z.y0 + z.y1) // 2), text))
+        # точка там, где над мебелью и проёмами больше всего зоны
+        covers = [
+            *v.furniture,
+            *v.openings,
+            *(o for o in v.zones if o.kind != "main" and o is not z and z.kind == "main"),
+        ]
+        mid = (z.x0 + z.x1) // 2
+        spots = [
+            (min(_top(covers, x, z.y0), z.y1), abs(x - mid), x)
+            for x in range(z.x0 + 100, z.x1 - 99, 50)
+        ]
+        x = min(spots)[2] if spots else mid
+        out.append(((x, (min(_top(covers, x, z.y0), z.y1) + z.y1) // 2), text))
     out.append(((v.length // 5, -FLOOR_H // 2), f"пол: {floor_text}"))
     kinds: set[str] = set()
     for b in sorted(v.furniture, key=lambda b: -(b.x1 - b.x0)):
@@ -334,15 +384,22 @@ def _draw_wall(
         page.draw_rect(r, color=rgb(STROKE), fill=rgb(fill), width=width * MM)
 
     colors = {w.code: w.color.hex for w in ctx.design.walls_finish if w.color}
+    mats = {w.code: w.material for w in ctx.design.walls_finish}
     rect(R(0, -FLOOR_H, v.length, 0), material_color(floor_text, ctx, _pal(pal, 1 if tiled else 3)))
     rect(R(0, 0, v.length, v.height), _pal(pal, 0))
     grid = rgb("#c9c6c0")
     for z in v.zones:
-        rect(R(z.x0, z.y0, z.x1, z.y1), colors.get(z.label, _pal(pal, 0)), 0.1)
-        if z.kind in ("backsplash", "tile"):  # раскладка плитки условно, шаг 150 мм
-            for h in range(z.y0 + 150, z.y1, 150):
+        base_c = colors.get(z.label, _pal(pal, 0))
+        tiled_zone = z.kind in ("backsplash", "tile")
+        mat = mats.get(z.label, "")
+        fill = material_color(mat, ctx, base_c) if tiled_zone else base_c
+        rect(R(z.x0, z.y0, z.x1, z.y1), fill, 0.1)
+        step = tile_step(mat, z.kind) if tiled_zone else None
+        if step:  # раскладка плитки условно, по размеру из названия
+            sw, sh = step
+            for h in range(z.y0 + sh, z.y1, sh):
                 page.draw_line(P(z.x0, h), P(z.x1, h), color=grid, width=0.1 * MM)
-            for x in range(z.x0 + 150, z.x1, 150 if z.kind == "tile" else 300):
+            for x in range(z.x0 + sw, z.x1, sw):
                 page.draw_line(P(x, z.y0), P(x, z.y1), color=grid, width=0.1 * MM)
     for o in v.openings:
         r = R(o.x0, o.y0, o.x1, o.y1)
@@ -388,13 +445,15 @@ def _leaders(
         for i in range(1, len(ys)):
             ys[i] = max(ys[i], ys[i - 1] + step)
     color = rgb("#333333")
+    white = rgb("#FFFFFF")
     for (p, text), ly in zip(pts, ys, strict=True):
-        page.draw_circle(p, 0.7 * MM, color=color, fill=color)
         knee = pymupdf.Point(x_wall + 3 * MM, p.y)  # по горизонтали за край стены, потом к подписи
         bend = pymupdf.Point(x_label - 3 * MM, ly)
-        page.draw_polyline(
-            [p, knee, bend, pymupdf.Point(x_label - 0.5 * MM, ly)], color=color, width=0.2 * MM
-        )
+        line = [p, knee, bend, pymupdf.Point(x_label - 0.5 * MM, ly)]
+        page.draw_polyline(line, color=white, width=0.6 * MM)  # подложка: видно на тёмном
+        page.draw_polyline(line, color=color, width=0.2 * MM)
+        page.draw_circle(p, 1.1 * MM, color=white, fill=white)
+        page.draw_circle(p, 0.7 * MM, color=color, fill=color)
         fit_text(page, pymupdf.Rect(x_label - 1.2 * MM, ly - 2.6 * MM, x1, ly + 5 * MM), text, 8)
     return not ys or ys[-1] <= y1
 
@@ -443,6 +502,11 @@ def _mini_plan(
     place(page, d, r, scale)
 
 
+def collage_image(ctx: Context, plan: RoomPlan) -> Path | None:
+    key = "bathroom" if plan.room.type in BATH_ROOMS else IMAGE_KEY.get(plan.room.type, "moodboard")
+    return image_path(ctx.concept, key)
+
+
 def render_collage(doc: pymupdf.Document, ctx: Context, meta: SheetMeta, room_id: str) -> list[str]:
     page, lay = new_sheet(doc, meta)
     plans = analyze(ctx.model)
@@ -452,7 +516,7 @@ def render_collage(doc: pymupdf.Document, ctx: Context, meta: SheetMeta, room_id
     floor_text = (
         floors[0].material if floors else str((ctx.concept.get("materials") or {}).get("floor", ""))
     )
-    tiled = any(fl.material in TILE for fl in floors) if floors else False
+    tiled = any(fl.material == TILE for fl in floors)
     f = lay.field
     name = next(r.name for r in renamed(ctx).rooms if r.id == room_id)
     head = f"{name}, стена {wall_number(plan, v.side)}"
@@ -481,8 +545,7 @@ def render_collage(doc: pymupdf.Document, ctx: Context, meta: SheetMeta, room_id
         pymupdf.Rect(sx, side.y0 + 11 * MM, sx + sw, side.y0 + 81 * MM),
     )
     pic = pymupdf.Rect(sx, side.y0 + 86 * MM, sx + sw, side.y0 + 156 * MM)
-    key = "bathroom" if plan.room.type in BATH_ROOMS else IMAGE_KEY.get(plan.room.type, "moodboard")
-    _picture(page, pic, image_path(ctx.concept, key), "Место для фото-референса помещения")
+    _picture(page, pic, collage_image(ctx, plan), "Место для фото-референса помещения")
     notes = [
         "1. Коллаж показывает стиль: цвета и материалы концепции на главной стене помещения.",
         "2. Мебель условная, модели и цены по уровням на листе 29.",

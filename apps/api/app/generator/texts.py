@@ -1,8 +1,9 @@
 """Шаг 10 пайплайна: «что проверить по месту» и «почему так» (план G6, задача 3).
 
 Код собирает факты из DesignModel и строит пункты по шаблонам. DeepSeek только переписывает их
-понятнее: ответ принимается, если пунктов столько же и в тексте нет чисел, которых нет во входе
-(docs/GENERATOR.md 5.1). Без сети, без бюджета или при чужом числе остаются шаблоны.
+понятнее: ответ принимается, если пунктов столько же и в каждом пункте нет чисел, которых не было
+в этом же пункте на входе (docs/GENERATOR.md 5.1). Названия помещений уходят в LLM псевдонимами
+(«Помещение А»), их мог набрать клиент. Без сети, без бюджета или при чужом числе остаются шаблоны.
 """
 
 import json
@@ -13,10 +14,12 @@ from pydantic import BaseModel
 
 from app.generator.analyze import RoomPlan
 from app.generator.catalog import entry, key_for
+from app.generator.checks import DOUBLE_BEDS, hard
 from app.generator.context import Context
 from app.generator.design import Note
 from app.generator.elevations import side_order
 from app.generator.finish import wall_height
+from app.generator.rules import rule
 from app.generator.sheets.zones import ZONE_NAMES, renamed
 from app.generator.sockets import BATH_ROOMS
 from app.llm.client import LlmClient
@@ -31,6 +34,9 @@ SYSTEM = (
     'пунктов не меняй. Схема ответа: {"checks": ["..."], "why": {"<room_id>": "..."}}.'
 )
 ZONE_WORDS = {k: v.lower() for k, v in ZONE_NAMES.items()}
+# стороны света в ответе ревью шага 5: на листах стены пронумерованы от двери, такой текст не берём
+CARDINAL = re.compile(r"(север|южн|\bюг|восто[кч]|запад)", re.IGNORECASE)
+ALIAS_LETTERS = "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ"
 
 
 class Rewrite(BaseModel):
@@ -48,11 +54,53 @@ def _wall_no(plan: RoomPlan, wall_id: str | None) -> int | None:
     return None
 
 
+def plural(n: int, one: str, few: str, many: str) -> str:
+    """Согласование с числом: 1 розетка, 2 розетки, 5 розеток."""
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    return few if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else many
+
+
+def reasons(ctx: Context, plan: RoomPlan, bad: set[str]) -> list[str]:
+    """Почему так: правила расстановки, которые код проверил для этой комнаты (checks.hard).
+    В комнате с нарушением ничего не утверждаем."""
+    rid, d = plan.room.id, ctx.design
+    if rid in bad:
+        return []
+    mine = [f for f in d.furniture if f.room_id == rid]
+    out = []
+    if any(f.type in DOUBLE_BEDS for f in mine):
+        side, foot = rule("placement", "bed.side_clear"), rule("placement", "bed.foot_clear")
+        out.append(f"к кровати подходы по бокам не меньше {side} мм и {foot} мм у изножья")
+    tall = int(rule("placement", "window.furniture_max_h"))
+    if plan.window_zones and any(f.size.h > tall and f.type != "kitchen_tall" for f in mine):
+        out.append("высокая мебель не закрывает окна")
+    if any(f.type == "kitchen_hob" for f in mine) and d.kitchen:
+        need = rule("placement", "kitchen.sink_hob_min")
+        out.append(
+            f"между мойкой и плитой не меньше {need} мм столешницы, плита не в углу и не у окна"
+        )
+    if plan.door_zones and mine:
+        to = "к окну и мебели" if plan.window_zones else "к мебели"
+        out.append(f"зона открывания двери свободна, от двери есть проход {to}")
+    return out
+
+
+def _review(text: str, room: dict[str, Any]) -> str:
+    """Объяснение ревью шага 5 (ответ LLM) берём, только если в нём нет сторон света и чисел,
+    которых нет в фактах комнаты."""
+    text = scrub(text).strip()
+    if not text or CARDINAL.search(text) or not numbers_ok(text, room):
+        return ""
+    return text
+
+
 def facts(ctx: Context, plans: dict[str, RoomPlan], review_why: dict[str, str]) -> dict[str, Any]:
     """Всё, о чём можно писать: помещения, мебель у стен, инженерия, отделка. Только факты модели."""
     d, m = ctx.design, ctx.model
     title = {r.id: r.name for r in renamed(ctx).rooms}  # как на листе 5: по новой функции
     by_name = {r.name: r.id for r in m.rooms}
+    bad = {v.room_id for v in hard(d, plans, ctx) if not v.todo}
     rooms = []
     for rid, plan in plans.items():
         items = []
@@ -61,21 +109,19 @@ def facts(ctx: Context, plans: dict[str, RoomPlan], review_why: dict[str, str]) 
                 continue
             n = _wall_no(plan, f.against_wall)
             items.append({"name": entry("furniture", key_for(f.type))["name"], "wall": n})
-        rooms.append(
-            {
-                "id": rid,
-                "name": title[rid],
-                "type": plan.room.type,
-                "ceiling_mm": wall_height(m, d, rid),
-                "zones": list(
-                    dict.fromkeys(
-                        ZONE_WORDS.get(z.kind, z.kind) for z in d.zones if z.room_id == rid
-                    )
-                ),
-                "items": items,
-                "review": scrub(review_why.get(rid, "")),
-            }
-        )
+        room: dict[str, Any] = {
+            "id": rid,
+            "name": title[rid],
+            "type": plan.room.type,
+            "ceiling_mm": wall_height(m, d, rid),
+            "zones": list(
+                dict.fromkeys(ZONE_WORDS.get(z.kind, z.kind) for z in d.zones if z.room_id == rid)
+            ),
+            "items": items,
+            "reasons": reasons(ctx, plan, bad),
+        }
+        room["review"] = _review(review_why.get(rid, ""), room)
+        rooms.append(room)
     wet = [
         p
         for p in plans.values()
@@ -90,12 +136,14 @@ def facts(ctx: Context, plans: dict[str, RoomPlan], review_why: dict[str, str]) 
         ],
         "risers": [title[p.room.id] for p in wet if p.sewer is not None],
         "warm": [title[w.room_id] for w in d.warm_floors if w.room_id in title],
-        "thresholds": [
-            f"«{title[x.room_id]}» и «{title.get(by_name.get(other, ''), other)}»"
-            for x in d.floors
-            if x.threshold and x.room_id in plans
-            for other in re.findall(r"«([^»]+)»", x.threshold)
-        ],
+        "thresholds": list(
+            dict.fromkeys(
+                f"«{title[x.room_id]}» и «{title.get(by_name.get(other, ''), other)}»"
+                for x in d.floors
+                if x.threshold and x.room_id in plans
+                for other in re.findall(r"«([^»]+)»", x.threshold)
+            )
+        ),
         "kitchen": {"layout": d.kitchen.layout, "length_mm": sum(x.w for x in d.kitchen.run)}
         if d.kitchen
         else None,
@@ -147,8 +195,9 @@ def site_checks(f: dict[str, Any]) -> list[tuple[str, str]]:
     out.append(
         (
             "Инженерия",
-            f"Щит: проверить место и сечение ввода под {f['groups']} групп и "
-            f"{f['sockets']} розеток проекта.",
+            f"Щит: место под {f['groups']} "
+            f"{plural(f['groups'], 'автомат', 'автомата', 'автоматов')} групп проекта и "
+            "выделенную мощность квартиры уточнить до разводки.",
         )
     )
     if f["warm"]:
@@ -200,20 +249,47 @@ def why(f: dict[str, Any]) -> dict[str, str]:
         if walls:
             line = ", ".join(dict.fromkeys(walls))
             parts.append(line[0].upper() + line[1:] + ".")
+        if r["reasons"]:
+            parts.append("Так, потому что " + "; ".join(r["reasons"]) + ".")
         if r["review"]:
             parts.append(r["review"].rstrip(".") + ".")
         out[r["id"]] = " ".join(parts)
     return out
 
 
-def numbers_ok(text: str, src: dict[str, Any]) -> bool:
+def _nums(text: str) -> set[str]:
+    return {n.replace(",", ".") for n in NUMBER.findall(text)}
+
+
+def numbers_ok(text: str, src: Any) -> bool:
     """В тексте нет чисел, которых нет во входе (2,8 м при 2590 мм во входе отклоняется)."""
-    allowed = {n.replace(",", ".") for n in NUMBER.findall(json.dumps(src, ensure_ascii=False))}
-    return all(n.replace(",", ".") in allowed for n in NUMBER.findall(text))
+    return _nums(text) <= _nums(
+        src if isinstance(src, str) else json.dumps(src, ensure_ascii=False)
+    )
 
 
 def _clean(text: str) -> str:
     return text.replace(" — ", ", ").replace("—", "-").strip()
+
+
+def aliases(names: list[str]) -> dict[str, str]:
+    """Название помещения -> «Помещение А»: в LLM названия не уходят, их мог набрать клиент."""
+    uniq = sorted({n for n in names if n}, key=lambda n: (-len(n), n))
+    return {
+        n: f"Помещение {ALIAS_LETTERS[i % len(ALIAS_LETTERS)]}{'' if i < len(ALIAS_LETTERS) else i}"
+        for i, n in enumerate(uniq)
+    }
+
+
+def _swap(text: str, mapping: dict[str, str]) -> str:
+    for a, b in sorted(mapping.items(), key=lambda kv: -len(kv[0])):
+        text = text.replace(a, b)
+    return text
+
+
+def _same(new: str, old: str, names: list[str]) -> bool:
+    """Переписанный пункт: не пустой, чисел не больше, чем было, все псевдонимы на месте."""
+    return bool(new.strip()) and numbers_ok(new, old) and all(n in new for n in names if n in old)
 
 
 def run(
@@ -222,16 +298,26 @@ def run(
     f = facts(ctx, plans, review_why)
     items, whys = site_checks(f), why(f)
     checks = [t for _, t in items]
-    src = {"facts": f, "checks": checks, "why": whys}
-    ans = llm.ask("site_texts", "fast", SYSTEM, src, Rewrite)
+    real = [r["name"] for r in f["rooms"]] + [r.name for r in ctx.model.rooms]
+    fake = aliases(real)
+    back = {v: k for k, v in fake.items()}
+    a_checks = [_swap(t, fake) for t in checks]
+    a_whys = {k: _swap(v, fake) for k, v in whys.items()}
+    ans = llm.ask("site_texts", "fast", SYSTEM, {"checks": a_checks, "why": a_whys}, Rewrite)
+    tags = list(back)
     if (
         ans is not None
         and len(ans.checks) == len(checks)
         and set(ans.why) == set(whys)
-        and all(numbers_ok(t, src) for t in [*ans.checks, *ans.why.values()])
+        and all(_same(n, o, tags) for n, o in zip(ans.checks, a_checks, strict=True))
+        and all(_same(ans.why[k], a_whys[k], tags) for k in whys)
     ):
-        checks = [_clean(t) for t in ans.checks]
-        whys = {k: _clean(v) for k, v in ans.why.items()}
+        checks = [_clean(_swap(t, back)) for t in ans.checks]
+        whys = {k: _clean(_swap(v, back)) for k, v in ans.why.items()}
     ctx.design.site_checks = [f"{sec}: {t}" for (sec, _), t in zip(items, checks, strict=True)]
     names = {r["id"]: r["name"] for r in f["rooms"]}
-    ctx.design.notes += [Note(sheet=SITE_SHEET, text=f"{names[k]}: {v}") for k, v in whys.items()]
+    seen: dict[str, int] = {}
+    for k, v in whys.items():
+        seen[names[k]] = seen.get(names[k], 0) + 1
+        label = names[k] if seen[names[k]] == 1 else f"{names[k]} ({seen[names[k]]})"
+        ctx.design.notes.append(Note(sheet=SITE_SHEET, text=f"{label}: {v}"))

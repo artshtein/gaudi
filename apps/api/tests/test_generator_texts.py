@@ -90,3 +90,79 @@ def test_payload_has_no_personal_data() -> None:
     texts.run(ctx, res.plans, res.why, llm)  # type: ignore[arg-type]
     sent = str(llm.seen[0])
     assert "ivan@example.com" not in sent and "123-45-67" not in sent
+
+
+def test_numbers_checked_per_item() -> None:
+    """Число из соседнего пункта (высота 2590) в пункте про кухню не проходит."""
+    ctx, res = _ctx()
+
+    def swap(user: dict[str, Any]) -> dict[str, Any]:
+        out = {"checks": list(user["checks"]), "why": user["why"]}
+        i = next(i for i, c in enumerate(out["checks"]) if "вентканал" in c)
+        out["checks"][i] = "Пожалуйста: кухня 2590 мм, проверьте вентканал."
+        return out
+
+    texts.run(ctx, res.plans, res.why, FakeLlm(swap))  # type: ignore[arg-type]
+    assert not any("Пожалуйста" in c for c in ctx.design.site_checks)
+
+
+def test_review_text_filtered() -> None:
+    ctx, res = _ctx()
+    rid = next(r for r, p in res.plans.items() if p.room.type == "bedroom")
+    res.why[rid] = "Кровать у глухой восточной стены"
+    texts.run(ctx, res.plans, res.why, LlmClient(NO_LLM))
+    assert not any("восточн" in n.text for n in ctx.design.notes)
+    ctx2, res2 = _ctx()
+    res2.why[rid] = "Проходы ~1000 мм"
+    texts.run(ctx2, res2.plans, res2.why, LlmClient(NO_LLM))
+    assert not any("1000" in n.text for n in ctx2.design.notes)
+    ctx3, res3 = _ctx()
+    res3.why[rid] = "Кровать изголовьем к глухой стене, у окна рабочее место"
+    texts.run(ctx3, res3.plans, res3.why, LlmClient(NO_LLM))
+    assert any("изголовьем к глухой стене" in n.text for n in ctx3.design.notes)
+
+
+def test_why_has_reasons() -> None:
+    ctx, res = _ctx()
+    texts.run(ctx, res.plans, res.why, LlmClient(NO_LLM))
+    notes = [n.text for n in ctx.design.notes if n.sheet == "31"]
+    assert any("потому что" in t and "кровати" in t for t in notes)
+    assert all("розеток проекта" not in c for c in ctx.design.site_checks)
+
+
+def test_room_names_sent_as_aliases() -> None:
+    ctx, res = _ctx()
+    rid = next(r for r, p in res.plans.items() if p.room.type == "bathroom_combined")
+    ctx.model = ctx.model.model_copy(deep=True)
+    next(r for r in ctx.model.rooms if r.id == rid).name = "Ванная Маши"
+    llm = FakeLlm(lambda u: {"checks": u["checks"], "why": u["why"]})
+    texts.run(ctx, res.plans, res.why, llm)  # type: ignore[arg-type]
+    assert "Маши" not in str(llm.seen[0]) and "Помещение" in str(llm.seen[0])
+    assert any(
+        "Ванная Маши" in t for t in [*ctx.design.site_checks, *(n.text for n in ctx.design.notes)]
+    )
+
+
+def test_llm_none_keeps_templates_and_todo() -> None:
+    ctx, res = _ctx()
+    before = list(ctx.design.designer_todo)
+
+    class Silent(FakeLlm):
+        def ask(self, *a: Any, **k: Any) -> Any:
+            return None
+
+    texts.run(ctx, res.plans, res.why, Silent(None))  # type: ignore[arg-type]
+    assert ctx.design.site_checks and ctx.design.designer_todo == before
+
+
+def test_plural() -> None:
+    assert [
+        texts.plural(n, "автомат", "автомата", "автоматов") for n in (1, 3, 11, 21, 22, 25)
+    ] == [
+        "автомат",
+        "автомата",
+        "автоматов",
+        "автомат",
+        "автомата",
+        "автоматов",
+    ]

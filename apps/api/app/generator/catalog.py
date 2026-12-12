@@ -4,6 +4,7 @@
 каждая позиция в эконом, стандарте и премиуме.
 """
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -99,5 +100,9 @@ def rows(design: DesignModel, room_names: dict[str, str]) -> list[Row]:
         add("lights", x.kind, "", x.room_id)
     order = list(load()["furniture"]) + list(load()["lights"])
     return sorted(
-        out.values(), key=lambda r: (order.index(r.key) if r.key in order else len(order), r.size)
+        out.values(),
+        key=lambda r: (
+            order.index(r.key) if r.key in order else len(order),
+            [int(n) for n in re.findall(r"\d+", r.size)],  # 800× раньше 1200×
+        ),
     )

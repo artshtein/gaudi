@@ -81,6 +81,26 @@ def sheet_plan(ctx: Context) -> list[dict[str, Any]]:
     return [{**s, "rendered": s["number"] in RENDERED} for s in sheets_for(ctx.profile)]
 
 
+def _span(a: int, b: int) -> str:
+    return str(a) if a == b else f"{a}-{b}"
+
+
+def shown_plan(
+    plan: list[dict[str, Any]], picked: list[str], rooms: dict[str, str], design: Any
+) -> list[dict[str, Any]]:
+    """Ведомость листа 2 по факту: какие коллажи собраны и сколько листов развёрток."""
+    out = []
+    for s in plan:
+        s = dict(s)
+        if s["number"] == "9-11" and s["rendered"] and picked:
+            s["number"] = _span(9, 8 + len(picked))
+            s["title"] = "Коллажи помещений: " + ", ".join(rooms[r].lower() for r in picked)
+        if s["number"] == "23-28" and design.elevations:
+            s["number"] = _span(23, max(int(e.sheet) for e in design.elevations))
+        out.append(s)
+    return out
+
+
 def generate(
     package: dict[str, Any], llm: LlmClient, order_id: str | None = None
 ) -> GenerationResult:
@@ -119,7 +139,9 @@ def generate(
         return SheetMeta(n, total, t, scale, ctx.code, concept_name, ctx.date)
 
     title.render(doc, ctx, meta(1, title.TITLE))
-    sheet_list.render(doc, ctx, meta(2, sheet_list.TITLE), plan)
+    rooms = {r.id: r.name for r in zones.renamed(ctx).rooms}  # как на листе 5
+    picked = concept.pick_rooms(furnished.plans, design)
+    sheet_list.render(doc, ctx, meta(2, sheet_list.TITLE), shown_plan(plan, picked, rooms, design))
     scale = measure.scale_for(ctx, field_rect())
     soft = (
         furnished.soft
@@ -134,10 +156,21 @@ def generate(
     if "8" in numbers and (no_pictures := concept.render_mood(doc, ctx, meta(8, concept.MOOD))):
         design.designer_todo += no_pictures
     if "9-11" in numbers:
-        rooms = {r.id: r.name for r in zones.renamed(ctx).rooms}  # как на листе 5
-        for i, rid in enumerate(concept.pick_rooms(furnished.plans, design)):
+        for i, rid in enumerate(picked):
             title_i = f"{concept.COLLAGE}: {rooms[rid].lower()}"
             soft += concept.render_collage(doc, ctx, meta(9 + i, title_i), rid)
+        if len(picked) < 3:
+            missing = ", ".join(str(9 + i) for i in range(len(picked), 3))
+            soft.append(f"Листы {missing}: не хватило прямоугольных помещений для коллажей")
+            design.designer_todo.append(
+                f"коллажи помещений: собрано {len(picked)} из 3, листы {missing} сделать вручную"
+            )
+        if no_photo := [
+            rooms[r] for r in picked if concept.collage_image(ctx, furnished.plans[r]) is None
+        ]:
+            design.designer_todo.append(
+                f"на коллажах ({', '.join(no_photo)}) рамки вместо фото, вставить референсы"
+            )
     sheets = {**engineering.RENDER, **surfaces.RENDER, **electric_sheets.RENDER}
     for n, (sheet_title, render) in sheets.items():
         if n in numbers:

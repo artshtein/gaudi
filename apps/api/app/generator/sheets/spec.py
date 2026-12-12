@@ -12,6 +12,7 @@ from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import table
 from app.generator.sheets.furniture import side_text
+from app.generator.sheets.zones import renamed
 
 TITLE = "Мебель и свет в трёх ценовых уровнях"
 MM = PT_PER_MM
@@ -28,7 +29,7 @@ COLS = (
 
 
 def table_rows(ctx: Context) -> list[list[str]]:
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}  # как на листах 5 и 31
     return [
         [str(i), r.name, ", ".join(r.rooms), r.size, str(r.count), r.budget, r.mid, r.premium]
         for i, r in enumerate(catalog.rows(ctx.design, names), start=1)
