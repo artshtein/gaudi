@@ -54,8 +54,8 @@ export function useEditorSync(projectId: string, operator = false) {
   const qc = useQueryClient()
   const inflight = useRef<Promise<boolean> | null>(null)
 
-  /** Сохраняет модель и ждёт уже идущее сохранение. true: на сервере последняя модель;
-   * false: конфликт версий или ошибка сети, правки остались только в браузере. */
+  /** Сохраняет модель и ждёт уже идущее сохранение. true: сохранение прошло (если правили
+   * во время него, dirty снова true); false: конфликт версий или ошибка сети. */
   const save = async (): Promise<boolean> => {
     while (inflight.current) await inflight.current
     const { model, version, dirty, conflict } = useEditor.getState()
@@ -69,7 +69,7 @@ export function useEditorSync(projectId: string, operator = false) {
         useEditor.getState().saved(a.version, a.status)
         if (!still) useEditor.setState({ dirty: true })
         qc.invalidateQueries({ queryKey: ["project", projectId] })
-        return still
+        return true // правки, сделанные во время сохранения, остаются в dirty
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) useEditor.getState().setConflict(true)
         return false

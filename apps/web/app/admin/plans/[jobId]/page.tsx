@@ -38,7 +38,9 @@ export default function OperatorPlan({ params }: { params: Promise<{ jobId: stri
   const errors = issues.filter((i) => i.level === "error").length
 
   const finish = async () => {
-    if (!(await save()) || useEditor.getState().dirty) {
+    let ok = await save()
+    if (ok && useEditor.getState().dirty) ok = await save() // правили во время сохранения
+    if (!ok || useEditor.getState().dirty) {
       toast.error("Не удалось сохранить план, попробуйте ещё раз")
       return
     }
