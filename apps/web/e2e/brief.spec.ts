@@ -39,9 +39,13 @@ test("анкета: от первого блока до ТЗ", async ({ page }) 
   await page.getByRole("checkbox", { name: "Джапанди" }).first().click()
 
   // до бюджета: проходим блоки без ответов, там всё необязательное
+  // ждём смены заголовка блока, а не адреса: ?b= в адресе уже есть, и на медленном
+  // `pnpm dev` следующий клик уходил по старому экрану
+  const title = page.getByRole("heading", { level: 2 }).first()
   while (!(await page.getByRole("heading", { name: "Бюджет и приоритеты" }).isVisible())) {
+    const before = (await title.textContent()) ?? ""
     await page.getByRole("button", { name: "Дальше" }).click()
-    await page.waitForURL(/\?b=/)
+    await expect(title).not.toHaveText(before)
   }
   await expect(page.getByRole("heading", { name: "Детская" })).toHaveCount(0) // пропустили по пути
   await page.getByRole("radio", { name: /Средний: Divan.ru/ }).click()
