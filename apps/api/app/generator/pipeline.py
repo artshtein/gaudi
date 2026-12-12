@@ -11,12 +11,14 @@ from typing import Any
 import pymupdf
 
 from app.domain.sheets import sheets_for, sheets_total
-from app.generator import checks, electric, finish, furnish, plumbing
+from app.generator import checks, electric, elevations, finish, furnish, plumbing
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
 from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
+from app.generator.drawing.style import PT_PER_MM
 from app.generator.sheets import electric as electric_sheets
 from app.generator.sheets import (
+    elevation,
     engineering,
     furniture,
     furniture_dims,
@@ -25,6 +27,7 @@ from app.generator.sheets import (
     sockets_table,
     surfaces,
     title,
+    walls,
     zones,
 )
 from app.llm.client import LlmClient
@@ -45,6 +48,10 @@ RENDERED = {
     "18",
     "19",
     "20",
+    "21",
+    "22",
+    "23-28",
+    "30",
 }  # какие листы из SPEC 14 генератор уже умеет
 
 
@@ -80,9 +87,13 @@ def generate(
     ctx = make_context(package, design)
     furnished = furnish.run(ctx, llm)
     electric_notes = electric.run(ctx, furnished)
-    design.plumbing, plumbing_todo = plumbing.place(ctx.model, furnished.plans, design, ctx.profile)
-    design.designer_todo += plumbing_todo
+    design.plumbing = plumbing.place(ctx.model, furnished.plans, design, ctx.profile)
     finish_notes = finish.run(ctx, furnished.plans)
+    fr = field_rect()
+    design.elevations, elevation_todo = elevations.run(
+        ctx.model, furnished.plans, design, (fr.width / PT_PER_MM, fr.height / PT_PER_MM)
+    )
+    design.designer_todo += elevation_todo
     found = checks.hard(design, furnished.plans, ctx)
     hard = [v for v in found if not v.todo] + furnished.missing
     design.designer_todo += [v.text for v in found if v.todo]
@@ -116,7 +127,18 @@ def generate(
             soft += render(doc, ctx, meta(int(n), sheet_title, scale))
     if "20" in numbers:
         soft += sockets_table.render(doc, ctx, meta(20, sockets_table.TITLE))
+    if "21" in numbers:
+        soft += walls.render_walls(doc, ctx, meta(21, walls.WALLS, scale))
+    if "22" in numbers:
+        soft += walls.render_scheme(doc, ctx, meta(22, walls.SCHEME, scale))
+    if "23-28" in numbers:
+        for sheet_no in sorted({int(e.sheet) for e in design.elevations}):
+            el_scale = design.elevations[0].scale
+            soft += elevation.render(doc, ctx, meta(sheet_no, elevation.TITLE, el_scale))
+    if "30" in numbers:
+        soft += walls.render_summary(doc, ctx, meta(30, walls.SUMMARY))
     doc.subset_fonts()
+    page_count = doc.page_count
     pdf = doc.tobytes(garbage=3, deflate=True)
     doc.close()
 
@@ -125,7 +147,7 @@ def generate(
     )
     report = {
         "generator_version": design.generator.version,
-        "pages": len(pages),
+        "pages": page_count,
         "sheets": [
             {"number": s["number"], "title": s["title"], "rendered": s["rendered"]} for s in plan
         ],

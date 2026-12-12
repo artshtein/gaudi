@@ -13,15 +13,17 @@ from shapely.ops import unary_union
 
 from app.domain.apartment.model import ApartmentModel
 from app.generator.analyze import RoomPlan
-from app.generator.checks import footprint
+from app.generator.checks import ROT_SIDE, footprint
 from app.generator.design import (
     Ceiling,
+    Color,
     DesignModel,
     Floor,
     Group,
     Point,
     Skirting,
     Socket,
+    WallFinish,
     WarmFloor,
 )
 from app.generator.geom import SIDES, Rect, Side, side_length, world_to_local
@@ -115,15 +117,29 @@ def floors(
         work = _kitchen_work(plan, design) if t == "kitchen_living" and wood else None
         if work is not None:
             rest = poly.difference(work)
-            out.append(Floor(room_id=rid, material=base, direction_deg=direction,
-                             area_m2=_m2(rest.area)))  # fmt: skip
-            out.append(Floor(room_id=rid, material=TILE, zone="kitchen_work", polygon=_pts(work),
-                             area_m2=_m2(work.area)))  # fmt: skip
+            out.append(
+                Floor(room_id=rid, material=base, direction_deg=direction, area_m2=_m2(rest.area))
+            )
+            out.append(
+                Floor(
+                    room_id=rid,
+                    material=TILE,
+                    zone="kitchen_work",
+                    polygon=_pts(work),
+                    area_m2=_m2(work.area),
+                )
+            )
             continue
         if t == "kitchen" and wood:
             material, direction = TILE, 0
-        out.append(Floor(room_id=rid, material=material, direction_deg=direction,  # type: ignore[arg-type]
-                         area_m2=_m2(poly.area)))  # fmt: skip
+        out.append(
+            Floor(
+                room_id=rid,
+                material=material,
+                direction_deg=direction,  # type: ignore[arg-type]
+                area_m2=_m2(poly.area),
+            )
+        )
     _thresholds(m, plans, out)
     return out
 
@@ -237,8 +253,9 @@ def _thermostat(
                 g2 = from_wall(m, host, s.wall_id, s.offset)
                 if g2 and g2[0] == side:
                     spans = cut(spans, g2[1] - 90, g2[1] + 90)
-        sock = r.put(side, t + 200, h, 1, "thermostat", "терморегулятор тёплого пола",
-                     limit=600, spans=spans)  # fmt: skip
+        sock = r.put(
+            side, t + 200, h, 1, "thermostat", "терморегулятор тёплого пола", limit=600, spans=spans
+        )
         if sock:
             return sock
     # у выключателя места нет: внутри помещения у двери (в санузле IP44, вне 600 мм от воды)
@@ -292,8 +309,11 @@ def skirting(m: ApartmentModel, plans: dict[str, RoomPlan], design: DesignModel)
         for side, spans in skirting_spans(plan, design).items():
             length = sum(b - a for a, b in spans)
             if length > 0:
-                out.append(Skirting(wall_id=plan.wall_ids[side], type=kind, h=h, room_id=rid,
-                                    length_mm=length))  # fmt: skip
+                out.append(
+                    Skirting(
+                        wall_id=plan.wall_ids[side], type=kind, h=h, room_id=rid, length_mm=length
+                    )
+                )
     return out
 
 
@@ -351,4 +371,191 @@ def run(ctx: Any, plans: dict[str, RoomPlan]) -> list[str]:
         f.warm = f.room_id in warm and (f.room_id not in split or f.zone == "kitchen_work")
     d.skirting = skirting(m, plans, d)
     d.ceilings, c_notes = ceilings(m, plans, ctx)
+    d.walls_finish = walls(m, plans, d, ctx)
+    *_, wall_todo = wall_finish(ctx.concept or {})
+    d.designer_todo += wall_todo
+    d.designer_todo += [
+        f"«{p.room.name}»: помещение сложной формы, отделку стен и развёртки сделает дизайнер"
+        for p in plans.values()
+        if not p.is_rect and p.room.type not in NO_FLOOR
+    ]
     return notes + c_notes
+
+
+# ── стены ────────────────────────────────────────────────────────────────────
+
+WALL_ZONE_ORDER = ("tile", "backsplash", "accent", "main")  # кто кого перекрывает на стене
+COUNTER_MAX_H = 1000  # модуль гарнитура ниже этого стоит под столешницей
+
+
+def wall_height(m: ApartmentModel, design: DesignModel, room_id: str) -> int:
+    """Высота стены под отделку: до отметки потолка помещения от чистого пола."""
+    for c in design.ceilings:
+        if c.room_id == room_id:
+            return c.level_mm
+    meta = m.meta
+    return meta.ceiling_height - (
+        _r("floor.build_up") if meta.ceiling_height_ref == "rough_floor" else 0
+    )
+
+
+def openings_on(m: ApartmentModel, plan: RoomPlan, side: Side) -> list[Polygon]:
+    """Проёмы стороны в координатах вида стены: x вдоль стороны, y от пола."""
+    ops = {o.id: o for o in m.openings}
+    out = []
+    for g in plan.gaps:
+        o = ops.get(g.opening_id)
+        if g.side != side or o is None:
+            continue
+        h0 = o.sill_height if o.type == "window" else 0
+        out.append(box(g.t0, h0, g.t1, h0 + o.height))
+    return out
+
+
+def _runs(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    out: list[tuple[int, int]] = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1] + 10:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def counter_spans(plan: RoomPlan, side: Side, design: DesignModel) -> list[tuple[int, int]]:
+    """Участки стены над столешницей: модули ниже COUNTER_MAX_H, стоящие спинкой к этой стене
+    (угловой модуль к обеим). Торец гарнитура у соседней стены фартука не даёт."""
+    L = side_length(plan.rect, side)
+    spans = []
+    for f in design.furniture:
+        if f.room_id != plan.room.id or not f.type.startswith("kitchen_"):
+            continue
+        if f.size.h > COUNTER_MAX_H or (
+            ROT_SIDE[f.rotation] != side and f.type != "kitchen_corner"
+        ):
+            continue
+        t0, t1, d0, _ = world_to_local(plan.rect, side, footprint(f))
+        if d0 <= NEAR_WALL and t1 > 0 and t0 < L:
+            spans.append((max(t0, 0), min(t1, L)))
+    return _runs(spans)
+
+
+def wall_finish(concept: dict[str, Any]) -> tuple[str, Color | None, str, Color | None, list[str]]:
+    """Материалы и цвета основных и акцентной стен из concept.wall_finish (номера цветов в palette).
+    Без блока берём materials.walls целиком и первый и второй цвет палитры, дизайнеру задача."""
+    palette = concept.get("palette") or []
+    wf = concept.get("wall_finish") or {}
+
+    def color(i: int) -> Color | None:
+        if not palette:
+            return None
+        p = palette[min(max(i, 0), len(palette) - 1)]
+        return Color(hex=p["hex"], code=p.get("code"))
+
+    todo: list[str] = []
+    main = wf.get("main")
+    if not main:
+        main = str((concept.get("materials") or {}).get("walls") or "краска матовая")
+        todo.append(
+            f"у концепции нет разбивки материалов стен, в ведомость взято «{main}»: проверить"
+        )
+    accent = wf.get("accent") or main
+    return (
+        main,
+        color(int(wf.get("main_color", 0))),
+        accent,
+        color(int(wf.get("accent_color", 1))),
+        todo,
+    )
+
+
+def _accent_side(plan: RoomPlan, design: DesignModel) -> Side | None:
+    """Стена за изголовьем двуспальной кровати, иначе за ТВ."""
+    mine = [f for f in design.furniture if f.room_id == plan.room.id]
+    for types in (("bed_double",), ("tv_unit",)):
+        for f in mine:
+            if f.type in types:
+                side = ROT_SIDE[f.rotation]
+                _, _, d0, _ = world_to_local(plan.rect, side, footprint(f))
+                if d0 <= NEAR_WALL and side in plan.wall_ids:
+                    return side
+    return None
+
+
+def walls(
+    m: ApartmentModel, plans: dict[str, RoomPlan], design: DesignModel, ctx: Any
+) -> list[WallFinish]:
+    concept = ctx.concept or {}
+    mats = concept.get("materials", {})
+    wall_mat, main_c, acc_mat, acc_c, _ = wall_finish(concept)
+    accents = concept.get("accents", "none") != "none" and acc_c is not None
+    accent_rooms = tuple(rule("finish", "walls.accent_rooms"))
+    counter_h = design.kitchen.counter_h if design.kitchen else 900
+    splash_h = _r("walls.backsplash_h")
+    out: list[WallFinish] = []
+    for rid, plan in plans.items():
+        t = plan.room.type
+        if t in NO_FLOOR or not plan.is_rect:
+            continue
+        H = wall_height(m, design, rid)
+        accent = _accent_side(plan, design) if accents and t in accent_rooms else None
+        if accent is not None and counter_spans(plan, accent, design):
+            accent = None  # стена с фартуком акцентом не красится
+        for side in SIDES:
+            if side not in plan.wall_ids:
+                continue
+            L = side_length(plan.rect, side)
+            zones: list[tuple[str, str, Color | None, int, int, int, int]] = []
+            if t in BATH_ROOMS:
+                top = H if _r("walls.bath_tile_full") else min(H, _r("walls.bath_tile_h"))
+                zones.append(("tile", mats.get("bath_tile", TILE), None, 0, L, 0, top))
+                if top < H:
+                    zones.append(("main", wall_mat, main_c, 0, L, top, H))
+            else:
+                if t in ("kitchen", "kitchen_living"):
+                    for a, b in counter_spans(plan, side, design):
+                        zones.append(
+                            (
+                                "backsplash",
+                                mats.get("backsplash", TILE),
+                                None,
+                                a,
+                                b,
+                                counter_h,
+                                counter_h + splash_h,
+                            )
+                        )
+                if side == accent:
+                    zones.append(("accent", acc_mat, acc_c, 0, L, 0, H))
+                else:
+                    zones.append(("main", wall_mat, main_c, 0, L, 0, H))
+            holes = unary_union(openings_on(m, plan, side))
+            taken = Polygon()
+            for kind in WALL_ZONE_ORDER:
+                for z in zones:
+                    if z[0] != kind:
+                        continue
+                    _, mat, col, a, b, h0, h1 = z
+                    shape = box(a, h0, b, h1).difference(holes).difference(taken)
+                    taken = taken.union(box(a, h0, b, h1))
+                    out.append(
+                        WallFinish(
+                            room_id=rid,
+                            wall_id=plan.wall_ids[side],
+                            material=mat,
+                            color=col,
+                            area_m2=_m2(shape.area),
+                            zone=kind,  # type: ignore[arg-type]
+                            tile_h=h1 if kind == "tile" else None,
+                            a=a,
+                            b=b,
+                            h0=h0,
+                            h1=h1,
+                        )
+                    )
+    codes: dict[tuple[str, str], str] = {}
+    for w in out:
+        key = (w.material, w.color.hex if w.color else "")
+        codes.setdefault(key, f"ОТ-{len(codes) + 1}")
+        w.code = codes[key]
+    return out

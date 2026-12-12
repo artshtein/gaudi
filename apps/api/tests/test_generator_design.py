@@ -78,3 +78,28 @@ def test_g4_fields_validate() -> None:
     d.ceilings.append(Ceiling(room_id="r1", type="stretch", level_mm=2590, curtain_niche=True))
     again = type(d).model_validate_json(d.model_dump_json())
     assert again == d
+
+
+def test_g5_fields_validate() -> None:
+    """Зоны отделки стен и развёртки (план G5, задача 1)."""
+    from app.generator.design import Elevation, WallFinish, empty_design
+
+    d = empty_design("o", 1, 1, "c")
+    d.walls_finish.append(
+        WallFinish(
+            room_id="r1",
+            wall_id="w1",
+            material="плитка",
+            area_m2=1.2,
+            zone="backsplash",
+            code="ОТ-2",
+            a=300,
+            b=2300,
+            h0=900,
+            h1=1500,
+        )
+    )
+    d.elevations.append(
+        Elevation(id="e1", room_id="r1", wall_id="w1", side="N", number="Р1", sheet="23", scale=25)
+    )
+    assert type(d).model_validate_json(d.model_dump_json()) == d

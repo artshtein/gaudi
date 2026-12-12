@@ -188,8 +188,24 @@ class WallFinish(_M):
     wall_id: str
     material: str
     color: Color | None = None
-    area_m2: float = Field(ge=0)
+    area_m2: float = Field(ge=0, description="участок минус проёмы в нём")
     tile_h: int | None = None
+    zone: Literal["main", "accent", "backsplash", "tile"] = "main"
+    code: str = Field(default="", description="ОТ-n, один код на пару материал и цвет")
+    a: int = Field(default=0, ge=0, description="начало участка вдоль стены помещения, мм")
+    b: int = Field(default=0, ge=0, description="конец участка вдоль стены помещения, мм")
+    h0: int = Field(default=0, ge=0, description="низ участка от чистого пола, мм")
+    h1: int = Field(default=0, ge=0, description="верх участка от чистого пола, мм")
+
+
+class Elevation(_M):
+    id: str
+    room_id: str
+    wall_id: str
+    side: Literal["N", "E", "S", "W"]
+    number: str = Field(description="Р1, Р2…")
+    sheet: str = Field(description="номер листа 23-28")
+    scale: int = Field(gt=0)
 
 
 class Outlet(_M):
@@ -248,6 +264,7 @@ class DesignModel(_M):
     walls_finish: list[WallFinish] = []
     plumbing: list[Plumbing] = []
     warm_floors: list[WarmFloor] = []
+    elevations: list[Elevation] = []
     notes: list[Note] = []
     site_checks: list[str] = []
     designer_todo: list[str] = []
