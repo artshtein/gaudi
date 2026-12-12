@@ -226,6 +226,17 @@ def test_wall_material_first_clause_and_todo() -> None:
         "краска белая и микроцемент серый",
         [],
     )
+    soft = "краска с эффектом мягкой штукатурки, серо-бежевая"
+    assert finish.wall_material({"walls": soft}) == (soft, [])  # уточнение, а не варианты
+
+
+def test_accent_label_has_no_main_color() -> None:
+    assert finish.accent_material("краска матовая белая", "Песочный") == (
+        "краска матовая, акцентный цвет «Песочный»"
+    )
+    ctx, _, _ = built("demo-euro2-44", "single_studio")
+    acc = [w for w in ctx.design.walls_finish if w.zone == "accent"]
+    assert acc and all("белая" not in w.material and "акцентный цвет" in w.material for w in acc)
 
 
 def test_odd_shaped_room_goes_to_todo() -> None:

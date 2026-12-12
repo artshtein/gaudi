@@ -6,6 +6,7 @@
 анкете с отметкой от чистого пола и нишей для штор.
 """
 
+import re
 from typing import Any
 
 from shapely.geometry import Polygon, box
@@ -385,6 +386,8 @@ def run(ctx: Any, plans: dict[str, RoomPlan]) -> list[str]:
 # ── стены ────────────────────────────────────────────────────────────────────
 
 WALL_ZONE_ORDER = ("tile", "backsplash", "accent", "main")  # кто кого перекрывает на стене
+# слова цвета в названии материала: у акцента их нет, цвет берётся из палитры
+COLOR_WORDS = r"(бел|молочн|сер|чёрн|черн|бежев|песочн|зелён|зелен|син|голуб|графит|тёпл|тепл)"
 COUNTER_MAX_H = 1000  # модуль гарнитура ниже этого стоит под столешницей
 
 
@@ -445,11 +448,19 @@ def wall_material(mats: dict[str, Any]) -> tuple[str, list[str]]:
     варианты по комнатам («…, в спальне песочная»), они уходят дизайнеру задачей."""
     full = str(mats.get("walls") or "краска матовая")
     main, _, rest = full.partition(",")
-    if not rest.strip():
-        return full, []
+    if not re.search(r"\bв (спальн|кухн|гостин|детск|прихож|санузл|кабинет)", rest):
+        return full, []  # после запятой не варианты по комнатам, а уточнение материала
     return main.strip(), [
         f"в концепции стены с вариантами («{full}»): в ведомость взято «{main.strip()}», варианты по комнатам разнести"
     ]
+
+
+def accent_material(wall_mat: str, color_name: str) -> str:
+    """Акцентная стена тем же материалом, цвет из палитры, без цвета основной стены в названии.
+    «краска матовая белая» и «Песочный» дают «краска матовая, акцентный цвет «Песочный»»."""
+    words = [w for w in wall_mat.split() if not re.match(COLOR_WORDS, w.lower())]
+    base = " ".join(words) or wall_mat
+    return f"{base}, акцентный цвет «{color_name}»" if color_name else f"{base}, акцентный цвет"
 
 
 def _accent_side(plan: RoomPlan, design: DesignModel) -> Side | None:
@@ -476,6 +487,7 @@ def walls(
     accents = concept.get("accents", "none") != "none" and acc_c is not None
     wall_mat, _ = wall_material(mats)
     accent_rooms = tuple(rule("finish", "walls.accent_rooms"))
+    acc_mat = accent_material(wall_mat, str(palette[1].get("name", "")) if len(palette) > 1 else "")
     counter_h = design.kitchen.counter_h if design.kitchen else 900
     splash_h = _r("walls.backsplash_h")
     out: list[WallFinish] = []
@@ -512,7 +524,7 @@ def walls(
                             )
                         )
                 if side == accent:
-                    zones.append(("accent", wall_mat, acc_c, 0, L, 0, H))
+                    zones.append(("accent", acc_mat, acc_c, 0, L, 0, H))
                 else:
                     zones.append(("main", wall_mat, main_c, 0, L, 0, H))
             holes = unary_union(openings_on(m, plan, side))

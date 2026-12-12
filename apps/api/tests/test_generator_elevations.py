@@ -54,10 +54,18 @@ def test_overflow_goes_to_todo_without_sheet_gaps() -> None:
     assert todo and "не поместились" in todo[0]
 
 
-@pytest.mark.parametrize("slug", ["demo-2k-54", "demo-3k-68"])
-def test_real_field_fits_all_walls(slug: str) -> None:
+@pytest.mark.parametrize(
+    ("slug", "family"),
+    [
+        ("demo-2k-54", "family_2kids_cat"),
+        ("demo-3k-68", "family_2kids_cat"),
+        ("demo-3k-68", "single_studio"),
+        ("demo-3k-68", "big_family_2k"),
+    ],
+)
+def test_real_field_fits_all_walls(slug: str, family: str) -> None:
     """Поле листа 285×235 мм: при узких полях все нужные стены входят в шесть листов."""
-    ctx, plans, _ = built(slug)
+    ctx, plans, _ = built(slug, family)
     els, todo = elevations.run(ctx.model, plans, ctx.design, (285.0, 235.0))
     assert todo == []
     assert els
