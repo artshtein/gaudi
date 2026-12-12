@@ -11,7 +11,7 @@ from app.domain.apartment.model import ApartmentModel
 from app.generator.analyze import RoomPlan
 from app.generator.checks import footprint
 from app.generator.design import DesignModel, Elevation
-from app.generator.finish import COUNTER_MAX_H, NO_FLOOR, openings_on, wall_height
+from app.generator.finish import NO_FLOOR, counter_spans, openings_on, wall_height
 from app.generator.geom import SIDES, Rect, Side, side_length, to_side, world_to_local
 from app.generator.rules import rule
 from app.generator.sockets import BATH_ROOMS
@@ -21,7 +21,7 @@ ALL_WALLS = (*BATH_ROOMS, "kitchen", "kitchen_living")
 SHOWN = ("wardrobe", "wardrobe_sliding", "tv_unit", "bed_double", "desk", "kids_desk", "shelving")
 FIRST_SHEET = 23
 # поля вокруг развёртки на листе, мм бумаги: слева и справа размеры и подписи, сверху заголовок
-PAD_X, PAD_TOP, PAD_BOTTOM, GAP = 14.0, 10.0, 12.0, 6.0
+PAD_X, PAD_TOP, PAD_BOTTOM, GAP = 6.0, 10.0, 12.0, 6.0
 
 
 @dataclass
@@ -87,7 +87,6 @@ def view(m: ApartmentModel, plan: RoomPlan, side: Side, design: DesignModel) -> 
     ):
         x0, y0, x1, y1 = (round(c) for c in shape.bounds)
         v.openings.append(Box(x0, y0, x1, y1, kind=g.kind))
-    splash = []
     for f in design.furniture:
         if f.room_id != rid:
             continue
@@ -95,12 +94,10 @@ def view(m: ApartmentModel, plan: RoomPlan, side: Side, design: DesignModel) -> 
         if d0 > NEAR_WALL or t1 <= 0 or t0 >= L:
             continue
         v.furniture.append(Box(max(t0, 0), 0, min(t1, L), f.size.h, kind=f.type))
-        if f.type.startswith("kitchen_") and f.size.h <= COUNTER_MAX_H:
-            splash.append((max(t0, 0), min(t1, L)))
-    if splash and design.kitchen:
+    if design.kitchen:  # верхние шкафы над фартуком, только вдоль этой стены
         k = design.kitchen
         y0 = k.counter_h + _r("walls.backsplash_h")
-        for a, b in splash:
+        for a, b in counter_spans(plan, side, design):
             v.furniture.append(Box(a, y0, b, min(y0 + k.upper_h, H), kind="kitchen_upper"))
     el = design.electric
     for s in el.sockets:
@@ -209,7 +206,10 @@ def run(
             trial = [*chosen, (rid, side)]
             if len(pack(ordered(trial), small, w, h)) <= limit:
                 chosen = trial
-            elif prio <= 1:
+            elif prio <= 1 or (
+                prio == 2
+                and any(mk.kind in ("cold", "hot", "sewer") for mk in views[(rid, side)].marks)
+            ):  # кухня, санузлы, акцент и выводы воды без развёртки уходят дизайнеру
                 missed.append(names.get(rid, rid))
     todo = (
         ["Развёртки не поместились на листы 23-28: " + ", ".join(dict.fromkeys(missed))]
