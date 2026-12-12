@@ -1,7 +1,7 @@
 import Link from "next/link"
 
 import { SiteHeader } from "@/components/site-header"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 
 // Лендинг-заглушка (SPEC 5.1). Дизайн и тексты делает фронтендер.
 const BLOCKS = [
@@ -34,9 +34,9 @@ export default function LandingPage() {
         <p className="mt-4 max-w-xl text-lg text-muted-foreground">
           Для новостройки и вторички. От плана до чертежей для ремонта, без поездок к дизайнеру.
         </p>
-        <Button size="lg" className="mt-8" render={<Link href="/auth/register" />}>
+        <Link href="/auth/register" className={buttonVariants({ size: "lg", className: "mt-8" })}>
           Создать проект
-        </Button>
+        </Link>
         <section className="mt-16 grid gap-6 sm:grid-cols-2">
           {BLOCKS.map((b, i) => (
             <div key={b.title} className="rounded-xl border p-6">

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { useLogout, useMe } from "@/features/auth/model/hooks"
 
 export function SiteHeader() {
@@ -34,12 +34,12 @@ export function SiteHeader() {
           </div>
         ) : (
           <nav className="flex gap-2">
-            <Button variant="ghost" size="sm" render={<Link href="/auth/login" />}>
+            <Link href="/auth/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
               Войти
-            </Button>
-            <Button size="sm" render={<Link href="/auth/register" />}>
+            </Link>
+            <Link href="/auth/register" className={buttonVariants({ size: "sm" })}>
               Создать проект
-            </Button>
+            </Link>
           </nav>
         )}
       </div>

@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useState } from "react"
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/screen-states"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import { CITY, fmtDate, usePlanJobs } from "@/features/admin/model/hooks"
 import { errorMessage } from "@/lib/http"
@@ -57,12 +57,12 @@ export default function AdminPlans() {
                 </p>
               </div>
               {j.status === "needs_operator" ? (
-                <Button
-                  size="sm"
-                  render={<Link href={`/admin/plans/${j.id}?project=${j.project_id}`} />}
+                <Link
+                  href={`/admin/plans/${j.id}?project=${j.project_id}`}
+                  className={buttonVariants({ size: "sm" })}
                 >
                   Открыть
-                </Button>
+                </Link>
               ) : (
                 <span className="text-muted-foreground">Готов</span>
               )}
