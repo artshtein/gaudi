@@ -72,3 +72,36 @@ def test_workspace_reset(client, make_client):
     assert _workspace(op, tid, reset=True) == ws
     b = op.get(f"{API}/admin/projects/{ws}/apartment").json()
     assert len(b["model"]["rooms"]) == n and b["version"] > a["version"]
+
+
+def test_patch_from_other_project_resets_workspace(client, make_client):
+    """Шаблон обновили из другого проекта: черновик получает новую геометрию, а не затирает
+    её старыми правками (ревью D-058, important 2)."""
+    from tests.test_tz_api import ready_project
+
+    register(client)
+    tid = template_id(client)
+    op = staff(make_client)
+    ws = _workspace(op, tid)
+    a = op.get(f"{API}/admin/projects/{ws}/apartment").json()
+    m = a["model"]
+    m["meta"]["ceiling_height"] = 3100
+    op.put(f"{API}/admin/projects/{ws}/apartment", json={"model": m, "base_version": a["version"]})
+    # новая геометрия из другого проекта
+    other = ready_project(client)
+    r = op.patch(f"{API}/admin/templates/{tid}", json={"source_project_id": other})
+    assert r.status_code == 200, r.text
+    b = op.get(f"{API}/admin/projects/{ws}/apartment").json()
+    assert b["version"] > a["version"] and b["model"]["meta"]["ceiling_height"] != 3100
+    assert _workspace(op, tid) == ws
+
+
+def test_workspace_hidden_from_admin_lists(client, make_client):
+    register(client)
+    tid = template_id(client)
+    op = staff(make_client)
+    ws = _workspace(op, tid)
+    assert all(p["id"] != ws for p in op.get(f"{API}/admin/projects").json())
+    me = op.get(f"{API}/admin/users", params={"q": "operator@"}).json()[0]
+    assert me["projects"] == 0
+    assert op.get(f"{API}/admin/projects/{ws}").status_code == 200  # по ссылке открывается

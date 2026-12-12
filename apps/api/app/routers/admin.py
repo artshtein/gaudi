@@ -276,8 +276,28 @@ def patch_template(
         setattr(t, k, v)
     if body.source_project_id:
         t.model, t.rooms_count, t.area_m2 = _model_from_project(db, body.source_project_id)
+        ws = db.get(Project, t.workspace_project_id) if t.workspace_project_id else None
+        if ws is not None and ws.id != body.source_project_id:
+            # шаблон обновили из другого проекта: старый черновик затёр бы новую геометрию
+            _to_workspace(db, ws, t.model)
     db.commit()
     return _template_out(t)
+
+
+def _to_workspace(db: DB, p: Project, model_data: dict[str, Any]) -> None:
+    """Новая версия плана черновика с моделью шаблона (без подложки)."""
+    prev = latest_apartment(db, p.id)
+    model = ApartmentModel.model_validate(model_data)
+    model.meta.underlay = None
+    db.add(
+        Apartment(
+            project_id=p.id,
+            version=prev.version + 1 if prev else 1,
+            model=recompute(model).model_dump(mode="json", by_alias=True),
+            status="draft",
+            author="operator",
+        )
+    )
 
 
 @router.post("/templates/{template_id}/workspace", responses=ERR)
@@ -292,30 +312,20 @@ def template_workspace(
     if t is None:
         raise not_found("Шаблон не найден")
     p = db.get(Project, t.workspace_project_id) if t.workspace_project_id else None
-    if p is None or body.reset or latest_apartment(db, p.id) is None:
-        if p is None:
-            p = Project(
-                user_id=staff.id,
-                title=f"Шаблон: {t.complex_name}"[:120],
-                city=t.city,
-                status=S.plan_review,
-                archived_at=datetime.now(UTC),  # не виден в кабинете сотрудника и в воронке
-            )
-            db.add(p)
-            db.flush()
-            t.workspace_project_id = p.id
-        prev = latest_apartment(db, p.id)
-        model = ApartmentModel.model_validate(t.model)
-        model.meta.underlay = None
-        db.add(
-            Apartment(
-                project_id=p.id,
-                version=prev.version + 1 if prev else 1,
-                model=recompute(model).model_dump(mode="json", by_alias=True),
-                status="draft",
-                author="operator",
-            )
+    if p is None:
+        p = Project(
+            user_id=staff.id,
+            title=f"Шаблон: {t.complex_name}"[:120],
+            city=t.city,
+            status=S.plan_review,
+            archived_at=datetime.now(UTC),  # не виден в кабинете сотрудника и в воронке
         )
+        db.add(p)
+        db.flush()
+        t.workspace_project_id = p.id
+        _to_workspace(db, p, t.model)
+    elif body.reset or latest_apartment(db, p.id) is None:
+        _to_workspace(db, p, t.model)
     db.commit()
     return TemplateWorkspaceOut(project_id=p.id)
 

@@ -52,23 +52,34 @@ export function useApartment(projectId: string, operator = false) {
 export function useEditorSync(projectId: string, operator = false) {
   const remote = apartmentApi(projectId, operator)
   const qc = useQueryClient()
-  const saving = useRef(false)
+  const inflight = useRef<Promise<boolean> | null>(null)
 
-  const save = async () => {
+  /** Сохраняет модель и ждёт уже идущее сохранение. true: на сервере последняя модель;
+   * false: конфликт версий или ошибка сети, правки остались только в браузере. */
+  const save = async (): Promise<boolean> => {
+    while (inflight.current) await inflight.current
     const { model, version, dirty, conflict } = useEditor.getState()
-    if (!model || !dirty || saving.current || conflict) return
-    saving.current = true
+    if (conflict) return false
+    if (!model || !dirty) return true
+    const run = (async () => {
+      try {
+        const a = await remote.put({ model: toApi(model), base_version: version })
+        // если пока сохраняли, модель не менялась, снимаем флаг
+        const still = useEditor.getState().model === model
+        useEditor.getState().saved(a.version, a.status)
+        if (!still) useEditor.setState({ dirty: true })
+        qc.invalidateQueries({ queryKey: ["project", projectId] })
+        return still
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) useEditor.getState().setConflict(true)
+        return false
+      }
+    })()
+    inflight.current = run
     try {
-      const a = await remote.put({ model: toApi(model), base_version: version })
-      // если пока сохраняли, модель не менялась, снимаем флаг
-      const still = useEditor.getState().model === model
-      useEditor.getState().saved(a.version, a.status)
-      if (!still) useEditor.setState({ dirty: true })
-      qc.invalidateQueries({ queryKey: ["project", projectId] })
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) useEditor.getState().setConflict(true)
+      return await run
     } finally {
-      saving.current = false
+      inflight.current = null
     }
   }
 

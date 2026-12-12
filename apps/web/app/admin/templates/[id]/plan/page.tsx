@@ -38,6 +38,9 @@ function Editor({ templateId, projectId }: { templateId: string; projectId: stri
   const patch = usePatchTemplate()
   const reset = useResetTemplateWorkspace(templateId)
   const [confirmReset, setConfirmReset] = useState(false)
+  // после «Начать заново» редактор скрыт, пока в него не загрузится новая версия:
+  // иначе загрузка придёт после первой правки и перемонтирует поля
+  const [reloading, setReloading] = useState(false)
   const issues = useEditor((s) => s.issues)
   const loaded = useEditor((s) => s.model !== null)
 
@@ -45,6 +48,7 @@ function Editor({ templateId, projectId }: { templateId: string; projectId: stri
     if (q.data) {
       useEditor.getState().load(normalize(q.data.model), q.data.version, q.data.status)
       useEditor.getState().setIssues(q.data.issues)
+      setReloading(false)
     }
     return () => useEditor.getState().load(null as never, 0, "draft")
     // загружаем один раз на версию с сервера
@@ -53,11 +57,21 @@ function Editor({ templateId, projectId }: { templateId: string; projectId: stri
 
   if (q.isPending) return <LoadingState rows={2} />
   if (q.isError) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
-  if (!loaded) return <LoadingState rows={2} />
+  if (!loaded || reloading) return <LoadingState rows={2} />
   const errors = issues.filter((i) => i.level === "error").length
 
   const toTemplate = async () => {
-    await save()
+    // в шаблон уходит то, что лежит на сервере: без успешного сохранения не переносим
+    let ok = await save()
+    if (ok && useEditor.getState().dirty) ok = await save() // правили во время сохранения
+    if (!ok || useEditor.getState().dirty) {
+      toast.error(
+        useEditor.getState().conflict
+          ? "План черновика изменили в другом окне. Обновите страницу"
+          : "Не удалось сохранить черновик, попробуйте ещё раз",
+      )
+      return
+    }
     patch.mutate(
       { id: templateId, source_project_id: projectId },
       {
@@ -72,7 +86,9 @@ function Editor({ templateId, projectId }: { templateId: string; projectId: stri
 
   const startOver = () =>
     reset.mutate(undefined, {
+      // кнопки вернутся, когда свежий план уже в редакторе: правка до этого пропала бы
       onSuccess: () => {
+        setReloading(true)
         setConfirmReset(false)
         q.refetch()
       },
