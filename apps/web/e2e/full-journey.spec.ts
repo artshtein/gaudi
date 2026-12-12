@@ -1,10 +1,14 @@
 import { expect, test } from "@playwright/test"
 
-import { completeBrief, operatorPage, signUpWithProject } from "./helpers"
+import { completeBrief, operatorPage, shot, signUpWithProject } from "./helpers"
 
 // Весь путь клиента (SPEC 5.3-5.8): шаблон ЖК → план → анкета → ТЗ → концепция → итог → заказ.
 // Анкету по экранам проверяет brief.spec.ts, здесь она заполняется через API.
-test("сквозной путь до заказа и заказ в админке", async ({ page, browser }) => {
+test("сквозной путь: заказ, проверка в админке, PDF у клиента", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(240_000)
   const { projectId } = await signUpWithProject(page)
 
   await page.goto(`/app/p/${projectId}`)
@@ -42,7 +46,8 @@ test("сквозной путь до заказа и заказ в админк�
   await expect(page.getByRole("img", { name: "План квартиры" })).toBeVisible()
 
   await page.getByRole("button", { name: "Создать проект" }).click()
-  await expect(page).toHaveURL(new RegExp(`/app/p/${projectId}/order`))
+  // генерация идёт прямо в запросе заказа, на нагруженной машине до минуты
+  await expect(page).toHaveURL(new RegExp(`/app/p/${projectId}/order`), { timeout: 90_000 })
   await expect(page.getByRole("heading", { name: "Команда готовит ваш проект" })).toBeVisible()
 
   // повторное нажатие не создаёт второй заказ
@@ -68,16 +73,45 @@ test("сквозной путь до заказа и заказ в админк�
   )
   const pkg = await (await op.page.request.get(`/api/v1/admin/orders/${o1.id}/package`)).json()
   expect(pkg.package_version).toBe("1.0")
-  await expect(row.locator("[data-status]")).toHaveText("В очереди")
-  await op.page.getByLabel("Фильтр").selectOption("queued")
+  // генерация в e2e идёт сразу (GENERATION_INLINE): заказ уже на проверке
+  await expect(row.locator("[data-status]")).toHaveText("На проверке")
+  await op.page.getByLabel("Фильтр").selectOption("review")
   await expect(row).toBeVisible()
   await row.getByRole("button", { name: "Отменить заказ" }).click()
   await row.getByRole("button", { name: "Не отменять" }).click() // без подтверждения не отменяем
-  await expect(row.locator("[data-status]")).toHaveText("В очереди")
-  await row.getByRole("button", { name: "Отменить заказ" }).click()
-  await row.getByRole("button", { name: "Да, отменить" }).click()
-  await expect(row).toHaveCount(0) // ушёл из фильтра «В очереди»
-  await op.page.getByLabel("Фильтр").selectOption("cancelled")
-  await expect(row.locator("[data-status]")).toHaveText("Отменён")
+  await expect(row.locator("[data-status]")).toHaveText("На проверке")
+
+  // проверка проекта: отметить жёсткие нарушения, одобрить и отправить
+  await row.getByRole("link", { name: "Проверка" }).click()
+  await expect(op.page.getByRole("heading", { name: "Проверка проекта" })).toBeVisible()
+  await expect(op.page.getByRole("heading", { name: /^Версия 1 из 1/ })).toBeVisible()
+  const sheet = op.page.getByRole("img", { name: "Лист 1", exact: true })
+  await expect(sheet).toBeVisible()
+  await expect // превью грузится по подписанной ссылке
+    .poll(() => sheet.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth))
+    .toBeGreaterThan(0)
+  const send = op.page.getByRole("button", { name: "Одобрить и отправить" })
+  const hard = op.page.getByRole("checkbox", { name: "Решит дизайнер" })
+  for (let i = 0; i < (await hard.count()); i++) {
+    await expect(send).toBeDisabled()
+    await hard.nth(i).click()
+    await expect(hard.nth(i)).toBeChecked()
+  }
+  await shot(op.page, "admin-review", testInfo.project.name)
+  await send.click()
+  await expect(op.page.locator("[data-status]")).toHaveText("Выдан клиенту")
+  await expect(send).toHaveCount(0)
+
+  // клиент видит готовый проект и скачивает PDF
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Проект готов" })).toBeVisible()
+  const pdf = page.getByText("Скачать проект (PDF)")
+  const href = await pdf.getAttribute("href")
+  expect(href).toContain(`/api/v1/files/designs/${o1.id}/v1.pdf`)
+  const file = await page.request.get(href!)
+  expect(file.status()).toBe(200)
+  expect(file.headers()["content-type"]).toBe("application/pdf")
+  expect((await file.body()).subarray(0, 4).toString()).toBe("%PDF")
+  await shot(page, "client-delivered", testInfo.project.name)
   await op.close()
 })

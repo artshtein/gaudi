@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -66,6 +67,9 @@ export default function AdminOrders() {
                   {fmtDate(o.created_at)}
                 </p>
               </div>
+              <Link href={`/admin/orders/${o.id}`} className="underline underline-offset-2">
+                Проверка
+              </Link>
               <a
                 href={`/api/v1/admin/orders/${o.id}/package`}
                 download

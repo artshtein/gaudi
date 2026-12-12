@@ -147,3 +147,54 @@ export const fmtDate = (s: string) =>
     hour: "2-digit",
     minute: "2-digit",
   })
+
+const orderPath = (id: string) => ({ params: { path: { order_id: id } } })
+
+export function useOrderDesign(orderId: string) {
+  return useQuery({
+    queryKey: ["admin", "order-design", orderId],
+    queryFn: () =>
+      call(() => api.GET("/api/v1/admin/orders/{order_id}/design", orderPath(orderId))),
+    // пока идёт генерация, статус обновляется сам
+    refetchInterval: (q) =>
+      q.state.data && ["queued", "generating"].includes(q.state.data.order_status) ? 3000 : false,
+  })
+}
+
+function useOrderMutation<T>(orderId: string, fn: (v: T) => Promise<unknown>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "order-design", orderId] })
+      qc.invalidateQueries({ queryKey: ["admin", "orders"] })
+    },
+  })
+}
+
+export function usePatchDesign(orderId: string, version: number) {
+  return useOrderMutation(orderId, (body: Schemas["DesignPatchIn"]) =>
+    call(() =>
+      api.PATCH("/api/v1/admin/orders/{order_id}/design/{version}", {
+        params: { path: { order_id: orderId, version } },
+        body,
+      }),
+    ),
+  )
+}
+
+export function useApproveDesign(orderId: string, version: number) {
+  return useOrderMutation(orderId, () =>
+    call(() =>
+      api.POST("/api/v1/admin/orders/{order_id}/design/{version}/approve", {
+        params: { path: { order_id: orderId, version } },
+      }),
+    ),
+  )
+}
+
+export function useRegenerate(orderId: string) {
+  return useOrderMutation(orderId, () =>
+    call(() => api.POST("/api/v1/admin/orders/{order_id}/regenerate", orderPath(orderId))),
+  )
+}

@@ -36,3 +36,4 @@ apps/api/e2e.sqlite3
 
 # локальное хранилище файлов (STORAGE_BACKEND=local)
 .storage/
+e2e-storage/

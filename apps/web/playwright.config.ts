@@ -17,11 +17,19 @@ export default defineConfig({
   webServer: [
     {
       command:
-        `rm -f e2e.sqlite3 && uv run alembic upgrade head && ` +
+        `rm -rf e2e.sqlite3 e2e-storage && uv run alembic upgrade head && ` +
         `uv run uvicorn app.main:app --port 8000`,
       cwd: "../api",
       url: "http://localhost:8000/api/v1/health",
-      env: { DATABASE_URL: DB, DEV_STAFF_EMAILS: '["operator@example.com"]' },
+      // генерация сразу в запросе, файлы на диске, без LLM: сквозной путь до PDF без Redis и S3
+      env: {
+        DATABASE_URL: DB,
+        DEV_STAFF_EMAILS: '["operator@example.com"]',
+        GENERATION_INLINE: "true",
+        STORAGE_BACKEND: "local",
+        LOCAL_STORAGE_DIR: "./e2e-storage",
+        LLM_PROVIDER: "none",
+      },
       reuseExistingServer: !CI,
       timeout: 120_000,
     },

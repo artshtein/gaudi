@@ -138,3 +138,28 @@ def test_csrf_header_required(client):
     )
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "csrf"
+
+
+def test_register_race_gives_409_not_500(client, monkeypatch) -> None:
+    """Два одновременных запроса с одним email: проверка «уже есть» проходит у обоих,
+    второй упирается в уникальный индекс и должен получить 409, а не 500."""
+    register(client, "race@example.com")
+    import app.routers.auth as auth
+
+    real = auth.select
+
+    def blind(*a, **kw):  # проверка на существующий email «не видит» первого пользователя
+        q = real(*a, **kw)
+        return q.where(False) if a and getattr(a[0], "key", "") == "id" else q
+
+    monkeypatch.setattr(auth, "select", blind)
+    r = client.post(
+        f"{API}/auth/register",
+        json={
+            "name": "Гонка",
+            "email": "race@example.com",
+            "password": "secret123",
+            "consent_version": consent_version(client),
+        },
+    )
+    assert r.status_code == 409 and r.json()["error"]["code"] == "email_taken"

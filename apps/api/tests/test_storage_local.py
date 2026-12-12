@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app.core import storage
 from app.core.config import Settings, get_settings
 from app.core.errors import ApiError
-from tests.conftest import API
+from tests.conftest import API, new_project, register
 
 
 @pytest.fixture
@@ -71,6 +71,13 @@ def test_no_plan_upload_in_local(local, client) -> None:
     with pytest.raises(ApiError) as e:
         storage.presign_upload("plans/p/1", "image/png", 100)
     assert e.value.status == 503
+    register(client)
+    pid = new_project(client)
+    r = client.post(
+        f"{API}/projects/{pid}/plan/upload-url",
+        json={"filename": "a.png", "content_type": "image/png", "size": 10},
+    )
+    assert r.status_code == 503 and r.json()["error"]["code"] == "upload_unavailable"
 
 
 def test_files_route_off_with_s3(client) -> None:
