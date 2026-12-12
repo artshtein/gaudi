@@ -80,7 +80,7 @@ def drawing(
     xs = sorted({0, L, *(mk.x for mk in v.marks if 0 < mk.x < L)})
     xs = _thin(xs, round(6 * k))
     row = round(4 * k)
-    for a, b in pairwise(xs):
+    for a, b in pairwise(xs if len(xs) > 2 else []):  # без знаков цепочка повторила бы общий размер
         its, ts = _dim((a, row), (b, row), scale)
         d.add(*its)
         texts.append(max(ts, key=lambda t: t.at[1]))  # подпись под линией

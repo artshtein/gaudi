@@ -100,7 +100,8 @@ def _side_column(
             used.setdefault(f.code, f)
     swatch = [(0, 60), (600, 60), (600, 240), (0, 240)]
     rows: list[tuple[list[Item], str]] = [
-        ([Poly(swatch, code_style(c))], code_label(f)) for c, f in sorted(used.items())
+        ([Poly(swatch, code_style(c))], code_label(f))
+        for c, f in sorted(used.items(), key=lambda kv: int(kv[0].split("-")[-1] or 0))
     ]
     marks = {mk.kind for v in views for mk in v.marks}
     rows += [

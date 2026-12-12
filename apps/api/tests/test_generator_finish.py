@@ -183,6 +183,65 @@ def test_backsplash_only_over_counter_in_kitchen_living() -> None:
     assert sum(w.b - w.a for w in splash) <= sum(f.size.w for f in mods)
 
 
+@pytest.mark.parametrize("slug", SLUGS)
+def test_backsplash_only_on_walls_the_counter_faces(slug: str) -> None:
+    """Торец гарнитура у соседней стены фартука не даёт: фартук только у стены за спинками
+    нижних модулей (ROT_SIDE), по их длине."""
+    from app.generator.checks import ROT_SIDE
+
+    ctx, plans, _ = built(slug)
+    for w in (w for w in ctx.design.walls_finish if w.zone == "backsplash"):
+        plan = plans[w.room_id]
+        side = next(s for s, wid in plan.wall_ids.items() if wid == w.wall_id)
+        facing = [
+            f
+            for f in ctx.design.furniture
+            if f.room_id == w.room_id
+            and f.type.startswith("kitchen_")
+            and f.size.h <= finish.COUNTER_MAX_H
+            and (ROT_SIDE[f.rotation] == side or f.type == "kitchen_corner")
+        ]
+        assert facing, f"{slug}: фартук у стены {side} без модулей спинкой к ней"
+        assert w.b - w.a <= sum(f.size.w for f in facing) + 10
+
+
+def test_accent_in_kitchen_living_not_on_backsplash() -> None:
+    from app.generator.rules import rule
+
+    allowed = set(rule("finish", "walls.accent_rooms"))
+    assert "kitchen_living" in allowed and "kids" not in allowed
+    for slug in SLUGS:
+        ctx, plans, _ = built(slug, "single_studio")
+        for w in (w for w in ctx.design.walls_finish if w.zone == "accent"):
+            assert plans[w.room_id].room.type in allowed
+            assert not any(
+                b.zone == "backsplash" and b.wall_id == w.wall_id for b in ctx.design.walls_finish
+            )
+
+
+def test_wall_material_first_clause_and_todo() -> None:
+    mat, todo = finish.wall_material({"walls": "краска матовая белая, в спальне песочная"})
+    assert mat == "краска матовая белая" and todo and "в спальне песочная" in todo[0]
+    assert finish.wall_material({"walls": "краска белая и микроцемент серый"}) == (
+        "краска белая и микроцемент серый",
+        [],
+    )
+
+
+def test_odd_shaped_room_goes_to_todo() -> None:
+    """Помещение сложной формы без отделки стен не пропадает молча."""
+    from dataclasses import replace
+
+    ctx = ctx_for("demo-2k-54", "family_2kids_cat")
+    res = furnish.run(ctx, NO_LLM)
+    electric_run(ctx, res)
+    kid = next(r for r, p in res.plans.items() if p.room.type == "kitchen")
+    plans = {**res.plans, kid: replace(res.plans[kid], is_rect=False)}
+    finish.run(ctx, plans)
+    assert not any(w.room_id == kid for w in ctx.design.walls_finish)
+    assert any("сложной формы" in t and plans[kid].room.name in t for t in ctx.design.designer_todo)
+
+
 def test_bathroom_tiled_to_ceiling() -> None:
     ctx, plans, _ = built("demo-2k-54")
     for rid, plan in plans.items():

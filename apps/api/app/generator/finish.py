@@ -372,6 +372,13 @@ def run(ctx: Any, plans: dict[str, RoomPlan]) -> list[str]:
     d.skirting = skirting(m, plans, d)
     d.ceilings, c_notes = ceilings(m, plans, ctx)
     d.walls_finish = walls(m, plans, d, ctx)
+    _, wall_todo = wall_material((ctx.concept or {}).get("materials", {}))
+    d.designer_todo += wall_todo
+    d.designer_todo += [
+        f"«{p.room.name}»: помещение сложной формы, отделку стен и развёртки сделает дизайнер"
+        for p in plans.values()
+        if not p.is_rect and p.room.type not in NO_FLOOR
+    ]
     return notes + c_notes
 
 
@@ -415,6 +422,36 @@ def _runs(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return out
 
 
+def counter_spans(plan: RoomPlan, side: Side, design: DesignModel) -> list[tuple[int, int]]:
+    """Участки стены над столешницей: модули ниже COUNTER_MAX_H, стоящие спинкой к этой стене
+    (угловой модуль к обеим). Торец гарнитура у соседней стены фартука не даёт."""
+    L = side_length(plan.rect, side)
+    spans = []
+    for f in design.furniture:
+        if f.room_id != plan.room.id or not f.type.startswith("kitchen_"):
+            continue
+        if f.size.h > COUNTER_MAX_H or (
+            ROT_SIDE[f.rotation] != side and f.type != "kitchen_corner"
+        ):
+            continue
+        t0, t1, d0, _ = world_to_local(plan.rect, side, footprint(f))
+        if d0 <= NEAR_WALL and t1 > 0 and t0 < L:
+            spans.append((max(t0, 0), min(t1, L)))
+    return _runs(spans)
+
+
+def wall_material(mats: dict[str, Any]) -> tuple[str, list[str]]:
+    """Материал стен для ведомости: первая фраза materials.walls концепции. Если в концепции
+    варианты по комнатам («…, в спальне песочная»), они уходят дизайнеру задачей."""
+    full = str(mats.get("walls") or "краска матовая")
+    main, _, rest = full.partition(",")
+    if not rest.strip():
+        return full, []
+    return main.strip(), [
+        f"в концепции стены с вариантами («{full}»): в ведомость взято «{main.strip()}», варианты по комнатам разнести"
+    ]
+
+
 def _accent_side(plan: RoomPlan, design: DesignModel) -> Side | None:
     """Стена за изголовьем двуспальной кровати, иначе за ТВ."""
     mine = [f for f in design.furniture if f.room_id == plan.room.id]
@@ -437,7 +474,8 @@ def walls(
     main_c = Color(hex=palette[0]["hex"], code=palette[0].get("code")) if palette else None
     acc_c = Color(hex=palette[1]["hex"], code=palette[1].get("code")) if len(palette) > 1 else None
     accents = concept.get("accents", "none") != "none" and acc_c is not None
-    wall_mat = mats.get("walls", "краска матовая")
+    wall_mat, _ = wall_material(mats)
+    accent_rooms = tuple(rule("finish", "walls.accent_rooms"))
     counter_h = design.kitchen.counter_h if design.kitchen else 900
     splash_h = _r("walls.backsplash_h")
     out: list[WallFinish] = []
@@ -446,7 +484,9 @@ def walls(
         if t in NO_FLOOR or not plan.is_rect:
             continue
         H = wall_height(m, design, rid)
-        accent = _accent_side(plan, design) if accents and t in HABITABLE else None
+        accent = _accent_side(plan, design) if accents and t in accent_rooms else None
+        if accent is not None and counter_spans(plan, accent, design):
+            accent = None  # стена с фартуком акцентом не красится
         for side in SIDES:
             if side not in plan.wall_ids:
                 continue
@@ -459,16 +499,7 @@ def walls(
                     zones.append(("main", wall_mat, main_c, 0, L, top, H))
             else:
                 if t in ("kitchen", "kitchen_living"):
-                    spans = []
-                    for f in design.furniture:
-                        if f.room_id != rid or not f.type.startswith("kitchen_"):
-                            continue
-                        if f.size.h > COUNTER_MAX_H:
-                            continue
-                        t0, t1, d0, _ = world_to_local(plan.rect, side, footprint(f))
-                        if d0 <= NEAR_WALL:
-                            spans.append((max(t0, 0), min(t1, L)))
-                    for a, b in _runs(spans):
+                    for a, b in counter_spans(plan, side, design):
                         zones.append(
                             (
                                 "backsplash",
