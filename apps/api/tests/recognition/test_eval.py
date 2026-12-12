@@ -4,6 +4,7 @@ import importlib.util
 from pathlib import Path
 
 import pytest
+import yaml
 
 from app.domain.apartment.model import ApartmentModel
 from app.recognition.metrics import match_openings, wall_iou
@@ -21,6 +22,10 @@ ROW = {
     "door_r": 1.0,
     "window_p": 1.0,
     "window_r": 1.0,
+    "arch_p": 1.0,
+    "arch_r": 1.0,
+    "room_p": 1.0,
+    "room_r": 1.0,
     "area_err": 0.02,
     "scale_err": 0.0,
     "confidence": 0.9,
@@ -43,12 +48,19 @@ def test_regression_over_one_point():
     assert recog_eval.regressions({"synthetic": dict(ROW)}, last) == []
 
 
+def test_new_metric_not_compared():
+    """В старой строке истории новой метрики нет: сравнение её пропускает, а не падает."""
+    old = {k: v for k, v in ROW.items() if k != "room_r"}
+    assert recog_eval.regressions({"vector-01": {**ROW, "room_r": 0.1}}, {"vector-01": old}) == []
+
+
 @pytest.mark.parametrize("case", ["synthetic-04", "vector-03"])
 def test_dataset_case_exact(case):
     """Случаи набора, которые распознаются точно: страховка от регресса прямо в pytest."""
     d = recog_eval.DATASET / case
     expected = ApartmentModel.model_validate_json((d / "expected.json").read_text())
-    r = recognize_pdf((d / "source.pdf").read_bytes(), 0)
+    page = int(yaml.safe_load((d / "meta.yaml").read_text()).get("page", 0))
+    r = recognize_pdf((d / "source.pdf").read_bytes(), page)
     assert r.model is not None
     assert wall_iou(expected, r.model) >= 0.99
     assert match_openings(expected, r.model, ("door", "balcony_door")) == (1.0, 1.0)

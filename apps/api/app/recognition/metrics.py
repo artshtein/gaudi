@@ -1,11 +1,11 @@
-"""Метрики распознавания (SPEC 6.6): IoU стен, двери и окна, ошибка площади.
+"""Метрики распознавания (SPEC 6.6): IoU стен, проёмы, помещения, ошибка площади.
 
 Модели сравниваются после сдвига: начало у каждой в левом верхнем углу контура стен,
 так что разное начало координат у эталона и распознанного не мешает.
 """
 
 from shapely.affinity import translate
-from shapely.geometry import LineString, Point
+from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -14,6 +14,7 @@ from app.domain.apartment.model import ApartmentModel, Opening, Wall
 
 CENTER_TOL = 150  # мм между центрами проёмов
 WIDTH_TOL = 50
+ROOM_IOU = 0.8  # помещение найдено, если контуры совпадают хотя бы так
 
 
 def _walls_shape(m: ApartmentModel) -> BaseGeometry:
@@ -68,6 +69,28 @@ def match_openings(
             if i in used or g.type != o.type:
                 continue
             if c.distance(gc) <= CENTER_TOL and abs(g.width - o.width) <= WIDTH_TOL:
+                used.add(i)
+                hits += 1
+                break
+    precision = hits / len(found) if found else (1.0 if not exp else 0.0)
+    recall = hits / len(exp) if exp else 1.0
+    return precision, recall
+
+
+def match_rooms(expected: ApartmentModel, got: ApartmentModel) -> tuple[float, float]:
+    """(точность, полнота) по помещениям: пара с IoU контуров не меньше ROOM_IOU.
+    Слитые помещения (нет стены между ними) дают промах по обоим."""
+    eo, go = _origin(expected), _origin(got)
+    exp = [
+        translate(Polygon([(p.x, p.y) for p in r.polygon]), -eo[0], -eo[1]) for r in expected.rooms
+    ]
+    found = [translate(Polygon([(p.x, p.y) for p in r.polygon]), -go[0], -go[1]) for r in got.rooms]
+    used: set[int] = set()
+    hits = 0
+    for e in exp:
+        for i, g in enumerate(found):
+            union = e.union(g).area
+            if i not in used and union and e.intersection(g).area / union >= ROOM_IOU:
                 used.add(i)
                 hits += 1
                 break

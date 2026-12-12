@@ -181,13 +181,17 @@ def _gap_around(
 def _edge(cl: list[tuple[float, float, set[int], int]], end: int, tie: Callable) -> float:
     """Край окна, на котором сходится больше всего линий: рама, а не контур ниши или
     одна линия по грани. Створки одного окна дают ничью, тогда берём крайнюю."""
-    weight: dict[int, int] = defaultdict(int)
-    for x in cl:
-        weight[round((x[1] if end else x[0]) / SAME_MM)] += x[3]
-    best = max(weight.values())
-    key = tie(k for k, v in weight.items() if v == best)
-    vals = [x[1] if end else x[0] for x in cl if round((x[1] if end else x[0]) / SAME_MM) == key]
-    return sum(vals) / len(vals)
+    vals = sorted((x[1] if end else x[0], x[3]) for x in cl)
+    groups: list[list[tuple[float, int]]] = []
+    for v in vals:
+        if groups and v[0] - groups[-1][-1][0] <= SAME_MM:
+            groups[-1].append(v)
+        else:
+            groups.append([v])
+    best = max(sum(n for _, n in g) for g in groups)
+    top = [g for g in groups if sum(n for _, n in g) == best]
+    g = tie(top, key=lambda g: g[0][0])
+    return sum(v * n for v, n in g) / sum(n for _, n in g)
 
 
 def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, float, float, int]]:
@@ -287,7 +291,14 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
     windows = _windows(prims, lines, k)
     for line, lo, hi, hint in _doors(prims, lines, k):
         # дверь в остеклении: балконный блок, проём по всему остеклению
-        glass = [w for w in windows if w[0] is line and _overlaps((lo, hi), (w[1], w[2]))]
+        # остекление шире полотна: линии коробки и порога в разрыве двери не окно
+        glass = [
+            w
+            for w in windows
+            if w[0] is line
+            and _overlaps((lo, hi), (w[1], w[2]))
+            and (w[2] - w[1]) - (hi - lo) >= WINDOW_MIN
+        ]
         if glass:
             lo, hi = min(lo, *(w[1] for w in glass)), max(hi, *(w[2] for w in glass))
         # дверь вплотную к окну без простенка: балконный блок, дверь до рамы окна

@@ -78,9 +78,10 @@ def _extend(runs: list[Run]) -> None:
                     continue
                 if not lo - r.thickness / 2 - END_TOL <= r.axis <= hi + r.thickness / 2 + END_TOL:
                     continue
-                near.append(axis)
                 if abs(axis - e) <= t / 2 + NODE_MM:
                     inside.append(axis)
+                elif sign * (axis - e) > 0:
+                    near.append(axis)  # дальше полосы только наружу: выступ за угол не режем
             if inside:
                 # торец в полосе двух стен (одна примыкает сбоку): стена идёт до дальней
                 setattr(r, end, max(inside, key=lambda a: sign * a))

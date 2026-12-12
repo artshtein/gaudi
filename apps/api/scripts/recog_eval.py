@@ -6,8 +6,10 @@
 
 Набор: tests/recognition/dataset/<id>/{source.pdf, expected.json, meta.yaml}.
 meta.yaml: subset (synthetic | vector), page (с 0), scale (знаменатель 1:N), note.
-Код выхода 1, если метрика любого подмножества хуже последней строки истории больше чем
-на 1 п.п. (IoU, точность, полнота ниже; ошибки площади и масштаба выше).
+Код выхода 1, если метрика любого подмножества или любого случая хуже последней строки
+истории больше чем на 1 п.п. (IoU, точность, полнота ниже; ошибки площади и масштаба выше).
+Строка с регрессом в историю не пишется. Новый случай набора или правка эталона меняют
+средние: тогда `make recog-eval ARGS=--accept` записывает строку с пометкой accepted.
 """
 
 import argparse
@@ -24,14 +26,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.domain.apartment.model import ApartmentModel
 from app.recognition.extract import extract
-from app.recognition.metrics import area_error, match_openings, scale_error, wall_iou
+from app.recognition.metrics import (
+    area_error,
+    match_openings,
+    match_rooms,
+    scale_error,
+    wall_iou,
+)
 from app.recognition.pipeline import recognize_pdf
 from app.recognition.scale import MM_PER_PT_1, find_scale
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "tests" / "recognition" / "dataset"
 HISTORY = ROOT / "eval" / "history.jsonl"
-HIGHER = ("wall_iou", "door_p", "door_r", "window_p", "window_r")
+HIGHER = (
+    "wall_iou",
+    "door_p",
+    "door_r",
+    "window_p",
+    "window_r",
+    "arch_p",
+    "arch_r",
+    "room_p",
+    "room_r",
+)
 LOWER = ("area_err", "scale_err")
 TOL = 0.01
 
@@ -49,6 +67,8 @@ def evaluate(case: Path) -> dict:
     got = r.model or ApartmentModel()
     dp, dr = match_openings(expected, got, ("door", "balcony_door"))
     wp, wr = match_openings(expected, got, ("window",))
+    ap, ar = match_openings(expected, got, ("arch",))
+    rp, rr = match_rooms(expected, got)
     return {
         "id": case.name,
         "subset": meta["subset"],
@@ -57,6 +77,10 @@ def evaluate(case: Path) -> dict:
         "door_r": round(dr, 4),
         "window_p": round(wp, 4),
         "window_r": round(wr, 4),
+        "arch_p": round(ap, 4),
+        "arch_r": round(ar, 4),
+        "room_p": round(rp, 4),
+        "room_r": round(rr, 4),
         "area_err": round(area_error(expected, got), 4) if got.rooms else 1.0,
         "scale_err": round(scale_error(scale.mm_per_pt / MM_PER_PT_1, true_scale), 4),
         "confidence": r.confidence,
@@ -78,17 +102,18 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
 
 
 def regressions(now: dict[str, dict], last: dict[str, dict]) -> list[str]:
+    """Метрики хуже прошлой строки больше чем на TOL; метрики, которых в ней нет, не сравниваются."""
     bad = []
-    for subset, m in now.items():
-        prev = last.get(subset)
+    for name, m in now.items():
+        prev = last.get(name)
         if not prev:
             continue
         for k in HIGHER:
-            if m[k] < prev[k] - TOL:
-                bad.append(f"{subset}.{k}: {prev[k]} → {m[k]}")
+            if k in prev and k in m and m[k] < prev[k] - TOL:
+                bad.append(f"{name}.{k}: {prev[k]} → {m[k]}")
         for k in LOWER:
-            if m[k] > prev[k] + TOL:
-                bad.append(f"{subset}.{k}: {prev[k]} → {m[k]}")
+            if k in prev and k in m and m[k] > prev[k] + TOL:
+                bad.append(f"{name}.{k}: {prev[k]} → {m[k]}")
     return bad
 
 
@@ -110,6 +135,11 @@ def _commit() -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="не писать историю, только сравнить")
+    ap.add_argument(
+        "--accept",
+        action="store_true",
+        help="записать строку и при регрессе (осознанно: новый эталон или новый случай набора)",
+    )
     ap.add_argument("--only", help="один случай набора")
     ap.add_argument("-v", action="store_true", help="подробно по случаям")
     a = ap.parse_args()
@@ -122,25 +152,34 @@ def main() -> None:
             print(json.dumps(r, ensure_ascii=False))
     summary = summarize(rows)
     cols = ("n", *HIGHER, *LOWER, "confidence", "ms")
-    print("subset      " + " ".join(f"{c:>10}" for c in cols))
+    print("subset    " + " ".join(f"{c:>9}" for c in cols))
     for subset, m in summary.items():
-        print(f"{subset:<11} " + " ".join(f"{m[c]:>10}" for c in cols))
+        print(f"{subset:<9} " + " ".join(f"{m[c]:>9}" for c in cols))
     if a.only:
         return
+    per_case = {r["id"]: {k: r[k] for k in (*HIGHER, *LOWER)} for r in rows}
     last = _last()
-    bad = regressions(summary, last["subsets"]) if last else []
+    bad = []
+    if last:
+        # средние по подмножеству прячут регресс одного листа: сравниваем и по случаям
+        bad = regressions(summary, last["subsets"]) + regressions(per_case, last.get("cases", {}))
     if bad:
         print("Регресс больше 1 п.п.:\n  " + "\n  ".join(bad))
-    if not a.check:
+    # строку с регрессом не пишем: иначе следующий --check сравнит с уже ухудшенной
+    if not a.check and (not bad or a.accept):
         HISTORY.parent.mkdir(exist_ok=True)
         line = {
             "date": datetime.now(UTC).isoformat(timespec="seconds"),
             "commit": _commit(),
             "subsets": summary,
+            "cases": per_case,
         }
+        if bad:
+            line["accepted"] = bad
         with HISTORY.open("a") as f:
             f.write(json.dumps(line, ensure_ascii=False) + "\n")
-    sys.exit(1 if bad else 0)
+        print("Строка записана в", HISTORY.relative_to(ROOT))
+    sys.exit(1 if bad and not a.accept else 0)
 
 
 if __name__ == "__main__":

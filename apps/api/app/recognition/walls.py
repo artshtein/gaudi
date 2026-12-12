@@ -18,6 +18,7 @@ from app.recognition.types import Prims, Pt
 T_MIN, T_MAX = 60, 700  # толщина стены, мм: перегородки в обмерах бывают 65-75
 DARK = 0.8  # заливка стены темнее (яркость 0-1)
 BLACK = 0.1  # заливка темнее: чёрная
+RECT_FILL = 0.8  # контур стены занимает почти весь свой габарит (треугольник шахты половину)
 SNAP_MM = 10  # координаты сетки ближе этого склеиваются
 AXIS_MM = 30  # оси ближе: один и тот же кусок
 MIN_LEN = 150  # кусок короче не стена (заглушка, засечка)
@@ -83,13 +84,23 @@ def wall_polys(prims: Prims, scale: Scale) -> list[list[Pt]]:
             by_color[tuple(round(c, 2) for c in p.fill or ())].append(mm)
     if not by_color:
         return []
-    area = {c: sum(_area(m) for m in ps) for c, ps in by_color.items()}
-    grey = max((a for c, a in area.items() if _brightness(c) >= BLACK), default=0.0)
-    # стены серые, а чёрным залиты значки (шахта, вентканал); если стены сами чёрные,
-    # серой заливки больше чёрной нет и чёрное остаётся
+    has_grey = any(_brightness(c) >= BLACK for c in by_color)
+    # чёрным залиты и стены (монолит), и значки (шахта, вентканал). При серых стенах чёрный
+    # контур остаётся, только если он похож на стену: почти прямоугольник и вытянут
     return [
-        m for c, ps in by_color.items() if _brightness(c) >= BLACK or area[c] >= grey for m in ps
+        m
+        for c, ps in by_color.items()
+        for m in ps
+        if _brightness(c) >= BLACK or not has_grey or _wall_like(m)
     ]
+
+
+def _wall_like(poly: list[Pt]) -> bool:
+    xs, ys = [x for x, _ in poly], [y for _, y in poly]
+    w, h = max(xs) - min(xs), max(ys) - min(ys)
+    if min(w, h) <= 0:
+        return False
+    return _area(poly) >= RECT_FILL * w * h and max(w, h) >= ASPECT * min(w, h)
 
 
 def _runs(flags: list[bool]) -> list[tuple[int, int]]:
@@ -362,6 +373,30 @@ def _as_block(r: tuple[float, float, float, float], kept: list[WallCand]) -> Wal
     оставленной стены, доходит до одной её грани и занимает больше половины толщины (у другой
     грани бывает четверть проёма), это её кусок у угла за проёмом."""
 
+    def touches(o: WallCand) -> bool:
+        h = o.thickness / 2
+        q: tuple[float, float, float, float]
+        if o.a[1] == o.b[1]:
+            q = (min(o.a[0], o.b[0]), o.a[1] - h, max(o.a[0], o.b[0]), o.a[1] + h)
+        else:
+            q = (o.a[0] - h, min(o.a[1], o.b[1]), o.a[0] + h, max(o.a[1], o.b[1]))
+        return (
+            r[0] - TOUCH_MM <= q[2]
+            and q[0] - TOUCH_MM <= r[2]
+            and r[1] - TOUCH_MM <= q[3]
+            and q[1] - TOUCH_MM <= r[3]
+        )
+
+    # блок у угла: касается оставленной стены (обычно поперечной). Одинокий значок на оси
+    # далёкой стены ни к чему не примыкает и стеной не становится
+    if not any(touches(o) for o in kept):
+        return None
+
+    def gap(o: WallCand, lo: float, hi: float) -> float:
+        ax = 0 if o.a[1] == o.b[1] else 1
+        olo, ohi = sorted((o.a[ax], o.b[ax]))
+        return max(olo - hi, lo - ohi, 0)
+
     def fits(lo: float, hi: float, axis: int, t: int) -> bool:
         f0, f1 = axis - t / 2, axis + t / 2
         return (
@@ -371,7 +406,12 @@ def _as_block(r: tuple[float, float, float, float], kept: list[WallCand]) -> Wal
             and hi - lo >= t / 2
         )
 
-    for o in kept:
+    # стена той же полосы ближайшая по длине и не дальше проёма
+    for o in sorted(
+        kept, key=lambda o: gap(o, *((r[0], r[2]) if o.a[1] == o.b[1] else (r[1], r[3])))
+    ):
+        if gap(o, *((r[0], r[2]) if o.a[1] == o.b[1] else (r[1], r[3]))) > OPENING_MAX:
+            continue
         if o.a[1] == o.b[1]:
             y = o.a[1]
             if fits(r[1], r[3], y, o.thickness) and r[2] - r[0] >= MIN_LEN:
