@@ -170,15 +170,26 @@ def test_stale_job_does_not_block_regenerate(client, make_client) -> None:
     from datetime import UTC, datetime, timedelta
 
     oid, op = _ordered(client, make_client)
-    assert op.post(f"{API}/admin/orders/{oid}/regenerate").status_code == 409  # свежая в очереди
+    Job = type(_jobs(oid)[0])
+    with session_scope() as db:  # давно в очереди: ждёт воркер за другими заказами, не зависла
+        job = db.get(Job, _jobs(oid)[0].id)
+        assert job is not None
+        job.created_at = datetime.now(UTC) - timedelta(hours=1)
+    assert op.post(f"{API}/admin/orders/{oid}/regenerate").status_code == 409
     with session_scope() as db:
-        job = db.get(type(_jobs(oid)[0]), _jobs(oid)[0].id)
+        job = db.get(Job, _jobs(oid)[0].id)
         assert job is not None
         job.status, job.started_at = "running", datetime.now(UTC) - timedelta(hours=1)
     r = op.post(f"{API}/admin/orders/{oid}/regenerate")
     assert r.status_code == 200
     jobs = _jobs(oid)
     assert jobs[0].status == "failed" and "зависла" in (jobs[0].error or "") and len(jobs) == 2
+    # воркер всё же добрался до закрытой задачи: второй генерации нет
+    generation.run(str(jobs[0].id))
+    with session_scope() as db:
+        assert db.scalars(select(Design)).all() == []
+        job = db.get(Job, jobs[0].id)
+        assert job is not None and job.status == "failed"
 
 
 def test_preview_failure_keeps_design(client, make_client, s3, monkeypatch) -> None:

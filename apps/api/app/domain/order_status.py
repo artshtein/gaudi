@@ -26,7 +26,8 @@ NEXT: dict[OrderStatus, set[OrderStatus]] = {
     S.generating: {S.generating, S.review, S.failed, S.cancelled},
     S.review: {S.generating, S.approved, S.cancelled},
     S.approved: {S.generating, S.delivered, S.cancelled},
-    S.failed: {S.generating, S.cancelled},
+    # перегенерация упала: прошлую версию можно выдать (одобрение проверит, что она есть)
+    S.failed: {S.generating, S.approved, S.cancelled},
     S.delivered: set(),  # правки после выдачи не входят в продукт (SPEC 3)
     S.cancelled: set(),
 }

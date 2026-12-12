@@ -336,19 +336,27 @@ def patch_order(order_id: uuid.UUID, body: StatusIn, staff: Staff, db: DB) -> Ad
 
 # ------------------------------------------------------------------ проект заказа (генератор)
 def hard_list(d: Design) -> list[HardViolationOut]:
+    """Жёсткие нарушения версии по ключам; разные тексты одного ключа склеены, чтобы сотрудник
+    видел все, прежде чем отметить «решит дизайнер»."""
     acked = set(d.acknowledged or [])
-    out: dict[str, HardViolationOut] = {}
+    texts: dict[str, list[str]] = {}
+    first: dict[str, dict[str, Any]] = {}
     for v in d.report.get("hard_violations") or []:
         key = f"{v['code']}:{v.get('room_id', '')}"
-        if key not in out:
-            out[key] = HardViolationOut(
-                key=key,
-                code=v["code"],
-                room_id=v.get("room_id", ""),
-                text=v.get("text", ""),
-                acknowledged=key in acked,
-            )
-    return list(out.values())
+        first.setdefault(key, v)
+        t = str(v.get("text", ""))
+        if t and t not in texts.setdefault(key, []):
+            texts[key].append(t)
+    return [
+        HardViolationOut(
+            key=key,
+            code=v["code"],
+            room_id=v.get("room_id", ""),
+            text="; ".join(texts.get(key, [])),
+            acknowledged=key in acked,
+        )
+        for key, v in first.items()
+    ]
 
 
 def _version_out(d: Design) -> DesignVersionOut:
@@ -407,16 +415,17 @@ STALE = timedelta(seconds=2 * generation.JOB_TIMEOUT_S)
 
 
 def _running(db: DB, o: Order) -> GenerationJob | None:
-    """Идущая генерация. Задача, которая висит дольше двух таймаутов (воркер убит, очередь
-    потеряна), считается упавшей, чтобы «Перегенерировать» не блокировалось навсегда."""
+    """Идущая генерация. Задача running дольше двух таймаутов (воркер убит) считается упавшей,
+    чтобы «Перегенерировать» не блокировалось навсегда. Задачу в очереди не трогаем: она может
+    просто ждать воркер за другими заказами."""
     job = db.scalar(
         select(GenerationJob).where(
             GenerationJob.order_id == o.id, GenerationJob.status.in_(("queued", "running"))
         )
     )
-    if job is None:
-        return None
-    since = job.started_at or job.created_at
+    if job is None or job.status != "running" or job.started_at is None:
+        return job
+    since = job.started_at
     if since.tzinfo is None:  # SQLite отдаёт время без зоны
         since = since.replace(tzinfo=UTC)
     if datetime.now(UTC) - since > STALE:
@@ -442,7 +451,7 @@ def patch_design(
 ) -> OrderDesignOut:
     """Заметка и отметки «решит дизайнер» у жёстких нарушений этой версии."""
     del staff
-    o = _order(db, order_id)
+    o = _order(db, order_id, lock=True)  # не пишем в версию, которую параллельно одобряют
     d = _version(db, o, version)
     if d.status == "approved":
         raise ApiError(409, "design_approved", "Версия уже одобрена и выдана")

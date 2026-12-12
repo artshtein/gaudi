@@ -34,7 +34,7 @@ def test_design_view_for_review(client, make_client, s3) -> None:
             "key": "H5:r1",
             "code": "H5",
             "room_id": "r1",
-            "text": VIOLATION["text"],
+            "text": f"{VIOLATION['text']}; ещё",  # оба текста видны до отметки
             "acknowledged": False,
         }
     ]
@@ -103,3 +103,20 @@ def test_review_endpoints_staff_only(client, make_client, s3) -> None:
     with session_scope() as db:
         o = db.get(Order, uuid.UUID(oid))
         assert o is not None and o.status == "review"
+
+
+def test_previous_version_after_failed_regeneration(client, make_client, s3, monkeypatch) -> None:
+    """Перегенерация упала: прошлую версию можно выдать, она последняя."""
+    from app.core import storage
+
+    oid, op = _generated(client, make_client, [])
+    assert op.post(f"{API}/admin/orders/{oid}/regenerate").status_code == 200
+
+    def boom(*a, **kw):
+        raise RuntimeError("S3 недоступно")
+
+    monkeypatch.setattr(storage, "put_bytes", boom)
+    generation.run(str(_jobs(oid)[-1].id))
+    assert op.get(f"{API}/admin/orders/{oid}/design").json()["order_status"] == "failed"
+    r = op.post(f"{API}/admin/orders/{oid}/design/1/approve")
+    assert r.status_code == 200 and r.json()["order_status"] == "delivered"

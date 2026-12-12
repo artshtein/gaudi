@@ -77,6 +77,9 @@ def _start(jid: uuid.UUID) -> bool:
         if job is None:
             log.warning("generation: нет задачи %s", jid)
             return False
+        if job.status != "queued":  # закрыта как зависшая или уже выполнялась: второй раз не идём
+            log.warning("generation: задача %s в статусе %s, пропускаю", jid, job.status)
+            return False
         job.status, job.started_at, job.error = "running", datetime.now(UTC), None
         order = db.get(Order, job.order_id, with_for_update=True)  # отмена ждёт, а не теряется
         if order is None:
