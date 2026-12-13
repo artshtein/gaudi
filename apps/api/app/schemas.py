@@ -167,7 +167,16 @@ class PlanPage(BaseModel):
     url: str
 
 
+class PlanIssue(BaseModel):
+    """Место на плане, которое распознавание просит проверить."""
+
+    code: str
+    element_id: str | None = None
+    text: str
+
+
 class PlanOut(BaseModel):
+    source_id: uuid.UUID | None
     kind: str | None
     pages: list[PlanPage]
     chosen_page: int | None
@@ -176,10 +185,12 @@ class PlanOut(BaseModel):
     underlay_url: str | None
     has_apartment: bool
     measurer_request: bool
+    issues: list[PlanIssue] = []
 
 
 class PageIn(BaseModel):
     page: int = Field(ge=0)
+    source_id: uuid.UUID | None = None
 
 
 class FromTemplateIn(BaseModel):

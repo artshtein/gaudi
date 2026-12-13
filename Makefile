@@ -64,7 +64,7 @@ migration:
 	$(API) uv run alembic revision --autogenerate -m "$(m)"
 
 recog-eval:
-	@echo "Распознавание появится на этапе 6 (docs/SPEC.md, раздел 6)" && exit 1
+	$(API) uv run python scripts/recog_eval.py $(ARGS)
 
 
 llm-record:

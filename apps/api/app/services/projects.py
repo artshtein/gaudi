@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Apartment, BriefAnswers, BriefProfile, Project
+from app.db.models import Apartment, BriefAnswers, BriefProfile, PlanSource, Project
 from app.domain.project_status import ORDER, ProjectStatus
 
 S = ProjectStatus
@@ -11,6 +11,15 @@ S = ProjectStatus
 
 def idx(status: str) -> int:
     return ORDER.index(ProjectStatus(status))
+
+
+def latest_source(db: Session, project_id) -> PlanSource | None:
+    return db.scalar(
+        select(PlanSource)
+        .where(PlanSource.project_id == project_id)
+        .order_by(PlanSource.created_at.desc(), PlanSource.id.desc())
+        .limit(1)
+    )
 
 
 def latest_apartment(db: Session, project_id) -> Apartment | None:

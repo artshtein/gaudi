@@ -57,6 +57,11 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = 8000
     # без Redis (тесты, скрипты) задача генерации выполняется сразу в процессе API
     generation_inline: bool = False
+    # распознавание плана (SPEC 6.5): от client план сразу у клиента, от operator у клиента
+    # со списком мест для проверки (на пилоте его ещё смотрит инженер), ниже только у инженера
+    recog_client_threshold: float = 0.85
+    recog_operator_threshold: float = 0.6
+    recognition_inline: bool = False
     llm_record: bool = False  # с deepseek пишет ответы в фикстуры replay (make llm-record)
 
     login_ip_limit_per_minute: int = 10

@@ -54,7 +54,7 @@ from app.schemas import (
     TemplateWorkspaceIn,
     TemplateWorkspaceOut,
 )
-from app.services import generation
+from app.services import generation, recognition
 from app.services.projects import latest_apartment
 
 STAFF = ("operator", "admin")
@@ -124,15 +124,23 @@ def take_job(job_id: uuid.UUID, staff: Staff, db: DB) -> ApartmentOut:
     job = db.get(RecognitionJob, job_id)
     if job is None:
         raise not_found("Задача не найдена")
+    p = db.get(Project, job.project_id, with_for_update=True)
+    if p is None:
+        raise not_found("Проект не найден")
+    db.refresh(job)
+    if not recognition.is_current(db, job):
+        raise not_found("Задача больше не относится к текущему плану")
+    if job.status != "needs_operator":
+        raise ApiError(409, "plan_job_not_ready", "Задача пока недоступна для проверки")
     a = latest_apartment(db, job.project_id)
-    if a is None:
+    if a is None or (p.status == S.plan_recognizing and a.source_job_id != job.id):
         src = db.get(PlanSource, job.plan_source_id)
         meta = Meta(source="upload")
         if src and src.underlay_key:
             meta = Meta(source="upload", underlay=Underlay(key=src.underlay_key))
         a = Apartment(
             project_id=job.project_id,
-            version=1,
+            version=(a.version + 1 if a else 1),
             model=ApartmentModel(meta=meta).model_dump(mode="json", by_alias=True),
             status="draft",
             author="operator",
@@ -149,18 +157,26 @@ def job_done(job_id: uuid.UUID, staff: Staff, db: DB) -> AdminPlanJobOut:
     job = db.get(RecognitionJob, job_id)
     if job is None:
         raise not_found("Задача не найдена")
-    p = _project(db, job.project_id)
+    p = db.get(Project, job.project_id, with_for_update=True)
+    if p is None:
+        raise not_found("Проект не найден")
+    db.refresh(job)
+    if not recognition.is_current(db, job):
+        raise not_found("Задача больше не относится к текущему плану")
+    if job.status != "needs_operator" and not (job.status == "done" and job.engine == "operator"):
+        raise ApiError(409, "plan_job_not_ready", "Задача пока недоступна для проверки")
     a = latest_apartment(db, p.id)
     if a is None:
         raise ApiError(409, "no_model", "Сначала нарисуйте план")
     model = recompute(ApartmentModel.model_validate(a.model))
     if has_errors(validate(model)) or not model.rooms:
         raise ApiError(422, "plan_invalid", "На плане есть ошибки, исправьте отмеченные места")
-    job.status, job.engine = "done", "operator"
-    if p.status in (S.plan_recognizing, S.plan_pending, S.draft):
-        p.status = S.plan_review
-    db.add(Event(user_id=staff.id, project_id=p.id, name="operator_plan_done", props={}))
-    db.commit()
+    if job.status == "needs_operator":
+        job.status, job.engine = "done", "operator"
+        if p.status in (S.plan_recognizing, S.plan_pending, S.draft):
+            p.status = S.plan_review
+        db.add(Event(user_id=staff.id, project_id=p.id, name="operator_plan_done", props={}))
+        db.commit()
     return AdminPlanJobOut(
         id=job.id,
         project_id=p.id,
@@ -186,10 +202,20 @@ def admin_save_apartment(
     project_id: uuid.UUID, body: ApartmentSave, staff: Staff, db: DB
 ) -> ApartmentOut:
     del staff
-    p = _project(db, project_id)
+    p = db.get(Project, project_id, with_for_update=True)
+    if p is None:
+        raise not_found("Проект не найден")
     if p.status == S.order_queued:
         raise ApiError(409, "order_exists", "Заказ уже создан, план менять нельзя")
+    if p.status == S.plan_recognizing:
+        src = _source(db, p.id)
+        job = recognition.latest_job(db, src.id) if src else None
+        if job is None or job.status != "needs_operator":
+            raise ApiError(409, "plan_job_not_ready", "Задача пока недоступна для проверки")
     a = save_model(db, p, body.model, body.base_version, author="operator")
+    job = db.get(RecognitionJob, a.source_job_id) if a.source_job_id else None
+    if job is not None and job.status == "needs_operator" and recognition.is_current(db, job):
+        p.status = S.plan_recognizing
     db.commit()
     return apartment_out(a)
 

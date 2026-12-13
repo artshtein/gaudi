@@ -796,7 +796,7 @@
           "plan"
         ],
         "summary": "Commit Upload",
-        "description": "Файл загружен в S3: готовим подложку и ставим план в очередь.\n\nАвтоматического распознавания пока нет (этап R0, SPEC 6.1): план уходит оператору.",
+        "description": "Файл загружен в S3: готовим подложку и ставим план в очередь.\n\nВекторный PDF распознаётся автоматически (R1, SPEC 6.3). Растр, фото и PDF без векторов\nуходят инженеру, как на этапе R0.",
         "operationId": "commit_upload",
         "parameters": [
           {
@@ -8084,6 +8084,18 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Page"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
           }
         },
         "type": "object",
@@ -8115,8 +8127,50 @@
         ],
         "title": "PaletteColor"
       },
+      "PlanIssue": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "element_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "text"
+        ],
+        "title": "PlanIssue",
+        "description": "Место на плане, которое распознавание просит проверить."
+      },
       "PlanOut": {
         "properties": {
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
           "kind": {
             "anyOf": [
               {
@@ -8186,10 +8240,19 @@
           "measurer_request": {
             "type": "boolean",
             "title": "Measurer Request"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/PlanIssue"
+            },
+            "type": "array",
+            "title": "Issues",
+            "default": []
           }
         },
         "type": "object",
         "required": [
+          "source_id",
           "kind",
           "pages",
           "chosen_page",

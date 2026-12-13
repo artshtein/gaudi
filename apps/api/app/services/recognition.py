@@ -1,0 +1,183 @@
+"""Задача распознавания загруженного плана (SPEC 6.2, 6.5; план R1, задача 6).
+
+Векторный PDF ставится в очередь RQ `recognition`. Воркер распознаёт выбранную страницу
+и выбирает маршрут по уверенности:
+- ≥ recog_client_threshold (0,85): план сразу у клиента на проверке, задача done;
+- от recog_operator_threshold (0,6): план у клиента со списком мест для проверки, на пилоте
+  его ещё смотрит инженер (задача needs_operator);
+- ниже или ошибка: план у инженера, черновик распознавания ему в помощь, клиенту не виден.
+Если клиент успел сам выбрать или нарисовать план, результат отбрасывается (superseded).
+"""
+
+import logging
+import time
+import uuid
+
+from redis import Redis
+from redis.exceptions import RedisError
+from rq import Queue
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core import storage
+from app.core.config import get_settings
+from app.db.base import session_scope
+from app.db.models import Apartment, Event, PlanSource, Project, RecognitionJob
+from app.domain.apartment.model import Point, Underlay
+from app.domain.project_status import ProjectStatus as S
+from app.recognition.pipeline import recognize_pdf
+from app.services.projects import latest_apartment, latest_source
+
+log = logging.getLogger(__name__)
+QUEUE = "recognition"
+JOB_TIMEOUT_S = 120
+AUTHOR = "recognition"
+
+
+def enqueue(db: Session, job: RecognitionJob) -> None:
+    """Ставит распознавание в очередь. Коммитит сессию: воркер должен увидеть задачу.
+    Без Redis и без инлайн-режима план сразу уходит инженеру, как на этапе R0."""
+    db.commit()
+    s = get_settings()
+    if s.redis_url:
+        try:
+            redis = Redis.from_url(s.redis_url, socket_connect_timeout=1, socket_timeout=1)
+            Queue(QUEUE, connection=redis).enqueue(
+                "app.services.recognition.run",
+                str(job.id),
+                job_id=str(job.id),
+                job_timeout=JOB_TIMEOUT_S,
+            )
+        except (RedisError, OSError):
+            log.warning("recognition: очередь недоступна", exc_info=True)
+            _queue_fallback(db, job, "queue_unavailable")
+    elif s.recognition_inline:
+        run(str(job.id))
+        db.expire_all()
+    else:
+        _queue_fallback(db, job, "no_queue")
+
+
+def _queue_fallback(db: Session, job: RecognitionJob, reason: str) -> None:
+    db.get(Project, job.project_id, with_for_update=True)
+    db.refresh(job)
+    if job.status == "queued":
+        job.status, job.issues = "needs_operator", [{"code": reason}]
+    db.commit()
+
+
+def latest_job(db: Session, source_id: uuid.UUID) -> RecognitionJob | None:
+    return db.scalar(
+        select(RecognitionJob)
+        .where(RecognitionJob.plan_source_id == source_id)
+        .order_by(RecognitionJob.created_at.desc(), RecognitionJob.id.desc())
+        .limit(1)
+    )
+
+
+def is_current(db: Session, job: RecognitionJob) -> bool:
+    src = latest_source(db, job.project_id)
+    return (
+        src is not None
+        and src.id == job.plan_source_id
+        and latest_job(db, src.id) == job
+        and not any(i.get("code") == "superseded" for i in job.issues or [])
+    )
+
+
+def supersede_open_jobs(db: Session, project_id: uuid.UUID) -> None:
+    """Вызывается под блокировкой проекта при смене плана."""
+    jobs = db.scalars(
+        select(RecognitionJob).where(
+            RecognitionJob.project_id == project_id,
+            RecognitionJob.status.in_(("queued", "running", "needs_operator")),
+        )
+    )
+    for job in jobs:
+        job.status = "done"
+        job.issues = [*(job.issues or []), {"code": "superseded"}]
+
+
+def _active_job(db: Session, jid: uuid.UUID) -> tuple[RecognitionJob, Project] | None:
+    job = db.get(RecognitionJob, jid)
+    if job is None:
+        return None
+    p = db.get(Project, job.project_id, with_for_update=True)
+    if p is None or p.archived_at is not None or p.status != S.plan_recognizing:
+        return None
+    db.refresh(job)
+    return (job, p) if is_current(db, job) else None
+
+
+def run(job_id: str) -> None:
+    """Выполняет задачу. Исключения наружу не идут: задача уходит инженеру."""
+    jid = uuid.UUID(job_id)
+    t0 = time.monotonic()
+    try:
+        with session_scope() as db:
+            active = _active_job(db, jid)
+            if active is None or active[0].status != "queued":
+                return
+            job, _ = active
+            job.status = "running"
+            src = db.get(PlanSource, job.plan_source_id)
+            if src is None or src.file_key is None or src.chosen_page is None:
+                raise RuntimeError("нет выбранной страницы плана")
+            key, page, underlay = src.file_key, src.chosen_page, src.underlay_key
+        result = recognize_pdf(storage.get_bytes(key), page)
+        with session_scope() as db:
+            active = _active_job(db, jid)
+            if active is None or active[0].status != "running":
+                return
+            job, p = active
+            s = get_settings()
+            job.confidence = result.confidence
+            job.issues = result.issues
+            job.duration_ms = int((time.monotonic() - t0) * 1000)
+            if result.model is not None:
+                if underlay and result.underlay_frame:
+                    width, x, y = result.underlay_frame
+                    result.model.meta.underlay = Underlay(
+                        key=underlay, width_mm=width, offset=Point(x=x, y=y)
+                    )
+                prev = latest_apartment(db, p.id)
+                db.add(
+                    Apartment(
+                        project_id=p.id,
+                        version=(prev.version + 1 if prev else 1),
+                        model=result.model.model_dump(mode="json", by_alias=True),
+                        status="draft",
+                        author=AUTHOR,
+                        source_job_id=job.id,
+                    )
+                )
+            conf = result.confidence if result.model is not None else 0.0
+            if conf >= s.recog_client_threshold:
+                job.status = "done"
+            else:
+                job.status = "needs_operator"
+            if conf >= s.recog_operator_threshold:
+                p.status = S.plan_review
+            db.add(
+                Event(
+                    user_id=p.user_id,
+                    project_id=p.id,
+                    name="plan_recognized",
+                    props={"confidence": round(conf, 3), "engine": "vector"},
+                )
+            )
+    except Exception as e:
+        log.exception("recognition %s failed", job_id)
+        with session_scope() as db:
+            active = _active_job(db, jid)
+            if active is not None and active[0].status in ("queued", "running"):
+                job, _ = active
+                job.status, job.error = "needs_operator", str(e)[:500]
+                job.duration_ms = int((time.monotonic() - t0) * 1000)
+
+
+def job_issues(job: RecognitionJob | None, a: Apartment | None) -> list[dict]:
+    """Места для проверки, если видимая модель получена из этой задачи."""
+    if job is None or a is None or a.source_job_id != job.id or a.author != AUTHOR:
+        return []
+    return [i for i in job.issues or [] if i.get("text")]

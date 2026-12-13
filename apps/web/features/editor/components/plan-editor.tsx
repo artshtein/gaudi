@@ -36,6 +36,7 @@ const TOOLS: { id: Tool; label: string; key: string; desktopOnly?: boolean }[] =
 export function PlanEditor({
   projectId,
   underlayUrl,
+  recognitionMarks,
   readOnly,
   footer,
   operator = false,
@@ -43,6 +44,7 @@ export function PlanEditor({
   projectId: string
   operator?: boolean
   underlayUrl?: string | null
+  recognitionMarks?: string[]
   readOnly?: boolean
   footer?: React.ReactNode
 }) {
@@ -225,7 +227,12 @@ export function PlanEditor({
       </p>
       <div className="grid gap-3 lg:grid-cols-[1fr_280px]">
         <div className="h-[60vh] min-h-[360px] overflow-hidden rounded-lg border">
-          <EditorCanvas underlayUrl={underlayUrl} readOnly={readOnly} focus={focus} />
+          <EditorCanvas
+            underlayUrl={underlayUrl}
+            readOnly={readOnly}
+            focus={focus}
+            recognitionMarks={recognitionMarks}
+          />
         </div>
         <aside className="space-y-4">
           <PropertiesPanel readOnly={readOnly} />

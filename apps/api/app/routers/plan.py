@@ -24,6 +24,7 @@ from app.deps import DB, CurrentUser, owned_project
 from app.domain import files
 from app.domain.apartment.model import ApartmentModel, Meta, Underlay
 from app.domain.project_status import ProjectStatus as S
+from app.recognition.extract import is_vector
 from app.schemas import (
     CommitIn,
     ErrorResponse,
@@ -31,13 +32,15 @@ from app.schemas import (
     ManualIn,
     MeasurerIn,
     PageIn,
+    PlanIssue,
     PlanOut,
     PlanPage,
     TemplateOut,
     UploadUrlIn,
     UploadUrlOut,
 )
-from app.services.projects import ensure_not_ordered, latest_apartment, plan_reopened
+from app.services import recognition
+from app.services.projects import ensure_not_ordered, latest_apartment, latest_source, plan_reopened
 
 router = APIRouter(tags=["plan"])
 log = logging.getLogger(__name__)
@@ -53,16 +56,8 @@ JOB_MESSAGES = {
     "Пока можно заполнить анкету",
     "failed": "Не получилось разобрать файл. Попробуйте другой или нарисуйте план сами",
     "done": "План готов, проверьте его",
+    "review": "План готов. Проверьте отмеченные места, его ещё посмотрит инженер",
 }
-
-
-def _latest_source(db: DB, project: Project) -> PlanSource | None:
-    return db.scalar(
-        select(PlanSource)
-        .where(PlanSource.project_id == project.id)
-        .order_by(PlanSource.created_at.desc())
-        .limit(1)
-    )
 
 
 def _new_apartment(
@@ -116,12 +111,10 @@ def _prepare_upload(db: DB, p: Project, key: str, page: int | None) -> PlanSourc
                 storage.put_bytes(k, files.pdf_render(data, i, files.THUMB_PX), "image/png")
                 keys.append(k)
             src.page_keys = keys
-            src.chosen_page = page if page is not None and page < pages else 0
-            uk = f"{key}-underlay{src.chosen_page}.png"
-            storage.put_bytes(
-                uk, files.pdf_render(data, src.chosen_page, files.UNDERLAY_PX), "image/png"
-            )
-            src.underlay_key = uk
+            if page is not None and page >= len(keys):
+                raise ApiError(400, "page", "Такой страницы нет")
+            if page is not None or pages == 1:
+                _set_pdf_page(src, data, page or 0)
         elif mime == "image/heic":
             raise ApiError(
                 400, "heic", "HEIC пока не открываем. Сохраните фото как JPG и загрузите"
@@ -140,33 +133,49 @@ def _prepare_upload(db: DB, p: Project, key: str, page: int | None) -> PlanSourc
     return src
 
 
+def _set_pdf_page(src: PlanSource, data: bytes, page: int) -> None:
+    uk = f"{src.file_key}-underlay{page}.png"
+    storage.put_bytes(uk, files.pdf_render(data, page, files.UNDERLAY_PX), "image/png")
+    src.chosen_page, src.underlay_key = page, uk
+
+
+def _start_job(db: DB, src: PlanSource, started: float) -> None:
+    vector = src.mime == "application/pdf" and _is_vector(src)
+    job = RecognitionJob(
+        plan_source_id=src.id,
+        project_id=src.project_id,
+        status="queued" if vector else "needs_operator",
+        engine="vector" if vector else "none",
+        issues=[] if vector else [{"code": "no_auto_recognition"}],
+        duration_ms=None if vector else int((time.monotonic() - started) * 1000),
+    )
+    db.add(job)
+    if vector:
+        recognition.enqueue(db, job)
+
+
 @router.post("/projects/{project_id}/plan/commit", response_model=PlanOut, responses=ERR)
 def commit_upload(project_id: uuid.UUID, body: CommitIn, user: CurrentUser, db: DB) -> PlanOut:
     """Файл загружен в S3: готовим подложку и ставим план в очередь.
 
-    Автоматического распознавания пока нет (этап R0, SPEC 6.1): план уходит оператору.
+    Векторный PDF распознаётся автоматически (R1, SPEC 6.3). Растр, фото и PDF без векторов
+    уходят инженеру, как на этапе R0.
     """
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     if not body.file_key.startswith(f"plans/{p.id}/"):
         raise not_found("Файл не найден")
+    previous = latest_source(db, p.id)
+    if previous and previous.file_key == body.file_key:
+        return _plan_out(db, p)
     size = storage.head_size(body.file_key)
     if size is None:
         raise ApiError(400, "file_missing", "Файл не загрузился. Попробуйте ещё раз")
     t0 = time.monotonic()
     src = _prepare_upload(db, p, body.file_key, body.page)
+    recognition.supersede_open_jobs(db, p.id)
     db.add(src)
     db.flush()
-    db.add(
-        RecognitionJob(
-            plan_source_id=src.id,
-            project_id=p.id,
-            status="needs_operator",
-            engine="none",
-            issues=[{"code": "no_auto_recognition"}],
-            duration_ms=int((time.monotonic() - t0) * 1000),
-        )
-    )
     p.status = S.plan_recognizing
     db.add(
         Event(
@@ -176,37 +185,55 @@ def commit_upload(project_id: uuid.UUID, body: CommitIn, user: CurrentUser, db: 
             props={"mime": src.mime, "pages": src.pages},
         )
     )
+    if src.chosen_page is not None:
+        _start_job(db, src, t0)
     db.commit()
+    db.refresh(p)
     return _plan_out(db, p)
+
+
+def _is_vector(src: PlanSource) -> bool:
+    try:
+        return is_vector(storage.get_bytes(src.file_key or ""), src.chosen_page or 0)
+    except Exception:  # битая страница: пусть смотрит инженер
+        log.warning("is_vector failed", exc_info=True)
+        return False
 
 
 @router.post("/projects/{project_id}/plan/page", response_model=PlanOut, responses=ERR)
 def choose_page(project_id: uuid.UUID, body: PageIn, user: CurrentUser, db: DB) -> PlanOut:
-    p = owned_project(db, user, project_id)
-    src = _latest_source(db, p)
+    p = owned_project(db, user, project_id, lock=True)
+    ensure_not_ordered(p)
+    src = latest_source(db, p.id)
+    if body.source_id is not None and (src is None or src.id != body.source_id):
+        raise ApiError(409, "plan_changed", "План изменился. Откройте свежую версию")
     if src is None or src.mime != "application/pdf" or not src.file_key:
         raise ApiError(400, "not_pdf", "Страницу можно выбрать только в PDF")
-    if body.page >= (src.pages or 0):
+    if body.page >= len(src.page_keys):
         raise ApiError(400, "page", "Такой страницы нет")
-    data = storage.get_bytes(src.file_key)
-    uk = f"{src.file_key}-underlay{body.page}.png"
-    storage.put_bytes(uk, files.pdf_render(data, body.page, files.UNDERLAY_PX), "image/png")
-    src.chosen_page, src.underlay_key = body.page, uk
+    if src.chosen_page is not None:
+        if src.chosen_page != body.page:
+            raise ApiError(409, "page_confirmed", "Страница уже выбрана. Загрузите файл заново")
+        return _plan_out(db, p)
+    t0 = time.monotonic()
+    _set_pdf_page(src, storage.get_bytes(src.file_key), body.page)
+    _start_job(db, src, t0)
     db.commit()
+    db.refresh(p)
     return _plan_out(db, p)
 
 
 def _plan_out(db: DB, p: Project) -> PlanOut:
-    src = _latest_source(db, p)
-    job = db.scalar(
-        select(RecognitionJob)
-        .where(RecognitionJob.project_id == p.id)
-        .order_by(RecognitionJob.created_at.desc())
-        .limit(1)
-    )
+    src = latest_source(db, p.id)
+    job = recognition.latest_job(db, src.id) if src else None
     measurer = db.scalar(select(MeasurerRequest.id).where(MeasurerRequest.project_id == p.id))
     apt = latest_apartment(db, p.id)
+    show_apartment = apt is not None and p.status != S.plan_recognizing
+    message = JOB_MESSAGES.get(job.status) if job else None
+    if job is not None and job.status == "needs_operator" and show_apartment:
+        message = JOB_MESSAGES["review"]
     return PlanOut(
+        source_id=src.id if src else None,
         kind=src.kind if src else None,
         pages=[
             PlanPage(index=i, url=storage.presign_get(k)) for i, k in enumerate(src.page_keys or [])
@@ -215,11 +242,12 @@ def _plan_out(db: DB, p: Project) -> PlanOut:
         else [],
         chosen_page=src.chosen_page if src else None,
         job_status=job.status if job else None,
-        job_message=JOB_MESSAGES.get(job.status) if job else None,
+        job_message=message,
         underlay_url=storage.presign_get(src.underlay_key) if src and src.underlay_key else None,
-        # пока план у инженера, клиенту его не показываем: он увидит готовый после «Готово»
-        has_apartment=apt is not None
-        and not (job is not None and job.status == "needs_operator" and apt.author == "operator"),
+        # пока план у инженера, клиенту его не показываем: он увидит готовый после «Готово».
+        # Черновик распознавания с низкой уверенностью тоже у инженера
+        has_apartment=show_apartment,
+        issues=[PlanIssue(**i) for i in recognition.job_issues(job, apt)] if show_apartment else [],
         measurer_request=measurer is not None,
     )
 
@@ -233,7 +261,7 @@ def get_plan(project_id: uuid.UUID, user: CurrentUser, db: DB) -> PlanOut:
 def from_template(
     project_id: uuid.UUID, body: FromTemplateIn, user: CurrentUser, db: DB
 ) -> PlanOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     t = db.get(ZhkTemplate, body.template_id)
     if t is None or not t.published:
@@ -241,6 +269,7 @@ def from_template(
     model = ApartmentModel.model_validate(t.model)
     model.meta.source = "template"
     model.meta.template_id = str(t.id)
+    recognition.supersede_open_jobs(db, p.id)
     db.add(PlanSource(project_id=p.id, kind="template", template_id=t.id))
     _new_apartment(db, p, model)
     db.commit()
@@ -249,14 +278,15 @@ def from_template(
 
 @router.post("/projects/{project_id}/plan/manual", response_model=PlanOut, responses=ERR)
 def manual(project_id: uuid.UUID, body: ManualIn, user: CurrentUser, db: DB) -> PlanOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     meta = Meta(source="manual")
-    src = _latest_source(db, p)
+    src = latest_source(db, p.id)
     if body.use_underlay and src and src.underlay_key:
         meta = Meta(source="upload", underlay=Underlay(key=src.underlay_key))
     else:
         db.add(PlanSource(project_id=p.id, kind="manual"))
+    recognition.supersede_open_jobs(db, p.id)
     _new_apartment(db, p, ApartmentModel(meta=meta), author="client")
     db.commit()
     return _plan_out(db, p)
@@ -269,7 +299,7 @@ def manual(project_id: uuid.UUID, body: ManualIn, user: CurrentUser, db: DB) -> 
     responses=ERR,
 )
 def measurer_request(project_id: uuid.UUID, body: MeasurerIn, user: CurrentUser, db: DB) -> PlanOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     db.add(
         MeasurerRequest(
@@ -281,7 +311,8 @@ def measurer_request(project_id: uuid.UUID, body: MeasurerIn, user: CurrentUser,
             comment=body.comment,
         )
     )
-    db.add(PlanSource(project_id=p.id, kind="measurer_request"))
+    if p.status in (S.draft, S.plan_pending):
+        db.add(PlanSource(project_id=p.id, kind="measurer_request"))
     if p.status == S.draft:
         p.status = S.plan_pending
     db.commit()

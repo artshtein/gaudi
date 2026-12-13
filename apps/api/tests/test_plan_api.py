@@ -127,12 +127,13 @@ def test_upload_pdf_flow(client, s3):
     r = client.post(f"{API}/projects/{pid}/plan/commit", json={"file_key": up["file_key"]})
     assert r.status_code == 200, r.text
     plan = r.json()
-    assert len(plan["pages"]) == 2 and plan["chosen_page"] == 0
-    assert plan["job_status"] == "needs_operator" and "инженер" in plan["job_message"]
+    assert len(plan["pages"]) == 2 and plan["chosen_page"] is None
+    assert plan["job_status"] is None
     assert client.get(f"{API}/projects/{pid}").json()["step"]["route"] == "plan/processing"
 
     r = client.post(f"{API}/projects/{pid}/plan/page", json={"page": 1})
     assert r.json()["chosen_page"] == 1
+    assert r.json()["job_status"] == "needs_operator" and "инженер" in r.json()["job_message"]
 
     r = client.post(f"{API}/projects/{pid}/plan/manual", json={"use_underlay": True})
     a = client.get(f"{API}/projects/{pid}/apartment").json()
