@@ -13,6 +13,7 @@ from app.deps import DB, CurrentUser, owned_project
 from app.domain.apartment.geometry import detect_rooms, recompute, total_area_m2
 from app.domain.apartment.model import ApartmentModel
 from app.domain.apartment.validate import has_errors, validate
+from app.domain.project_status import ProjectStatus as S
 from app.schemas import (
     ApartmentCheck,
     ApartmentCheckOut,
@@ -52,9 +53,9 @@ def apartment_out(a: Apartment) -> ApartmentOut:
     )
 
 
-def _get(db: DB, p: Project) -> Apartment:
+def _get(db: DB, p: Project, *, staff: bool = False) -> Apartment:
     a = latest_apartment(db, p.id)
-    if a is None:
+    if a is None or (not staff and p.status == S.plan_recognizing):
         raise not_found("План ещё не добавлен")
     return a
 
@@ -67,7 +68,7 @@ def get_apartment(project_id: uuid.UUID, user: CurrentUser, db: DB) -> Apartment
 def save_model(
     db: DB, p: Project, model: ApartmentModel, base_version: int, author: str
 ) -> Apartment:
-    a = _get(db, p)
+    a = _get(db, p, staff=author == "operator")
     if a.version != base_version:
         raise ApiError(
             409,
@@ -78,7 +79,12 @@ def save_model(
     # новая версия: после подтверждения или когда план переходит между клиентом и инженером
     if a.status == "confirmed" or (a.author == "operator") != (author == "operator"):
         a = Apartment(
-            project_id=p.id, version=a.version + 1, model=data, status="draft", author=author
+            project_id=p.id,
+            version=a.version + 1,
+            model=data,
+            status="draft",
+            author=author,
+            source_job_id=a.source_job_id,
         )
         db.add(a)
     else:
@@ -93,7 +99,7 @@ def save_model(
 def save_apartment(
     project_id: uuid.UUID, body: ApartmentSave, user: CurrentUser, db: DB
 ) -> ApartmentOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     a = save_model(db, p, body.model, body.base_version, author="client")
     db.commit()
@@ -123,7 +129,7 @@ def rooms(project_id: uuid.UUID, body: ApartmentCheck, user: CurrentUser, db: DB
 
 @router.post("/confirm", response_model=ApartmentOut, responses=ERR)
 def confirm(project_id: uuid.UUID, body: ConfirmIn, user: CurrentUser, db: DB) -> ApartmentOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     a = _get(db, p)
     if a.version != body.base_version:

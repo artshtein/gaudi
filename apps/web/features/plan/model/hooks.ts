@@ -83,18 +83,23 @@ export function useMeasurerRequest(projectId: string) {
 
 export function useChoosePage(projectId: string) {
   const done = useInvalidate(projectId)
+  const qc = useQueryClient()
   return useMutation({
-    mutationFn: (page: number) =>
-      call(() =>
-        api.POST("/api/v1/projects/{project_id}/plan/page", { ...p(projectId), body: { page } }),
-      ),
-    onSuccess: done,
+    mutationFn: (body: Schemas["PageIn"]) =>
+      call(() => api.POST("/api/v1/projects/{project_id}/plan/page", { ...p(projectId), body })),
+    onSuccess: async (plan) => {
+      const queryKey = ["plan", projectId]
+      await qc.cancelQueries({ queryKey })
+      qc.setQueryData(queryKey, plan)
+      done()
+    },
   })
 }
 
 /** Загрузка: presigned POST прямо в хранилище с прогрессом, потом commit. */
 export function useUploadPlan(projectId: string) {
   const done = useInvalidate(projectId)
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ file, onProgress }: { file: File; onProgress: (pct: number) => void }) => {
       const type =
@@ -125,6 +130,11 @@ export function useUploadPlan(projectId: string) {
         }),
       )
     },
-    onSuccess: done,
+    onSuccess: async (plan) => {
+      const queryKey = ["plan", projectId]
+      await qc.cancelQueries({ queryKey })
+      qc.setQueryData(queryKey, plan)
+      done()
+    },
   })
 }

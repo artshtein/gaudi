@@ -94,6 +94,9 @@ def test_low_confidence_goes_to_operator(client, s3, monkeypatch):
     assert not plan["has_apartment"] and plan["job_status"] == "needs_operator"
     assert plan["issues"] == []
     assert _step(client, pid) == "plan/processing"
+    path = f"{API}/projects/{pid}/apartment"
+    assert client.get(path).status_code == 404
+    assert client.post(f"{path}/confirm", json={"base_version": 1}).status_code == 404
     with session_scope() as db:  # черновик есть, инженеру в помощь
         assert db.scalars(select(Apartment)).one().author == "recognition"
 
@@ -129,10 +132,26 @@ def test_uses_chosen_page(client, s3):
     doc = pymupdf.open()
     doc.new_page().insert_text((72, 72), "Титул")
     doc.insert_pdf(pymupdf.open("pdf", synth_pdf("demo-studio-27")[0]))
-    plan = _upload(client, pid, doc.tobytes(), page=1)
-    assert plan["chosen_page"] == 1 and plan["job_status"] == "done"
-    job = _job()
-    assert job.engine == "vector"
+    plan = _upload(client, pid, doc.tobytes())
+    assert plan["chosen_page"] is None and plan["job_status"] is None
+    stale = client.post(
+        f"{API}/projects/{pid}/plan/page",
+        json={"page": 1, "source_id": "00000000-0000-0000-0000-000000000001"},
+    )
+    assert stale.status_code == 409
+    r = client.post(
+        f"{API}/projects/{pid}/plan/page", json={"page": 1, "source_id": plan["source_id"]}
+    )
+    assert r.status_code == 200 and r.json()["job_status"] == "done"
+    assert r.json()["chosen_page"] == 1
+    assert _job().engine == "vector"
+    a = client.get(f"{API}/projects/{pid}/apartment").json()
+    assert a["underlay_url"] and a["model"]["meta"]["underlay"]["key"].endswith("underlay1.png")
+    assert a["model"]["meta"]["underlay"]["offset"]["x"] < 0
+    retry = client.post(
+        f"{API}/projects/{pid}/plan/page", json={"page": 1, "source_id": plan["source_id"]}
+    )
+    assert retry.status_code == 200 and _job().status == "done"
 
 
 def test_user_edit_wins(client, s3, monkeypatch):
@@ -164,3 +183,80 @@ def test_foreign_project_404(make_client, s3):
     assert stranger.get(f"{API}/projects/{pid}/plan").status_code == 404
     r = stranger.post(f"{API}/projects/{pid}/plan/commit", json={"file_key": f"plans/{pid}/x"})
     assert r.status_code == 404
+
+
+def test_new_upload_supersedes_running_recognition(client, s3, monkeypatch):
+    register(client)
+    pid = new_project(client)
+    pdf = synth_pdf("demo-studio-27")[0]
+    doc = pymupdf.open("pdf", pdf)
+    png = doc[0].get_pixmap(dpi=40).tobytes("png")
+    real = pipeline.recognize_pdf
+
+    def replace_in_flight(data, page):
+        _upload(client, pid, png, mime="image/png")
+        return real(data, page)
+
+    monkeypatch.setattr("app.services.recognition.recognize_pdf", replace_in_flight)
+    plan = _upload(client, pid, pdf)
+    assert plan["job_status"] == "needs_operator" and not plan["has_apartment"]
+    assert _step(client, pid) == "plan/processing"
+    with session_scope() as db:
+        assert db.scalars(select(Apartment)).all() == []
+
+
+def test_queue_failure_goes_to_operator(client, s3, monkeypatch):
+    from redis.exceptions import ConnectionError
+    from rq import Queue
+
+    def unavailable(*args, **kwargs):
+        raise ConnectionError("test queue unavailable")
+
+    monkeypatch.setattr(get_settings(), "redis_url", "redis://localhost:6379/0")
+    monkeypatch.setattr(Queue, "enqueue", unavailable)
+    register(client)
+    pid = new_project(client)
+    plan = _upload(client, pid, synth_pdf("demo-studio-27")[0])
+    assert plan["job_status"] == "needs_operator" and plan["underlay_url"]
+    assert _job().issues[0]["code"] == "queue_unavailable"
+
+
+def test_operator_cannot_take_running_job(client, make_client, s3, monkeypatch):
+    op = make_client()
+    monkeypatch.setattr(get_settings(), "dev_staff_emails", ["operator@example.com"])
+    register(op, email="operator@example.com")
+    register(client)
+    pid = new_project(client)
+    real = pipeline.recognize_pdf
+
+    def while_running(data, page):
+        job = _job()
+        assert job.status == "running"
+        for action in ("take", "done"):
+            assert op.post(f"{API}/admin/plan-jobs/{job.id}/{action}").status_code == 409
+        return real(data, page)
+
+    monkeypatch.setattr("app.services.recognition.recognize_pdf", while_running)
+    plan = _upload(client, pid, synth_pdf("demo-studio-27")[0])
+    assert plan["job_status"] == "done" and plan["has_apartment"]
+
+
+def test_operator_draft_hidden_until_returned(client, make_client, s3, monkeypatch):
+    op = make_client()
+    monkeypatch.setattr(get_settings(), "dev_staff_emails", ["operator@example.com"])
+    register(op, email="operator@example.com")
+    register(client)
+    pid = new_project(client)
+    _fake(monkeypatch, 0.7, [])
+    assert _upload(client, pid, synth_pdf("demo-studio-27")[0])["has_apartment"]
+    job = _job()
+    draft = op.post(f"{API}/admin/plan-jobs/{job.id}/take").json()
+    r = op.put(
+        f"{API}/admin/projects/{pid}/apartment",
+        json={"model": draft["model"], "base_version": draft["version"]},
+    )
+    assert r.status_code == 200 and r.json()["author"] == "operator"
+    assert client.get(f"{API}/projects/{pid}/apartment").status_code == 404
+    assert not client.get(f"{API}/projects/{pid}/plan").json()["has_apartment"]
+    assert op.post(f"{API}/admin/plan-jobs/{job.id}/done").status_code == 200
+    assert client.get(f"{API}/projects/{pid}/apartment").status_code == 200

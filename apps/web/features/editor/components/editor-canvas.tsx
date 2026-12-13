@@ -43,10 +43,12 @@ export function EditorCanvas({
   underlayUrl,
   readOnly = false,
   focus,
+  recognitionMarks = [],
 }: {
   underlayUrl?: string | null
   readOnly?: boolean
   focus?: { id: string; at: number } | null
+  recognitionMarks?: string[]
 }) {
   const svgRef = useRef<SVGSVGElement>(null)
   const model = useEditor((s) => s.model)
@@ -261,6 +263,7 @@ export function EditorCanvas({
   if (!model) return null
   const view = vb ?? fitView(model, 1.5)
   const marks: Record<string, "error" | "warning"> = {}
+  for (const id of recognitionMarks) marks[id] = "warning"
   for (const i of issues)
     if (i.element_id && marks[i.element_id] !== "error") marks[i.element_id] = i.level
   const selWall = selection?.kind === "wall" ? model.walls.find((w) => w.id === selection.id) : null

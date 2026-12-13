@@ -19,7 +19,9 @@ export default function ProcessingPage({ params }: { params: Promise<{ id: strin
 
   useEffect(() => {
     if (plan.data?.has_apartment) router.replace(`/app/p/${id}/plan/review`)
-  }, [plan.data?.has_apartment, id, router])
+    else if (plan.data && plan.data.pages.length > 1 && plan.data.chosen_page === null)
+      router.replace(`/app/p/${id}/plan/upload`)
+  }, [plan.data, id, router])
 
   if (plan.isPending) return <LoadingState rows={1} />
   if (plan.isError)

@@ -2075,6 +2075,8 @@ export interface components {
         PageIn: {
             /** Page */
             page: number;
+            /** Source Id */
+            source_id?: string | null;
         };
         /** PaletteColor */
         PaletteColor: {
@@ -2099,6 +2101,8 @@ export interface components {
         };
         /** PlanOut */
         PlanOut: {
+            /** Source Id */
+            source_id: string | null;
             /** Kind */
             kind: string | null;
             /** Pages */

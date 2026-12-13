@@ -176,6 +176,7 @@ class PlanIssue(BaseModel):
 
 
 class PlanOut(BaseModel):
+    source_id: uuid.UUID | None
     kind: str | None
     pages: list[PlanPage]
     chosen_page: int | None
@@ -189,6 +190,7 @@ class PlanOut(BaseModel):
 
 class PageIn(BaseModel):
     page: int = Field(ge=0)
+    source_id: uuid.UUID | None = None
 
 
 class FromTemplateIn(BaseModel):

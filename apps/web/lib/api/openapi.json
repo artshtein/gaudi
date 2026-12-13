@@ -8084,6 +8084,18 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Page"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
           }
         },
         "type": "object",
@@ -8147,6 +8159,18 @@
       },
       "PlanOut": {
         "properties": {
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
           "kind": {
             "anyOf": [
               {
@@ -8228,6 +8252,7 @@
         },
         "type": "object",
         "required": [
+          "source_id",
           "kind",
           "pages",
           "chosen_page",

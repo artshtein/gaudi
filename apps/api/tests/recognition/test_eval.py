@@ -45,7 +45,9 @@ def test_regression_over_one_point():
     assert recog_eval.regressions({"vector": {**ROW, "wall_iou": 0.895}}, last) == []
     assert recog_eval.regressions({"vector": {**ROW, "wall_iou": 0.88}}, last)
     assert recog_eval.regressions({"vector": {**ROW, "area_err": 0.04}}, last)
-    assert recog_eval.regressions({"synthetic": dict(ROW)}, last) == []
+    assert recog_eval.regressions({"synthetic": dict(ROW)}, last) == [
+        "vector: нет в текущем прогоне"
+    ]
 
 
 def test_new_metric_not_compared():

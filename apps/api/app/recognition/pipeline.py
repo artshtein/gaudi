@@ -26,6 +26,7 @@ class Result:
     confidence: float
     issues: list[dict]
     timings: dict[str, int] = field(default_factory=dict)
+    underlay_frame: tuple[int, int, int] | None = None
 
 
 def recognize_pdf(pdf: bytes, page: int) -> Result:
@@ -57,7 +58,8 @@ def recognize_pdf(pdf: bytes, page: int) -> Result:
         tick("rooms")
         conf, issues = score(model, scale, declared)
         tick("confidence")
-        return Result(model, conf, issues, timings)
+        frame = (max(1, round(prims.page_w * scale.mm_per_pt)), -shift[0], -shift[1])
+        return Result(model, conf, issues, timings, frame)
     except Exception as e:  # распознавание не должно ронять воркер
         log.exception("recognition failed")
         return Result(

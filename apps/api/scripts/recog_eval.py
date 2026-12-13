@@ -103,7 +103,7 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
 
 def regressions(now: dict[str, dict], last: dict[str, dict]) -> list[str]:
     """Метрики хуже прошлой строки больше чем на TOL; метрики, которых в ней нет, не сравниваются."""
-    bad = []
+    bad = [f"{name}: нет в текущем прогоне" for name in sorted(last.keys() - now.keys())]
     for name, m in now.items():
         prev = last.get(name)
         if not prev:
@@ -159,10 +159,12 @@ def main() -> None:
         return
     per_case = {r["id"]: {k: r[k] for k in (*HIGHER, *LOWER)} for r in rows}
     last = _last()
-    bad = []
+    bad = ["Тестовый набор пуст"] if not rows else []
+    if a.check and not last:
+        bad.append("Нет эталонного прогона для сравнения")
     if last:
         # средние по подмножеству прячут регресс одного листа: сравниваем и по случаям
-        bad = regressions(summary, last["subsets"]) + regressions(per_case, last.get("cases", {}))
+        bad += regressions(summary, last["subsets"]) + regressions(per_case, last.get("cases", {}))
     if bad:
         print("Регресс больше 1 п.п.:\n  " + "\n  ".join(bad))
     # строку с регрессом не пишем: иначе следующий --check сравнит с уже ухудшенной

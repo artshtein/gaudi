@@ -31,9 +31,9 @@ def get_limiter(request: Request) -> LoginLimiter:
     return request.app.state.limiter
 
 
-def owned_project(db: Session, user: User, project_id: uuid.UUID) -> Project:
+def owned_project(db: Session, user: User, project_id: uuid.UUID, *, lock: bool = False) -> Project:
     """Проект текущего пользователя. Чужой и архивный отвечают 404, а не 403."""
-    p = db.get(Project, project_id)
+    p = db.get(Project, project_id, with_for_update=lock)
     if p is None or p.user_id != user.id or p.archived_at is not None:
         raise not_found("Проект не найден")
     return p

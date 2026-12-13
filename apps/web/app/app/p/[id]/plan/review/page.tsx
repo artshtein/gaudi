@@ -88,6 +88,11 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
       <PlanEditor
         projectId={id}
         underlayUrl={q.data.underlay_url}
+        recognitionMarks={
+          status === "confirmed"
+            ? []
+            : recognized.flatMap((i) => (i.element_id ? [i.element_id] : []))
+        }
         footer={
           <div className="space-y-2 border-t pt-3">
             {status === "confirmed" ? (

@@ -7,7 +7,7 @@ import { use, useState } from "react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
-import { useChoosePage, useUploadPlan } from "@/features/plan/model/hooks"
+import { useChoosePage, usePlan, useUploadPlan } from "@/features/plan/model/hooks"
 import { errorMessage, type Schemas } from "@/lib/http"
 import { cn } from "@/lib/utils"
 
@@ -18,9 +18,14 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
   const router = useRouter()
   const upload = useUploadPlan(id)
   const choose = useChoosePage(id)
+  const existing = usePlan(id)
   const [pct, setPct] = useState(0)
   const [drag, setDrag] = useState(false)
-  const [plan, setPlan] = useState<Schemas["PlanOut"] | null>(null)
+  const [uploaded, setUploaded] = useState<Schemas["PlanOut"] | null>(null)
+  const [selection, setSelection] = useState<{ source: string | null; index: number } | null>(null)
+  const current = uploaded ?? existing.data
+  const plan = current && current.pages.length > 1 && current.chosen_page === null ? current : null
+  const page = selection && selection.source === plan?.source_id ? selection.index : 0
 
   const start = (file: File | undefined) => {
     if (!file) return
@@ -29,7 +34,7 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
       { file, onProgress: setPct },
       {
         onSuccess: (p) => {
-          if (p.pages.length > 1) setPlan(p)
+          if (p.pages.length > 1 && p.chosen_page === null) setUploaded(p)
           else router.push(`/app/p/${id}/plan/processing`)
         },
       },
@@ -45,12 +50,12 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
             <button
               key={pg.index}
               type="button"
-              onClick={() => choose.mutate(pg.index, { onSuccess: setPlan })}
+              onClick={() => setSelection({ source: plan.source_id, index: pg.index })}
               className={cn(
                 "overflow-hidden rounded-lg border-2 text-sm",
-                plan.chosen_page === pg.index ? "border-primary" : "border-transparent",
+                page === pg.index ? "border-primary" : "border-transparent",
               )}
-              aria-pressed={plan.chosen_page === pg.index}
+              aria-pressed={page === pg.index}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={pg.url} alt={`Страница ${pg.index + 1}`} className="w-full bg-muted" />
@@ -59,11 +64,23 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
           ))}
         </div>
         <Button
-          onClick={() => router.push(`/app/p/${id}/plan/processing`)}
+          onClick={() =>
+            choose.mutate(
+              { page, source_id: plan.source_id },
+              {
+                onSuccess: () => router.push(`/app/p/${id}/plan/processing`),
+              },
+            )
+          }
           disabled={choose.isPending}
         >
           Дальше
         </Button>
+        {choose.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{errorMessage(choose.error)}</AlertDescription>
+          </Alert>
+        )}
       </section>
     )
   }
