@@ -90,14 +90,113 @@ def test_wall_cut():
 
 
 def test_corners_mirror():
-    """Сцена, отражённая по x, из отражённого угла даёт зеркальную картинку: x бумаги со
-    знаком минус, y тот же."""
+    """Сцена, отражённая по x, из отражённого угла даёт зеркальную картинку в том же порядке:
+    x бумаги со знаком минус, тон боковых граней меняется местами, верх остаётся 1.0."""
     a = _scene(_box(x=1000, z=500, yaw=3000), _box(ref="bed", x=-800, z=-300, w=1600, d=2000))
     b = _scene(_box(x=-1000, z=500, yaw=15000), _box(ref="bed", x=800, z=-300, w=1600, d=2000))
+    swap = {1.0: 1.0, 0.82: 0.64, 0.64: 0.82}
+
+    def key(f, sign):
+        pts = sorted((round(sign * x, 3), round(y, 3)) for x, y in f.points)
+        return f.ref, swap[f.shade] if sign < 0 else f.shade, pts
+
     for c, m in (("se", "sw"), ("ne", "nw")):
-        pa = sorted((round(x, 3), round(y, 3)) for f in axo(a, c) for x, y in f.points)
-        pb = sorted((round(-x, 3), round(y, 3)) for f in axo(b, m) for x, y in f.points)
-        assert pa == pb
+        fa, fb = axo(a, c), axo(b, m)
+        assert [f.ref for f in fa] == [f.ref for f in fb]
+        assert sorted(key(f, 1) for f in fa) == sorted(key(f, -1) for f in fb)
+
+
+def _who(kind: str, ref: str) -> str:
+    """Стены и узлы одного цвета: верх и грани в одной плоскости дают ничью, на бумаге это
+    одно и то же, поэтому стены сравниваем по виду, остальное по ref."""
+    return kind if kind in ("wall", "partition") else ref
+
+
+def _traced(scene: Scene, corner, wall_cut: int, step: float = 37.3):
+    """Трассировка лучей: для точек бумаги по сетке луч вдоль −d, видимая призма та, чей
+    выход ближе к зрителю, тон по грани выхода. Возвращает (совпало, всего), точки у рёбер
+    граней (ближе 1 мм) пропускаются."""
+    from shapely.geometry import Point, Polygon
+
+    from app.scene import axo as A
+
+    d, r, u = A.view(corner)
+    prisms = A._cut(scene.boxes, wall_cut)
+    faces = [f for f in axo(scene, corner, wall_cut) if f.kind != "floor"]
+    polys = [Polygon(f.points) for f in faces]
+    xs = [x for f in faces for x, _ in f.points]
+    ys = [y for f in faces for _, y in f.points]
+    ok = total = 0
+    x = min(xs)
+    while x < max(xs):
+        y = min(ys)
+        while y < max(ys):
+            pt = Point(x, y)
+            if any(pg.exterior.distance(pt) < 1 for pg in polys):
+                y += step
+                continue
+            o = tuple(x * r[k] + y * u[k] for k in range(3))
+            best = None
+            for p in prisms:
+                lo, hi, face = -1e12, 1e12, None
+                # слой по высоте
+                if abs(d[1]) > 1e-12:
+                    t0, t1 = (p.y0 - o[1]) / d[1], (p.y1 - o[1]) / d[1]
+                    lo, hi, face = max(lo, min(t0, t1)), min(hi, max(t0, t1)), ("top", 1.0)
+                n = len(p.base)
+                cx = sum(q[0] for q in p.base) / n
+                cz = sum(q[1] for q in p.base) / n
+                for i in range(n):
+                    (x0, z0), (x1, z1) = p.base[i], p.base[(i + 1) % n]
+                    nx, nz = z1 - z0, -(x1 - x0)
+                    if nx * ((x0 + x1) / 2 - cx) + nz * ((z0 + z1) / 2 - cz) < 0:
+                        nx, nz = -nx, -nz
+                    den = nx * d[0] + nz * d[2]
+                    num = nx * (x0 - o[0]) + nz * (z0 - o[2])
+                    if abs(den) < 1e-12:
+                        if num < 0:
+                            lo, hi = 1, 0
+                        continue
+                    t = num / den
+                    if den > 0:  # выход по нормали к зрителю
+                        if t < hi:
+                            hi = t
+                            shade = A.SIDE_LIGHT if nx * r[0] + nz * r[2] > 0 else A.SIDE_DARK
+                            face = ("side", shade)
+                    else:
+                        lo = max(lo, t)
+                if lo < hi and (best is None or hi > best[0] + 1e-6):
+                    best = (hi, _who(p.box.kind, p.box.ref), face[1] if face else 1.0)
+            drawn = next(
+                (
+                    (_who(f.kind, f.ref), f.shade)
+                    for f, pg in zip(reversed(faces), reversed(polys), strict=True)
+                    if pg.contains(pt)
+                ),
+                None,
+            )
+            if best is not None or drawn is not None:
+                total += 1
+                ok += best is not None and drawn == (best[1], best[2])
+            y += step
+        x += step
+    return ok, total
+
+
+def test_wall_joint_faces_match_ray_trace():
+    """В Г-узле коробки стен проникают друг в друга, и кусок боковой грани одной стены внутри
+    другой ложился поверх видимой грани соседки полосой чужого тона (1% точек на виде).
+    Куски внутри других стен не ниже этой не рисуются: картинка совпадает с трассировкой
+    лучей во всех точках, с любого угла, и с мебелью у угла (ревью). Без правки 1% точек."""
+    from app.scene.build import build_scene
+    from tests.scene.test_build import _apt
+
+    apt = _apt([((0, 0), (4000, 0), 100, {}), ((0, 0), (0, 4000), 400, {})])
+    scene = build_scene(apt, None)
+    scene.boxes.append(_box(ref="wardrobe", x=900, z=400, w=1200, d=600, h=2200))
+    for corner in ("ne", "nw", "se", "sw"):
+        ok, total = _traced(scene, corner, 3000)
+        assert total > 1000 and ok == total, (corner, total - ok)
 
 
 def test_floors_first():

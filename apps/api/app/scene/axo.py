@@ -7,14 +7,18 @@ y бумаги вверх. Грани, обращённые от зрителя,
 вокруг вертикали, поэтому непересекающиеся коробки разделяет либо горизонталь (одна выше
 другой), либо вертикальная плоскость по ребру основания одной из них. Ближе к зрителю та,
 что по его сторону плоскости. Пересекающиеся коробки (мебель, заходящая в стену) и циклы
-решает глубина центра. Пол лежит на нуле под всем и рисуется первым."""
+решает глубина центра. У стен куски боковых граней внутри соседних стен не рисуются: в узле
+коробки проникают друг в друга, и при любом порядке такой кусок лёг бы поверх видимой грани
+соседки (ревью). Пол лежит на нуле под всем и рисуется первым."""
 
 import heapq
 import math
 from dataclasses import dataclass
 from typing import Literal
 
-from shapely.geometry import Polygon
+from shapely.geometry import LineString, Polygon
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import unary_union
 
 from app.scene.model import Box, Scene
 
@@ -22,7 +26,9 @@ Corner = Literal["ne", "nw", "se", "sw"]
 Vec = tuple[float, float, float]
 
 CUT_KINDS = ("wall", "partition", "fixed")  # срезаются по высоте wall_cut
+WALL_KINDS = ("wall", "partition")  # стыкуются в узлах, грани внутри соседей не рисуются
 EPS_MM = 0.5  # касание коробок не перекрытие
+HIDE_IN_MM = 1.0  # грань прячется, только если лежит внутри соседки глубже этого
 SIDE_LIGHT = 0.82  # боковая грань справа от зрителя
 SIDE_DARK = 0.64  # боковая грань слева
 
@@ -92,7 +98,10 @@ def _cut(boxes: list[Box], wall_cut: int) -> list[_Prism]:
     return out
 
 
-def _faces(p: _Prism, d: Vec, r: Vec, u: Vec) -> list[Face]:
+def _faces(p: _Prism, d: Vec, r: Vec, u: Vec, hide: BaseGeometry | None = None) -> list[Face]:
+    """Видимые грани призмы. `hide`: основания соседних стен не ниже этой, куски боковых
+    граней внутри них не рисуются (стык стен в узле)."""
+
     def proj(x: float, y: float, z: float) -> tuple[float, float]:
         return x * r[0] + y * r[1] + z * r[2], x * u[0] + y * u[1] + z * u[2]
 
@@ -110,10 +119,50 @@ def _faces(p: _Prism, d: Vec, r: Vec, u: Vec) -> list[Face]:
         if nx * d[0] + nz * d[2] <= 1e-9:
             continue
         shade = SIDE_LIGHT if nx * r[0] + nz * r[2] > 0 else SIDE_DARK
-        pts = [proj(x0, p.y0, z0), proj(x1, p.y0, z1), proj(x1, p.y1, z1), proj(x0, p.y1, z0)]
-        out.append(Face(pts, b.kind, b.ref, shade, depth))
+        for (ax, az), (bx, bz) in _visible(((x0, z0), (x1, z1)), hide):
+            pts = [proj(ax, p.y0, az), proj(bx, p.y0, bz), proj(bx, p.y1, bz), proj(ax, p.y1, az)]
+            out.append(Face(pts, b.kind, b.ref, shade, depth))
     top = [proj(x, p.y1, z) for x, z in p.base]
     out.append(Face(top, b.kind, b.ref, 1.0, depth))
+    return out
+
+
+def _visible(
+    edge: tuple[tuple[float, float], tuple[float, float]], hide: BaseGeometry | None
+) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    """Куски нижнего ребра боковой грани вне `hide`, короче EPS_MM отбрасываются."""
+    if hide is None or not hide.intersects(LineString(edge)):
+        return [edge]
+    rest = LineString(edge).difference(hide)
+    parts = getattr(rest, "geoms", [rest])
+    out = []
+    for g in parts:
+        if isinstance(g, LineString) and g.length >= EPS_MM:
+            c = list(g.coords)
+            out.append(((c[0][0], c[0][1]), (c[-1][0], c[-1][1])))
+    return out
+
+
+def _hiders(prisms: list[_Prism]) -> list[BaseGeometry | None]:
+    """Для стен и перегородок: объединение оснований других стен и перегородок, которые
+    перекрывают её по высоте целиком (низ не выше, верх не ниже). Сжато на HIDE_IN_MM:
+    грань на границе соседки (наружные грани узла и стены в одной плоскости) видна, иначе
+    они вычитали бы друг друга и в углу была бы дыра."""
+    walls = [i for i, p in enumerate(prisms) if p.box.kind in WALL_KINDS]
+    polys = {i: Polygon(prisms[i].base) for i in walls}
+    out: list[BaseGeometry | None] = [None] * len(prisms)
+    for i in walls:
+        pi, gi = prisms[i], polys[i]
+        near = [
+            polys[j]
+            for j in walls
+            if j != i
+            and prisms[j].y0 <= pi.y0 + EPS_MM
+            and prisms[j].y1 >= pi.y1 - EPS_MM
+            and polys[j].intersects(gi)
+        ]
+        if near:
+            out[i] = unary_union(near).buffer(-HIDE_IN_MM)
     return out
 
 
@@ -155,7 +204,7 @@ def axo(scene: Scene, corner: Corner, wall_cut: int = 1500) -> list[Face]:
         for f in scene.floors
     ]
     prisms = _cut(scene.boxes, wall_cut)
-    faces = [_faces(p, d, r, u) for p in prisms]
+    faces = [_faces(p, d, r, u, h) for p, h in zip(prisms, _hiders(prisms), strict=True)]
     hulls = [Polygon([q for f in fs for q in f.points]).convex_hull for fs in faces]
     boxes = [h.bounds for h in hulls]
     depth = [fs[0].depth for fs in faces]
