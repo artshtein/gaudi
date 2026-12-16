@@ -379,8 +379,8 @@ JAMB_REACH = 300  # крайняя рама остекления от попер
 def _glazing(prims: Prims, k: float, walls: list[WallCand]) -> list[WallCand]:
     """Остекление балкона рисуют полосой без заливки: две грани, внутри стекло и рамы
     (vector-04: грани y 1993 и 2093, стекло 2043, три створки). Полоса между двумя
-    поперечными стенами, не покрытая стеной и продолжающая наружную стену вровень по
-    грани, становится стеной: два откоса от поперечных стен до крайних рам, разрыв между
+    поперечными стенами, не покрытая стеной, продолжающая наружную стену вровень по
+    грани и открытая наружу с одной стороны, становится стеной: два откоса от поперечных стен до крайних рам, разрыв между
     ними найдёт поиск окон."""
     segs = [((s.a[0] * k, s.a[1] * k), (s.b[0] * k, s.b[1] * k)) for s in prims.segs]
     hor = [
@@ -411,6 +411,12 @@ def _glazing(prims: Prims, k: float, walls: list[WallCand]) -> list[WallCand]:
                 if band and not any(_same(band[0], o) for o in out):
                     out += band
     return out
+
+
+def glazing_points(walls: list[WallCand]) -> list[tuple[float, float]]:
+    """Середины откосов остекления, мм листа: по ним rooms.label_rooms узнаёт балкон
+    без подписи."""
+    return [((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2) for w in walls if w.tag == "glazing"]
 
 
 def _same(a: WallCand, b: WallCand) -> bool:
@@ -488,8 +494,22 @@ def _glazing_band(
                 return True
         return False
 
+    def open_side() -> bool:
+        """С одной стороны полосы снаружи: по нормали из середины нет стены. У балкона
+        и лоджии так, у ниши со шкафом в перегородке стены с обеих сторон."""
+        m = (lo + hi) / 2
+        hit = [False, False]
+        for w in walls:
+            if (w.a[1] == w.b[1]) != hor:
+                continue
+            c = w.a[1] if hor else w.a[0]
+            s0, s1 = sorted((w.a[0], w.b[0]) if hor else (w.a[1], w.b[1]))
+            if s0 <= m <= s1 and abs(c - axis) > (w.thickness + t) / 2:
+                hit[c > axis] = True
+        return not all(hit)
+
     x_lo, x_hi = cross_at(lo), cross_at(hi)
-    if x_lo is None or x_hi is None or covered() or not flush():
+    if x_lo is None or x_hi is None or covered() or not flush() or not open_side():
         return []
     # крайние рамы: поперечные линии во всю толщину полосы ближе JAMB_REACH к концам
     jambs = sorted(

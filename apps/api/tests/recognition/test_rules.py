@@ -17,6 +17,7 @@ from app.recognition.walls import (
     _close_boxes,
     _union,
     detect_walls,
+    glazing_points,
     oblique_share,
     wall_polys,
 )
@@ -698,3 +699,59 @@ def test_corner_window_kept():
     segs = [_seg(3100, y, 4400, y) for y in (30, 100, 170)]
     ops = detect_openings(Prims(segs=segs, page_w=842, page_h=595), walls, SCALE)
     assert [(o.type, o.center[1]) for o in ops] == [("window", 100)]
+
+
+def _glazed_balcony() -> Prims:
+    """Комната 4000 × 4000 и справа балкон без подписи: фасад сверху продолжает
+    остекление полосой 100 вровень по наружной грани, две створки с рамами."""
+    polys = [
+        _rect(0, 0, 3700, 300),
+        _rect(0, 300, 300, 3700),
+        _rect(0, 3700, 3700, 4000),
+        _rect(3700, 0, 4000, 4000),  # между комнатой и балконом
+        _rect(4000, 3700, 5500, 4000),
+        _rect(5500, 0, 5800, 4000),
+    ]
+    segs = [_seg(4000, y, 5500, y) for y in (0, 100)]
+    for x0, x1 in ((4100, 4725), (4775, 5400)):
+        segs += [_seg(x0, y, x1, y) for y in (0, 50, 100)]
+        segs += [_seg(x0, 0, x0, 100), _seg(x1, 0, x1, 100)]
+    return Prims(polys=polys, segs=segs, page_w=842, page_h=595)
+
+
+def test_glazed_unlabeled_room_is_balcony():
+    """Помещение без подписи за остеклением балкон: стена между ним и комнатой
+    наружная, окно на ней не ошибка валидатора."""
+    from app.domain.apartment.validate import validate
+    from app.recognition.assemble import assemble
+    from app.recognition.rooms import label_rooms
+
+    prims = _glazed_balcony()
+    walls = detect_walls(prims, SCALE)
+    model, shift = assemble(walls, detect_openings(prims, walls, SCALE))
+    model = label_rooms(model, prims, SCALE, shift, glazing_points(walls))
+    kinds = sorted(r.type for r in model.rooms)
+    assert kinds == ["balcony", "other"]
+    between = [w for w in model.walls if w.start.x == w.end.x and w.thickness == 300]
+    mid = sorted(between, key=lambda w: w.start.x)[1]
+    assert mid.kind == "exterior"
+    assert any(o.type == "window" for o in model.openings)
+    assert not [i for i in validate(model) if "наружную" in i.message]
+
+
+def test_glazing_in_niche_is_not_wall():
+    """Ниша 1500 × 300 со шкафом в перегородке: с обеих сторон полосы стены, это не
+    остекление."""
+    polys = [
+        _rect(0, 0, 4000, 200),  # стена сверху
+        _rect(0, 3000, 2000, 3300),  # перегородка до ниши
+        _rect(3500, 3000, 6000, 3300),  # после ниши
+        _rect(1750, 3000, 2000, 3600),  # торцы ниши
+        _rect(3500, 3000, 3750, 3600),
+        _rect(0, 6000, 6000, 6200),  # стена снизу
+    ]
+    segs = [_seg(2000, y, 3500, y) for y in (3000, 3300)]
+    segs += [_seg(2250, 3150, 3250, 3150), _seg(2250, 3000, 2250, 3300)]
+    segs += [_seg(3250, 3000, 3250, 3300)]
+    walls = detect_walls(Prims(polys=polys, segs=segs, page_w=842, page_h=595), SCALE)
+    assert not [w for w in walls if w.tag == "glazing"]

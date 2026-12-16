@@ -16,7 +16,7 @@ from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_wa
 from app.recognition.openings import detect_openings
 from app.recognition.rooms import declared_area, label_rooms
 from app.recognition.scale import find_scale
-from app.recognition.walls import detect_walls, oblique_share, wall_polys
+from app.recognition.walls import detect_walls, glazing_points, oblique_share, wall_polys
 
 log = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ def recognize_pdf(pdf: bytes, page: int) -> Result:
         tick("openings")
         model, shift = assemble(walls, openings, slanted)
         tick("assemble")
-        model = label_rooms(model, prims, scale, shift)
+        model = label_rooms(model, prims, scale, shift, glazing_points(walls))
         declared = declared_area(prims)
         model.meta.declared_area_m2 = declared
         tick("rooms")
