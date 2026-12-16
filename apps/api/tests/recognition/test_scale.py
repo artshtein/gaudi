@@ -67,3 +67,25 @@ def test_single_dim_off_standard_is_none():
     t = prims.texts[-1]
     odd = dataclasses.replace(t, text=str(round(int(t.text) * 1.1)))
     assert find_scale(dataclasses.replace(prims, texts=[*prims.texts[:-1], odd])).source == "none"
+
+
+def _with_label(prims, scale: int, factor: float):
+    """Один размер, умноженный на factor, и подпись «М 1:scale»."""
+    t = prims.texts[-1]
+    dim = dataclasses.replace(t, text=str(round(int(t.text) * factor)))
+    label = dataclasses.replace(t, text=f"М 1:{scale}", bbox=(0, 0, 40, 10))
+    return dataclasses.replace(prims, texts=[*prims.texts[:-1], dim, label])
+
+
+@pytest.mark.parametrize("factor", [0.8, 1.2, 1.4, 1.5, 2.0])
+def test_single_dim_does_not_beat_label(factor):
+    """Размер узла 1:10 или чужая линия: одиночный размер подпись не перебивает."""
+    prims, scale = _few_dims(1)
+    s = find_scale(_with_label(prims, scale, factor))
+    assert s.source == "ratio" and s.denominator == scale and s.disagree
+
+
+def test_single_dim_confirms_label():
+    prims, scale = _few_dims(1)
+    s = find_scale(_with_label(prims, scale, 1.0))
+    assert s.denominator == scale and not s.disagree and s.confidence == 0.8

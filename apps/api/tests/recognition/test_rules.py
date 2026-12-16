@@ -400,7 +400,44 @@ def test_total_without_label_is_column_sum():
     assert declared_area(Prims(texts=texts)) == 59.11
 
 
+def test_column_total_is_bottom_not_partial_sum():
+    """В каждой строке «м²»: 5,37 = 3,30 + 2,07 частичная сумма, итог ниже."""
+    col = ["3,30 м²", "2,07 м²", "5,37 м²", "13,68 м²", "24,42 м²"]
+    texts = [_cell(v, 700, 100 + 12 * i) for i, v in enumerate(col)]
+    assert declared_area(Prims(texts=texts)) == 24.42
+
+
+def test_room_labels_above_table_ignored():
+    """Подписи площадей на плане стоят в том же столбце выше таблицы."""
+    texts = [_cell("18,20 м²", 700, 20), _cell("9,10", 705, 40)]
+    texts += [_cell(v, 700, 100 + 12 * i) for i, v in enumerate(["7,80", "13,68", "15,13"])]
+    texts.append(_cell("36,61 м²", 700, 136))
+    assert declared_area(Prims(texts=texts)) == 36.61
+
+
 def test_area_not_column_sum_is_not_total():
     texts = [_cell("7,80", 700, 100), _cell("13,68", 700, 112), _cell("30,00 м²", 700, 124)]
     texts.append(_cell("21,48 м²", 900, 124))  # другой столбец
     assert declared_area(Prims(texts=texts)) is None
+
+
+def test_far_arc_does_not_block_box():
+    """Дуга двери далеко поперёк пролёта (в соседней комнате) короб не отменяет."""
+    cands = _box(
+        WallCand((300, 2120), (300, 2900), 135, "fill", 1.0),
+        WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),
+    )
+    assert _close_boxes(cands, [((300, 6500), 800)])[1].a == (100, 2000)
+
+
+def test_jamb_at_partition_end_is_node():
+    """vector-01: откос поперечной стены вплотную к торцу перегородки (зазор 0) это узел.
+    Короткие куски той же стены ниже не стенки короба, перегородка не уходит дальше."""
+    cands = [
+        WallCand((0, 0), (0, 6000), 200, "hatch", 1.0),
+        WallCand((100, 2000), (1700, 2000), 68, "hatch", 1.0),
+        WallCand((1742, 2034), (1742, 2100), 84, "hatch", 1.0),
+        WallCand((1753, 2164), (1753, 2800), 84, "hatch", 1.0),
+        WallCand((2700, 0), (2700, 6000), 72, "hatch", 1.0),
+    ]
+    assert _close_boxes(cands)[1] == cands[1]

@@ -114,20 +114,30 @@ def _area_value(text: str) -> float | None:
 
 def _column_total(prims: Prims) -> float | None:
     """Итог экспликации без подписи: число с «м²», равное сумме площадей над ним в том же
-    столбце (строка «Итого» бывает пустой)."""
-    for t in prims.texts:
+    столбце (строка «Итого» бывает пустой). Кандидаты снизу вверх: итог стоит последним,
+    а частичная сумма выше него («5,37» = 3,30 + 2,07) не итог. Площади складываются от
+    ближней строки вверх: подписи площадей на плане над таблицей сумму не ломают."""
+    for t in sorted(prims.texts, key=lambda u: -u.bbox[1]):
         if "м" not in t.text or (total := _area_value(t.text)) is None:
             continue
-        above = [
-            v
-            for u in prims.texts
-            if u is not t
-            and u.bbox[3] <= t.bbox[1] + 1
-            and min(u.bbox[2], t.bbox[2]) - max(u.bbox[0], t.bbox[0]) > 0
-            and (v := _area_value(u.text)) is not None
-        ]
-        if len(above) >= 2 and abs(sum(above) - total) <= COLUMN_TOL * total:
-            return total
+        above = sorted(
+            (
+                (u.bbox[1], v)
+                for u in prims.texts
+                if u is not t
+                and u.bbox[3] <= t.bbox[1] + 1
+                and min(u.bbox[2], t.bbox[2]) - max(u.bbox[0], t.bbox[0]) > 0
+                and (v := _area_value(u.text)) is not None
+            ),
+            reverse=True,
+        )
+        run = 0.0
+        for k, (_, v) in enumerate(above, 1):
+            run += v
+            if k >= 2 and abs(run - total) <= COLUMN_TOL * total:
+                return total
+            if run > total * (1 + COLUMN_TOL):
+                break
     return None
 
 

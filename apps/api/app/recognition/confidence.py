@@ -22,6 +22,9 @@ def _issue(code: str, text: str, element_id: str | None = None) -> dict:
 
 
 SCALE_UNKNOWN = _issue("scale_unknown", "Не нашли масштаб: на плане нет размеров и подписи «1:N».")
+SCALE_DISAGREE = _issue(
+    "scale_disagree", "Размеры на плане не сходятся с подписью масштаба. Проверьте масштаб."
+)
 
 
 def score(
@@ -30,6 +33,8 @@ def score(
     issues: list[dict] = []
     if scale.source == "none":
         issues.append(dict(SCALE_UNKNOWN))
+    if scale.disagree:
+        issues.append(dict(SCALE_DISAGREE))
     walls = model.walls
     share = (
         sum((w.confidence or 0) > WALL_OK for w in walls) / len(walls)
