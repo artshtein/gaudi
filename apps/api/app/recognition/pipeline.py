@@ -51,7 +51,7 @@ def recognize_pdf(pdf: bytes, page: int) -> Result:
         tick("walls")
         fills = wall_polys(prims, scale)
         slanted = oblique_walls(fills, walls)
-        walls = drop_staircase(walls, slanted)
+        walls = drop_staircase(walls, slanted, fills)
         oblique = oblique_share(fills, walls + slanted)
         skipped = any(o.confidence == OBLIQUE_GAP_CONF for o in slanted)
         tick("oblique")

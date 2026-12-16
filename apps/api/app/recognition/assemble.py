@@ -21,6 +21,7 @@ from app.recognition.walls import AXIS_MM, WallCand
 
 END_TOL = 250  # конец прогона у перпендикулярной стены: допуск сверх половины её толщины
 NODE_MM = 30  # координаты ближе склеиваются
+OBL_JOIN_DEG = 10  # косые стены сходятся углом, если оси расходятся больше
 T_ROUND = 10  # толщина округляется до 10 мм
 COORD_ROUND = 5  # координаты узлов от начала: до 5 мм, точнее лист не нарисован
 SIZE_ROUND = 10  # ширина и отступ проёма тоже: на листе шум в 1-3 мм
@@ -105,7 +106,8 @@ class _Obl:
 
 
 def _join_oblique(runs: list[Run], obl: list[_Obl], orig: list[tuple[float, float]]) -> None:
-    """Концы косых до осей осевых прогонов и концы прогонов до осей косых (на месте)."""
+    """Концы косых до осей осевых прогонов и других косых (повёрнутый план, эркер), концы
+    прогонов до осей косых (на месте). Конец косой идёт к ближайшему пересечению."""
     for o in obl:
         ux, uy, _ = o.unit()
         for end in (o.p, o.q):
@@ -120,6 +122,23 @@ def _join_oblique(runs: list[Run], obl: list[_Obl], orig: list[tuple[float, floa
                 if abs(t) > r.thickness / 2 / sin + END_TOL:
                     continue
                 if not r.lo - reach - END_TOL <= along <= r.hi + reach + END_TOL:
+                    continue
+                if best is None or abs(t) < abs(best[0]):
+                    best = (t, end[0] + ux * t, end[1] + uy * t)
+            for other in obl:
+                if other is o:
+                    continue
+                vx, vy, vlen = other.unit()
+                sin = abs(ux * vy - uy * vx)
+                if sin < math.sin(math.radians(OBL_JOIN_DEG)):
+                    continue
+                # пересечение осей: end + u·t = other.p + v·w
+                wx, wy = other.p[0] - end[0], other.p[1] - end[1]
+                t = (wx * vy - wy * vx) / (ux * vy - uy * vx)
+                w = (wx * uy - wy * ux) / (ux * vy - uy * vx)
+                if abs(t) > other.thickness / 2 / sin + END_TOL:
+                    continue
+                if not -o.thickness / sin - END_TOL <= w <= vlen + o.thickness / sin + END_TOL:
                     continue
                 if best is None or abs(t) < abs(best[0]):
                     best = (t, end[0] + ux * t, end[1] + uy * t)

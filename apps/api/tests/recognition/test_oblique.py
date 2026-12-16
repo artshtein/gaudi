@@ -54,7 +54,7 @@ def _detect(polys: list[Poly]):
     fills = wall_polys(prims, SCALE)
     cands = detect_walls(prims, SCALE)
     obl = oblique_walls(fills, cands)
-    return fills, drop_staircase(cands, obl), obl
+    return fills, drop_staircase(cands, obl, fills), obl
 
 
 def _is_axis(w) -> bool:
@@ -116,3 +116,51 @@ def test_staircase_pieces_dropped():
     keep = WallCand((5900, 2100), (5900, 5900), 200, "fill", 1.0)
     obl = WallCand((3959, 100), (5900, 2041), 200, "fill", 1.0)
     assert drop_staircase([stair, keep], [obl]) == [keep]
+
+
+def _rooms(polys: list[Poly]):
+    from app.domain.apartment.geometry import detect_rooms
+
+    _, axis, obl = _detect(polys)
+    model, _ = assemble(axis, [], obl)
+    return obl, detect_rooms(model)
+
+
+def test_axis_wall_kinked_into_oblique():
+    """Правая стена снизу вертикальная, выше идёт под 5°: одна косая стена, помещение
+    замкнуто. Сосед с малым поворотом осевой, это излом, а не хорда дуги."""
+    tg = math.tan(math.radians(5))
+
+    def xo(y):  # наружная грань косого участка
+        return 6000 + (3000 - y) * tg
+
+    def xi(y):
+        return 5800 + (3000 - y) * tg
+
+    polys = [
+        _poly([(0, 0), (xo(0), 0), (xi(200), 200), (0, 200)]),
+        _poly([(0, 200), (200, 200), (200, 5800), (0, 5800)]),
+        _poly([(0, 5800), (6000, 5800), (6000, 6000), (0, 6000)]),
+        _poly([(5800, 3000), (6000, 3000), (6000, 5800), (5800, 5800)]),
+        _poly([(6000, 3000), (xo(0), 0), (xi(200), 200), (5800, 3000)]),
+    ]
+    obl, rooms = _rooms(polys)
+    assert len(obl) == 1 and len(rooms) == 1
+
+
+@pytest.mark.parametrize("deg", [10, 30, 45])
+def test_rotated_box_closes(deg):
+    """План целиком повёрнут: четыре косые стены сходятся углами, помещение замкнуто."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+
+    def rot(pts):
+        return [(5000 + x * c - y * s, 1000 + x * s + y * c) for x, y in pts]
+
+    walls = [
+        [(0, 0), (6000, 0), (6000, 200), (0, 200)],
+        [(5800, 0), (6000, 0), (6000, 4000), (5800, 4000)],
+        [(0, 3800), (6000, 3800), (6000, 4000), (0, 4000)],
+        [(0, 0), (200, 0), (200, 4000), (0, 4000)],
+    ]
+    obl, rooms = _rooms([_poly(rot(w)) for w in walls])
+    assert len(obl) == 4 and len(rooms) == 1

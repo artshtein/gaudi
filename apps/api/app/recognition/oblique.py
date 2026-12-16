@@ -62,8 +62,9 @@ def _turn(a: Pt, b: Pt, c: Pt) -> float:
 
 
 def _edges(fill) -> list[Edge]:
-    """Косые рёбра контура заливки длиннее MIN_LEN. Ребро, у которого сосед тоже не короче
-    MIN_LEN и повёрнут меньше чем на CURVE_TURN, это хорда дуги (кривой фасад): не стена."""
+    """Косые рёбра контура заливки длиннее MIN_LEN. Ребро, у которого косой сосед тоже не
+    короче MIN_LEN и повёрнут меньше чем на CURVE_TURN, это хорда дуги (кривой фасад): не
+    стена. Осевой сосед с малым поворотом (вертикальная стена с изломом в 5°) не мешает."""
     out: list[Edge] = []
     for g in getattr(fill, "geoms", [fill]):
         for ring in (g.exterior, *g.interiors):
@@ -75,8 +76,15 @@ def _edges(fill) -> list[Edge]:
                     continue
                 prev, nxt = pts[i - 1], pts[(i + 2) % n]
                 # короткий сосед (уголок у стыка заливок) хордой дуги не считается
-                if (math.dist(prev, a) >= MIN_LEN and _turn(prev, a, b) < CURVE_TURN) or (
-                    math.dist(b, nxt) >= MIN_LEN and _turn(a, b, nxt) < CURVE_TURN
+                # осевой сосед с малым поворотом это излом стены, а не соседняя хорда
+                if (
+                    math.dist(prev, a) >= MIN_LEN
+                    and _slanted(prev, a)
+                    and _turn(prev, a, b) < CURVE_TURN
+                ) or (
+                    math.dist(b, nxt) >= MIN_LEN
+                    and _slanted(b, nxt)
+                    and _turn(a, b, nxt) < CURVE_TURN
                 ):
                     continue
                 out.append((a, b))
@@ -180,8 +188,12 @@ def _rect(c: WallCand):
     return LineString([c.a, c.b]).buffer(c.thickness / 2, cap_style="flat")
 
 
-def drop_staircase(cands: list[WallCand], oblique: list[WallCand]) -> list[WallCand]:
-    """Осевые куски, больше чем наполовину лежащие в полосе косой стены, это лесенка."""
+def drop_staircase(
+    cands: list[WallCand], oblique: list[WallCand], polys: list[list[Pt]] | None = None
+) -> list[WallCand]:
+    """Лесенка от косых стен: осевые куски, больше чем наполовину лежащие в полосе косой
+    стены, и куски из заливки, которые заливкой покрыты меньше чем наполовину (сетка по осям
+    на повёрнутом плане даёт ячейки, где внутри стены только середина)."""
     if not oblique:
         return cands
     bands = unary_union(
@@ -190,9 +202,20 @@ def drop_staircase(cands: list[WallCand], oblique: list[WallCand]) -> list[WallC
             for o in oblique
         ]
     )
+    fill = _fill(polys) if polys else None
     out = []
     for c in cands:
         r = _rect(c)
-        if r.area == 0 or r.intersection(bands).area / r.area <= STAIR_SHARE:
+        if r.area == 0:
             out.append(c)
+            continue
+        if r.intersection(bands).area / r.area > STAIR_SHARE:
+            continue
+        if (
+            fill is not None
+            and c.source == "fill"
+            and r.intersection(fill).area / r.area < STAIR_SHARE
+        ):
+            continue
+        out.append(c)
     return out
