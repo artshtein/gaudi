@@ -46,7 +46,7 @@
 
 ### Задача 1. Короткая толстая стена из соседних заливок
 
-**Файлы:** изменить `app/recognition/walls.py` (`_drop_symbols.abuts`, при необходимости `_strips`), тест `tests/recognition/test_rules.py`.
+**Файлы:** изменить `app/recognition/walls.py` (`_split_mixed`, `_split_one`), `openings.py` (`_doors`), тест `tests/recognition/test_rules.py`.
 
 - [x] Тест `test_short_wall_of_two_fills_kept`. Заливка 300 × 1665 у торца наружной стены, рядом заливка 90, которая продолжается на 3400 вниз (как на vector-04). Ожидание: стена толщиной 300 (±20) с осью x центра заливки 300, длина ≥ 1600, перегородка 90 отдельно.
 - [x] Тест `test_fill_symbol_at_wall_still_dropped`. Щит 300 × 600 у стены, прилегает гранью и одним торцом: выбрасывается. Регресс правила D-066 не допускаем.
