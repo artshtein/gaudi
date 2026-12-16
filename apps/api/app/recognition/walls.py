@@ -683,14 +683,37 @@ OBLIQUE_DEG = 2  # ребро заливки отклоняется от осе�
 SIMPLIFY_MM = 5  # вершины сетки и округления на прямом ребре склеиваются
 
 
+COLUMN_MM = 1000  # круглая колонна или стояк меньше в габарите
+
+
+def _round_symbol(p: list[Pt]) -> bool:
+    """Круг или многоугольник (колонна, стояк) у стены: косые рёбра, но не косая стена."""
+    xs, ys = [x for x, _ in p], [y for _, y in p]
+    if max(xs) - min(xs) >= COLUMN_MM or max(ys) - min(ys) >= COLUMN_MM or len(p) < 6:
+        return False
+    edges = list(zip(p, p[1:] + p[:1], strict=True))
+    slanted = 0
+    for (ax, ay), (bx, by) in edges:
+        deg = math.degrees(math.atan2(abs(by - ay), abs(bx - ax)))
+        slanted += min(deg, 90 - deg) > OBLIQUE_DEG
+    return slanted >= 0.75 * len(edges)
+
+
 def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
     """Косые и кривые стены на листе (план R1.1, задача 5): длина рёбер заливки стен,
     отклонённых от осей больше OBLIQUE_DEG, в долях удвоенной длины найденных кусков.
     Считаются только группы заливки, которых касается хотя бы один кусок: условные
     обозначения и отдельные знаки не в счёт. Признак не зависит от того, как сетка по осям
-    обошлась с косой стеной (пропустила или взяла лесенкой). На прямых обмерах набора
+    обошлась с косой стеной (пропустила или взяла лесенкой). Круглые колонны и стояки
+    меньше COLUMN_MM не считаются. Стены из одной штриховки без заливки признак не видит
+    (D-068). На прямых обмерах набора
     0-1.4%, лист с одной косой стеной 12%, кривой фасад 12-16% при 8-160 отрезках."""
-    shapes = [Polygon(p).buffer(TOUCH_GAP, join_style="mitre") for p in polys if len(p) >= 3]
+    # round, а не mitre: у узких треугольников сплошной штриховки mitre оставляет иглы
+    shapes = [
+        Polygon(p).buffer(TOUCH_GAP, join_style="round")
+        for p in polys
+        if len(p) >= 3 and not _round_symbol(p)
+    ]
     if not shapes or not cands:
         return 0.0
     near = unary_union(

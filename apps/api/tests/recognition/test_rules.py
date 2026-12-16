@@ -496,3 +496,30 @@ def test_oblique_share_counts_slanted_fill_edges():
     assert oblique_share([wall, legend], [cand]) == 0
     got = oblique_share([wall, slanted, legend], [cand])
     assert got == pytest.approx(2 * 3027 / (2 * 4000), abs=0.02)
+
+
+@pytest.mark.parametrize("step", [5, 50, 1000])
+def test_straight_wall_of_thin_triangles_not_oblique(step):
+    """Сплошная штриховка AutoCAD режет заливку на узкие треугольники: стена прямая."""
+    tris = []
+    for x in range(0, 10000, step):
+        a, b = float(x), float(x + step)
+        tris += [[(a, 0.0), (b, 0.0), (a, 200.0)], [(b, 0.0), (b, 200.0), (a, 200.0)]]
+    cand = WallCand((0, 100), (10000, 100), 200, "fill", 1.0)
+    assert oblique_share(tris, [cand]) < 0.01
+
+
+def test_round_columns_at_wall_ignored():
+    """Круглые колонны 600 мм у стены (каркасный дом) косой стеной не считаются."""
+    import math
+
+    wall = [(0.0, 0.0), (6000.0, 0.0), (6000.0, 200.0), (0.0, 200.0)]
+    cols = [
+        [
+            (cx + 300 * math.cos(i * math.pi / 16), 500 + 300 * math.sin(i * math.pi / 16))
+            for i in range(32)
+        ]
+        for cx in (1000, 3000, 5000)
+    ]
+    cand = WallCand((0, 100), (6000, 100), 200, "fill", 1.0)
+    assert oblique_share([wall, *cols], [cand]) < 0.01

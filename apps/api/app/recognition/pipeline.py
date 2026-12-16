@@ -47,8 +47,9 @@ def recognize_pdf(pdf: bytes, page: int) -> Result:
         if scale.source == "none":
             return Result(None, 0.0, [dict(SCALE_UNKNOWN)], timings)
         walls = detect_walls(prims, scale)
-        oblique = oblique_share(wall_polys(prims, scale), walls)
         tick("walls")
+        oblique = oblique_share(wall_polys(prims, scale), walls)
+        tick("oblique")
         openings = detect_openings(prims, walls, scale)
         tick("openings")
         model, shift = assemble(walls, openings)
