@@ -5,7 +5,7 @@
 Мебель ставится по габариту `generator.checks.footprint` с поворотом предмета."""
 
 import math
-from typing import Literal
+from typing import Any, Literal
 
 from shapely.geometry import LineString, Polygon
 from shapely.geometry import Point as SPoint
@@ -224,3 +224,14 @@ def build_scene(
         ceiling_height=ceiling,
         design_version=design_version if design is not None else None,
     )
+
+
+def stored_scene(
+    model: dict[str, Any], design: dict[str, Any] | None, version: int | None
+) -> Scene | None:
+    """Сцена из сохранённых JSON модели квартиры и проекта; None, если стен нет."""
+    apt = ApartmentModel.model_validate(model)
+    if not any((w.start.x, w.start.y) != (w.end.x, w.end.y) for w in apt.walls):
+        return None
+    d = DesignModel.model_validate(design) if design is not None else None
+    return build_scene(apt, d, version)

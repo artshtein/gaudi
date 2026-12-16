@@ -24,6 +24,7 @@ from app.routers import (
     order,
     plan,
     projects,
+    scene,
     tz,
 )
 from app.services.seed import seed_all
@@ -106,6 +107,7 @@ def create_app() -> FastAPI:
         tz.router,
         concepts.router,
         order.router,
+        scene.router,
         admin.router,
         admin_people.router,
         files.router,

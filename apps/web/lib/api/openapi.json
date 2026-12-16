@@ -3107,6 +3107,76 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/scene": {
+      "get": {
+        "tags": [
+          "scene"
+        ],
+        "summary": "Project Scene",
+        "description": "После выдачи сцена строится по квартире из пакета заказа, чтобы мебель совпала со\nстенами проекта; до выдачи по последней версии квартиры, без мебели.",
+        "operationId": "project_scene",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scene"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/plan-jobs": {
       "get": {
         "tags": [
@@ -4580,6 +4650,105 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/design/{version}/scene": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Design Scene",
+        "description": "3D-сцена версии проекта по квартире из пакета заказа (D-061).",
+        "operationId": "design_scene",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scene"
+                }
               }
             }
           },
@@ -6486,6 +6655,99 @@
         ],
         "title": "ApartmentSave"
       },
+      "Bounds": {
+        "properties": {
+          "x0": {
+            "type": "integer",
+            "title": "X0"
+          },
+          "z0": {
+            "type": "integer",
+            "title": "Z0"
+          },
+          "x1": {
+            "type": "integer",
+            "title": "X1"
+          },
+          "z1": {
+            "type": "integer",
+            "title": "Z1"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x0",
+          "z0",
+          "x1",
+          "z1"
+        ],
+        "title": "Bounds"
+      },
+      "Box": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "wall",
+              "partition",
+              "furniture"
+            ],
+            "title": "Kind"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref",
+            "description": "id стены или перегородки, тип предмета для мебели"
+          },
+          "x": {
+            "type": "integer",
+            "title": "X"
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z"
+          },
+          "y0": {
+            "type": "integer",
+            "title": "Y0",
+            "default": 0
+          },
+          "w": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "W"
+          },
+          "d": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "D"
+          },
+          "h": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "H"
+          },
+          "yaw": {
+            "type": "integer",
+            "title": "Yaw",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "ref",
+          "x",
+          "z",
+          "w",
+          "d",
+          "h"
+        ],
+        "title": "Box",
+        "description": "Прямоугольная коробка: центр основания (x, z), низ y0, длина w вдоль оси, толщина\nили глубина d, высота h, угол оси от +x к +z в сотых градуса. У мебели ось это w\n«вдоль стены» генератора (yaw = rotation·100), фасад смотрит по оси, повёрнутой на +90°:\nпри rotation 0 в +z (+y плана), при 90 в −x."
+      },
       "BriefCompleteOut": {
         "properties": {
           "status": {
@@ -6611,6 +6873,32 @@
           "label"
         ],
         "title": "Callout"
+      },
+      "Camera": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "top",
+              "entrance"
+            ],
+            "title": "Name"
+          },
+          "pos": {
+            "$ref": "#/components/schemas/Point3"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Point3"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "pos",
+          "target"
+        ],
+        "title": "Camera"
       },
       "Collage": {
         "properties": {
@@ -7379,6 +7667,52 @@
           "size"
         ],
         "title": "Fixed"
+      },
+      "FloorPoly": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "hallway",
+              "corridor",
+              "kitchen",
+              "kitchen_living",
+              "living",
+              "bedroom",
+              "kids",
+              "office",
+              "wardrobe",
+              "storage",
+              "bathroom",
+              "toilet",
+              "bathroom_combined",
+              "laundry",
+              "balcony",
+              "loggia",
+              "other"
+            ],
+            "title": "Type"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "room_id",
+          "type",
+          "points"
+        ],
+        "title": "FloorPoly"
       },
       "FromTemplateIn": {
         "properties": {
@@ -8301,6 +8635,30 @@
         ],
         "title": "Point"
       },
+      "Point3": {
+        "properties": {
+          "x": {
+            "type": "integer",
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "title": "Y"
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "Point3"
+      },
       "ProjectCreate": {
         "properties": {
           "title": {
@@ -8616,6 +8974,59 @@
           "polygon"
         ],
         "title": "Room"
+      },
+      "Scene": {
+        "properties": {
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/Box"
+            },
+            "type": "array",
+            "title": "Boxes",
+            "default": []
+          },
+          "floors": {
+            "items": {
+              "$ref": "#/components/schemas/FloorPoly"
+            },
+            "type": "array",
+            "title": "Floors",
+            "default": []
+          },
+          "cameras": {
+            "items": {
+              "$ref": "#/components/schemas/Camera"
+            },
+            "type": "array",
+            "title": "Cameras",
+            "default": []
+          },
+          "bounds": {
+            "$ref": "#/components/schemas/Bounds"
+          },
+          "ceiling_height": {
+            "type": "integer",
+            "title": "Ceiling Height"
+          },
+          "design_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bounds",
+          "ceiling_height"
+        ],
+        "title": "Scene"
       },
       "SelectConceptIn": {
         "properties": {
