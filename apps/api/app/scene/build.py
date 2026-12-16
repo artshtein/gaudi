@@ -21,8 +21,8 @@ LOOK_MM = 1200  # высота точки, куда смотрит камера 
 STEP_IN_MM = 600  # камера от входа отступает внутрь прихожей
 PROBE_MM = 300  # за гранью стены ищем помещение по обе стороны двери
 TOP_K = 1.2  # высота камеры сверху от большего размера квартиры
+TOP_MIN_MM = 3000  # не ниже: пустая сцена не даёт камеру в точке цели
 HALLS = ("hallway", "corridor")
-DOORS = ("door", "balcony_door")
 
 
 def _yaw(dx: float, dy: float) -> int:
@@ -68,7 +68,7 @@ def _wall_boxes(
             (
                 max(0.0, float(o.offset)),
                 min(length, float(o.offset + o.width)),
-                o.sill_height if o.type == "window" else 0,
+                min(h, o.sill_height) if o.type == "window" else 0,
                 min(h, o.sill_height + o.height if o.type == "window" else o.height),
             )
             for o in openings
@@ -106,14 +106,27 @@ def _bounds(apt: ApartmentModel) -> Bounds:
     return Bounds(x0=round(x0), z0=round(z0), x1=round(x1), z1=round(z1))
 
 
-def _entrance(apt: ApartmentModel) -> tuple[tuple[float, float], tuple[float, float]] | None:
-    """Входная дверь: в стене прихожей или коридора, по другую сторону нет помещения.
-    Возвращает середину двери на оси и нормаль внутрь квартиры."""
+def _entrance(apt: ApartmentModel) -> tuple[tuple[float, float], tuple[float, float], int] | None:
+    """Входная дверь: `door`, по одну сторону помещение, по другую точка вне контура квартиры
+    (помещения и стены). Балконную дверь не берём: балкона часто нет в модели (D-063).
+    Сначала дверь из прихожей или коридора, иначе единственная такая дверь в любом помещении
+    (прихожая слита с кухней-гостиной). Возвращает середину на оси, нормаль внутрь, толщину."""
     polys = [(r.type, Polygon([(p.x, p.y) for p in r.polygon])) for r in apt.rooms]
     walls = {w.id: w for w in apt.walls}
+    shape = unary_union(
+        [p for _, p in polys]
+        + [
+            LineString([(w.start.x, w.start.y), (w.end.x, w.end.y)]).buffer(
+                w.thickness / 2, cap_style="flat"
+            )
+            for w in apt.walls
+            if (w.start.x, w.start.y) != (w.end.x, w.end.y)
+        ]
+    )
+    found: list[tuple[bool, tuple[float, float], tuple[float, float], int]] = []
     for o in apt.openings:
         w = walls.get(o.wall_id)
-        if o.type not in DOORS or w is None:
+        if o.type != "door" or w is None:
             continue
         length = math.dist((w.start.x, w.start.y), (w.end.x, w.end.y))
         if length < 1:
@@ -125,11 +138,12 @@ def _entrance(apt: ApartmentModel) -> tuple[tuple[float, float], tuple[float, fl
         for nx, ny in ((-uy, ux), (uy, -ux)):
             inner = SPoint(c[0] + nx * reach, c[1] + ny * reach)
             outer = SPoint(c[0] - nx * reach, c[1] - ny * reach)
-            if any(t in HALLS and p.contains(inner) for t, p in polys) and not any(
-                p.contains(outer) for _, p in polys
-            ):
-                return c, (nx, ny)
-    return None
+            kinds = [t for t, p in polys if p.contains(inner)]
+            if kinds and not shape.contains(outer):
+                found.append((any(t in HALLS for t in kinds), c, (nx, ny), w.thickness))
+    hall = [f for f in found if f[0]]
+    pick = hall[0] if hall else found[0] if len(found) == 1 else None
+    return None if pick is None else (pick[1], pick[2], pick[3])
 
 
 def _cameras(apt: ApartmentModel, bounds: Bounds) -> list[Camera]:
@@ -137,13 +151,13 @@ def _cameras(apt: ApartmentModel, bounds: Bounds) -> list[Camera]:
     size = max(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0)
     top = Camera(
         name="top",
-        pos=Point3(x=cx, y=round(TOP_K * size), z=cz),
+        pos=Point3(x=cx, y=max(TOP_MIN_MM, round(TOP_K * size)), z=cz),
         target=Point3(x=cx, y=0, z=cz),
     )
     door = _entrance(apt)
     if door is not None:
-        (x, z), (nx, nz) = door
-        reach = STEP_IN_MM + max(w.thickness for w in apt.walls) / 2
+        (x, z), (nx, nz), t = door
+        reach = STEP_IN_MM + t / 2
         pos = Point3(x=round(x + nx * reach), y=EYE_MM, z=round(z + nz * reach))
         target = Point3(x=cx, y=LOOK_MM, z=cz)
     else:

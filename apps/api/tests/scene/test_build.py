@@ -175,3 +175,62 @@ def test_entrance_camera_in_hallway():
     assert any(h.contains(SPoint(cam.pos.x, cam.pos.z)) for h in halls)
     assert cam.pos.y == 1600
     assert any(b.kind == "furniture" for b in s.boxes)
+
+
+def test_sill_clipped_to_wall():
+    s = build_scene(
+        _apt([((0, 0), (4000, 0), 200, {})], [_op("window", 1000, 1200, 1500, sill=3000)]), None
+    )
+    assert all(b.y0 + b.h <= 2700 for b in _walls(s))
+
+
+def test_empty_top_camera_not_degenerate():
+    top = next(c for c in build_scene(_apt([]), None).cameras if c.name == "top")
+    assert top.pos.y >= 3000
+
+
+BOX = [
+    ((0, 0), (6000, 0), 600, {}),
+    ((6000, 0), (6000, 4000), 200, {}),
+    ((6000, 4000), (0, 4000), 200, {}),
+    ((0, 4000), (0, 0), 200, {}),
+    ((2000, 0), (2000, 4000), 100, {}),
+]
+
+
+def _room(rid, kind, x0, x1):
+    return {
+        "id": rid,
+        "name": rid,
+        "type": kind,
+        "polygon": [
+            {"x": x0, "y": 0},
+            {"x": x1, "y": 0},
+            {"x": x1, "y": 4000},
+            {"x": x0, "y": 4000},
+        ],
+    }
+
+
+def test_entrance_balcony_door_is_not_entrance():
+    """Балконная дверь из коридора на улицу (балкона в модели нет) не вход."""
+    apt = _apt(
+        BOX,
+        [_op("balcony_door", 500, 800, 2100, wall="w0")],
+        rooms=[_room("h", "corridor", 0, 2000), _room("l", "living", 2000, 6000)],
+    )
+    cam = next(c for c in build_scene(apt, None).cameras if c.name == "entrance")
+    assert cam.target.x - cam.pos.x == 1000  # запасной вид, а не от балконной двери
+
+
+def test_entrance_door_in_merged_room():
+    """Прихожая слита с гостиной: единственная наружная дверь всё равно вход.
+    Отступ считается от толщины стены двери (600), а не от самой толстой стены."""
+    walls = [*BOX[:4], ((2000, 0), (2000, 4000), 900, {})]
+    apt = _apt(
+        walls,
+        [_op("door", 3000, 900, 2100, wall="w0")],
+        rooms=[_room("k", "kitchen_living", 0, 6000)],
+    )
+    cam = next(c for c in build_scene(apt, None).cameras if c.name == "entrance")
+    assert (cam.pos.x, cam.pos.z) == (3450, 900)
