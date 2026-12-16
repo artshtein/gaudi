@@ -205,16 +205,16 @@ def test_bridge_and_close_boxes_mark_extended():
     assert not out[1].extended
 
 
-def _hatch_strip(pts_out, pts_in) -> list:
+def _hatch_strip(pts_out, pts_in, pen: float = 0.35) -> list:
     """Стена белой штриховкой: контур из двух ломаных и штрихи под 45° между ними."""
     from app.recognition.types import Seg
 
     def seg(a, b, w=0.18):
         return Seg((a[0] / K, a[1] / K), (b[0] / K, b[1] / K), w, (0.0, 0.0, 0.0))
 
-    segs = [seg(a, b, 0.35) for a, b in itertools.pairwise(pts_out)]
-    segs += [seg(a, b, 0.35) for a, b in itertools.pairwise(pts_in)]
-    segs += [seg(pts_out[0], pts_in[0], 0.35), seg(pts_out[-1], pts_in[-1], 0.35)]
+    segs = [seg(a, b, pen) for a, b in itertools.pairwise(pts_out)]
+    segs += [seg(a, b, pen) for a, b in itertools.pairwise(pts_in)]
+    segs += [seg(pts_out[0], pts_in[0], pen), seg(pts_out[-1], pts_in[-1], pen)]
     return segs
 
 
@@ -231,7 +231,7 @@ def _hatch_fill(x0, y0, x1, y1) -> list:
     return out
 
 
-def _hatch_plan(curved: bool) -> Prims:
+def _hatch_plan(curved: bool, bulge_mm: float = 600, pen: float = 0.35) -> Prims:
     """Квадрат 6000 из штриховки без заливки, стены 200. С curved правая стена дугой
     (выпуклость 600, 12 отрезков контура), штрихи по ней под 45° между гранями."""
     from app.recognition.types import Seg
@@ -241,33 +241,41 @@ def _hatch_plan(curved: bool) -> Prims:
     if not curved:
         rects.append((5800, 200, 6000, 5800))
     for x0, y0, x1, y1 in rects:
-        segs += _hatch_strip([(x0, y0), (x1, y0), (x1, y1)], [(x0, y0), (x0, y1), (x1, y1)])
+        segs += _hatch_strip([(x0, y0), (x1, y0), (x1, y1)], [(x0, y0), (x0, y1), (x1, y1)], pen)
         segs += _hatch_fill(x0, y0, x1, y1)
     if curved:
         n = 12
         out_pts, in_pts = [], []
         for i in range(n + 1):
             y = 200 + 5600 * i / n
-            bulge = 600 * math.sin(math.pi * i / n)
+            bulge = bulge_mm * math.sin(math.pi * i / n)
             out_pts.append((6000 + bulge, y))
             in_pts.append((5800 + bulge, y))
-        segs += _hatch_strip(out_pts, in_pts)
-        for i in range(n):
-            (ax, ay), (bx, by) = in_pts[i], in_pts[i + 1]
-            for t in (0.25, 0.75):  # штрихи поперёк дуги от внутренней грани к наружной
-                x, y = ax + (bx - ax) * t, ay + (by - ay) * t
-                segs.append(
-                    Seg((x / K, (y + 100) / K), ((x + 200) / K, (y - 100) / K), 0.18, (0, 0, 0))
-                )
+        segs += _hatch_strip(out_pts, in_pts, pen)
+        # штрихи общей сетки x + y = 180·n, срезанные полосой дуги, как у ArchiCAD
+        from shapely.geometry import LineString, Polygon
+
+        band = Polygon(out_pts + in_pts[::-1])
+        x_max = 6000 + bulge_mm + 10
+        for m in range(5800 // 180, int((x_max + 5800) // 180) + 2):
+            c = 180 * m
+            cut = band.intersection(LineString([(c - 6000, 6000), (c, 0)]))
+            for part in getattr(cut, "geoms", [cut]):
+                if part.length > 10:
+                    (ax, ay), (bx, by) = part.coords[0], part.coords[-1]
+                    segs.append(Seg((ax / K, ay / K), (bx / K, by / K), 0.18, (0.0, 0.0, 0.0)))
     return Prims(segs=segs, page_w=842, page_h=595)
 
 
-def test_hatch_only_curved_wall_counted():
-    """Кривая стена из одной штриховки, без заливки: признак oblique_walls горит."""
+@pytest.mark.parametrize(("bulge", "pen"), [(600, 0.35), (1500, 0.35), (1500, 0.18)])
+def test_hatch_only_curved_wall_counted(bulge, pen):
+    """Кривая стена из одной штриховки, без заливки: признак oblique_walls горит. С пером
+    штриха (0.18, как у автора vector-04) концы дуги под 30-60° попадают в группу штрихов:
+    они только связывают цепочку, но не рвут её."""
     from app.recognition.confidence import OBLIQUE_TOL
     from app.recognition.hatch import hatch_outline
 
-    prims = _hatch_plan(curved=True)
+    prims = _hatch_plan(curved=True, bulge_mm=bulge, pen=pen)
     cands = detect_walls(prims, SCALE)
     share = oblique_share(wall_polys(prims, SCALE), cands, hatch_outline(prims, SCALE))
     assert share > OBLIQUE_TOL
@@ -280,3 +288,15 @@ def test_straight_hatch_not_oblique():
     prims = _hatch_plan(curved=False)
     cands = detect_walls(prims, SCALE)
     assert oblique_share(wall_polys(prims, SCALE), cands, hatch_outline(prims, SCALE)) < 0.01
+
+
+def test_stroke_style_outline_links_chain():
+    """Отрезок контура пером штриха связывает цепочку, но в длину не идёт: дуга, чей
+    конец у прямой стены нарисован тем же пером, что штрих, признак не теряет."""
+    wall = WallCand((0, 100), (6000, 100), 200, "fill", 1.0)
+    link = ((6000.0, 200.0), (6300.0, 500.0), False)  # перо штриха у примыкания
+    pts = [(6300.0 + 100 * i, 500.0 + 400 * i) for i in range(6)]
+    arc = [(a, b, True) for a, b in itertools.pairwise(pts)]
+    share = oblique_share([], [wall], [link, *arc])
+    assert share == pytest.approx(5 * math.hypot(100, 400) / (2 * 6000), rel=0.01)
+    assert oblique_share([], [wall], arc) == 0  # без связки цепочка не касается стены

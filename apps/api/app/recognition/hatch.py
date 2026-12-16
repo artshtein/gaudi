@@ -165,20 +165,26 @@ OUTLINE_SIDE_PX = 6  # маску по сторонам косой линии с
 OUTLINE_MIN_PT = 2  # косая линия контура короче не считается (засечки, стрелки)
 
 
-def hatch_outline(prims: Prims, scale: Scale) -> list[tuple[tuple[float, float], ...]]:
+Outline = tuple[tuple[float, float], tuple[float, float], bool]  # a, b (мм), в счёт ли
+
+
+def hatch_outline(prims: Prims, scale: Scale) -> list[Outline]:
     """Косые линии контура стен из штриховки, мм: по одну сторону маска, по другую нет.
     Штрихи внутри полосы маской окружены с обеих сторон и не попадают. Для признака
-    косых стен (walls.oblique_share): кривая стена без заливки иначе не видна (R1.2)."""
+    косых стен (walls.oblique_share): кривая стена без заливки иначе не видна (R1.2).
+
+    Линия стиля штриха, прошедшая пробу, идёт с флагом «не в счёт»: у торцов маска рваная,
+    и угловой штрих сходит за контур, но у автора vector-04 контур стен тем же пером, что
+    штрих, и концы дуги под 30-60° попадают в группу штрихов. Такая линия только связывает
+    цепочку (ревью задачи 4)."""
     strokes, mask = _strokes_mask(prims, scale)
     if mask is None:
         return []
     h, w = mask.shape
     k = scale.mm_per_pt
     style = {id(s) for s in strokes}
-    out: list[tuple[tuple[float, float], ...]] = []
+    out: list[Outline] = []
     for s in prims.segs:
-        if id(s) in style:  # сами штрихи: у торцов маска рваная, и сторона кажется пустой
-            continue
         dx, dy = s.b[0] - s.a[0], s.b[1] - s.a[1]
         n = math.hypot(dx, dy)
         if n < OUTLINE_MIN_PT:
@@ -201,7 +207,7 @@ def hatch_outline(prims: Prims, scale: Scale) -> list[tuple[tuple[float, float],
                 sides.append(sum(vals) / len(vals) if vals else 0.0)
             hits += int(abs(sides[0] - sides[1]) >= 0.5)
         if hits >= 2:
-            out.append(((s.a[0] * k, s.a[1] * k), (s.b[0] * k, s.b[1] * k)))
+            out.append(((s.a[0] * k, s.a[1] * k), (s.b[0] * k, s.b[1] * k), id(s) not in style))
     return out
 
 
@@ -326,8 +332,9 @@ def _strokes_mask(prims: Prims, scale: Scale) -> tuple[list[Seg], np.ndarray | N
     """Штрихи и маска листа. Маску ждут и сетка, и hatch_outline: запоминаем последний
     лист (сравнение по объекту, не по id)."""
     global _last
-    if _last is not None and _last[0] is prims and _last[1] == scale.mm_per_pt:
-        return _last[2], _last[3]
+    last = _last  # одно чтение: в inline-режиме распознавание идёт в потоках API
+    if last is not None and last[0] is prims and last[1] == scale.mm_per_pt:
+        return last[2], last[3]
     strokes = hatch_strokes(prims, scale)
     if not strokes:
         return strokes, None

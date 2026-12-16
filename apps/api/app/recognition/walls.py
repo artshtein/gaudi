@@ -968,7 +968,7 @@ def _round_symbol(p: list[Pt]) -> bool:
 def oblique_share(
     polys: list[list[Pt]],
     cands: list[WallCand],
-    outline: Sequence[tuple[Pt, ...]] = (),
+    outline: Sequence[tuple[Pt, Pt, bool]] = (),
 ) -> float:
     """Косые и кривые стены на листе (план R1.1, задача 5): длина рёбер заливки стен,
     отклонённых от осей больше OBLIQUE_DEG, в долях удвоенной длины найденных кусков.
@@ -976,7 +976,8 @@ def oblique_share(
     обозначения и отдельные знаки не в счёт. Признак не зависит от того, как сетка по осям
     обошлась с косой стеной (пропустила или взяла лесенкой). Круглые колонны и стояки
     меньше COLUMN_MM не считаются. `outline`: косые линии контура стен из штриховки
-    (hatch.hatch_outline), считаются цепочки, которых касается кусок (R1.2; до того стены
+    (hatch.hatch_outline) с флагом «в счёт», считаются цепочки, которых касается кусок
+    (R1.2; до того стены
     из одной штриховки признак не видел, D-068). На прямых обмерах набора
     0-1.4%, лист с одной косой стеной 12%, кривой фасад 12-16% при 8-160 отрезках."""
     # round, а не mitre: у узких треугольников сплошной штриховки mitre оставляет иглы
@@ -1015,12 +1016,14 @@ def oblique_share(
 
     slanted = 0.0
     for chain in _chains(outline):
-        # кресты и косые засечки значков короткие; кривая или косая стена длиннее
-        if sum(math.dist(a, b) for a, b in chain) < CHAIN_MIN_MM:
+        # кресты и косые засечки значков короткие; кривая или косая стена длиннее.
+        # Линии пером штриха только связывают цепочку, в длину не идут
+        counted = [(a, b) for a, b, ok in chain if ok]
+        if sum(math.dist(a, b) for a, b in counted) < CHAIN_MIN_MM:
             continue
-        if any(near.intersects(LineString(sg)) for sg in chain):
+        if any(near.intersects(LineString([a, b])) for a, b, _ in chain):
             slanted += sum(
-                math.dist(a, b) for a, b in chain if not explained(a[0], a[1], b[0], b[1])
+                math.dist(a, b) for a, b in counted if not explained(a[0], a[1], b[0], b[1])
             )
     for g in getattr(fill, "geoms", [fill]):
         if g.is_empty or not g.intersects(near):
@@ -1042,7 +1045,7 @@ CHAIN_MM = 10  # концы косых линий контура ближе: о�
 CHAIN_MIN_MM = 600  # цепочка косого контура штриховки короче: значок, а не стена
 
 
-def _chains(segs: Sequence[tuple[Pt, ...]]) -> list[list[tuple[Pt, Pt]]]:
+def _chains(segs: Sequence[tuple[Pt, Pt, bool]]) -> list[list[tuple[Pt, Pt, bool]]]:
     """Связные цепочки отрезков по общим концам (с точностью CHAIN_MM)."""
     parent = list(range(len(segs)))
 
@@ -1054,13 +1057,13 @@ def _chains(segs: Sequence[tuple[Pt, ...]]) -> list[list[tuple[Pt, Pt]]]:
 
     at: dict[tuple[int, int], int] = {}
     for i, sg in enumerate(segs):
-        for p in (sg[0], sg[-1]):
+        for p in (sg[0], sg[1]):
             key = (round(p[0] / CHAIN_MM), round(p[1] / CHAIN_MM))
             if key in at:
                 parent[find(i)] = find(at[key])
             else:
                 at[key] = i
-    groups: dict[int, list[tuple[Pt, Pt]]] = defaultdict(list)
+    groups: dict[int, list[tuple[Pt, Pt, bool]]] = defaultdict(list)
     for i, sg in enumerate(segs):
-        groups[find(i)].append((sg[0], sg[-1]))
+        groups[find(i)].append(sg)
     return list(groups.values())
