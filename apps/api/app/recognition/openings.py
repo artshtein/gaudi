@@ -102,7 +102,10 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
             (c[0] + r * math.cos(math.radians(d)), c[1] + r * math.sin(math.radians(d)))
             for d in (arc.start_deg, arc.end_deg)
         ]
-        best = None
+        # дуга принадлежит стене, у которой центр ближе к грани (с точностью SAME_MM, среди
+        # равных та, где проём прошёл проверки). Не прошла, двери нет: на дальнюю стену дуга
+        # не уходит (балконная дверь у торца боковой стены на vector-04, R1.2)
+        cands = []
         for line in lines:
             ca, cn = _split(c, line.hor)
             face = abs(cn - line.axis) - line.thickness / 2
@@ -117,20 +120,21 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
                 continue
             lo, hi = min(ca, along[0][0]), max(ca, along[0][0])
             # дверь у куска своей стены, а не на продолжении чужой оси
-            if not any(
+            ok = any(
                 abs(p_hi - lo) <= FRAME_INSET or abs(p_lo - hi) <= FRAME_INSET
                 for p_lo, p_hi, _ in line.pieces
-            ):
-                continue
-            lo, hi = _gap_around(line, lo, hi, lines, door=True)
-            if line.covered((lo + hi) / 2):
-                continue
-            if best is None or abs(face) < best[0]:
-                hinge = "start" if ca < along[0][0] else "end"
-                side = "+" if across[0][1] > line.axis else "-"
-                best = (abs(face), line, lo, hi, hinge + side)
-        if best is not None:
-            found.append(best[1:])
+            )
+            if ok:
+                lo, hi = _gap_around(line, lo, hi, lines, door=True)
+                ok = not line.covered((lo + hi) / 2)
+            hinge = "start" if ca < along[0][0] else "end"
+            side = "+" if across[0][1] > line.axis else "-"
+            cands.append((abs(face), line, lo, hi, hinge + side, ok))
+        if cands:
+            near = min(x[0] for x in cands) + SAME_MM
+            best = min((x for x in cands if x[0] <= near), key=lambda x: (not x[5], x[0]))
+            if best[5]:
+                found.append(best[1:5])
     return found
 
 

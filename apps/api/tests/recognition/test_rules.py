@@ -539,3 +539,71 @@ def test_round_polyline_column_ignored():
     ]
     cand = WallCand((0, 100), (6000, 100), 200, "fill", 1.0)
     assert oblique_share([wall, *cols], [cand]) < 0.01
+
+
+# стены: короткая толстая стена из соседних заливок (R1.2, задача 1)
+
+
+def _balcony_side() -> list[Poly]:
+    """vector-04: перегородка 90 и боковая стена балкона 300 вплотную, у торца наружной."""
+    return [
+        _rect(5000, 1993, 10585, 2393),  # наружная стена 400
+        _rect(10585, 2393, 10675, 7133),  # перегородка 90 вниз
+        _rect(10675, 1993, 10975, 3743),  # боковая стена балкона 300
+        _rect(5000, 7133, 10675, 7333),  # нижняя стена, чтобы был план
+    ]
+
+
+def test_short_wall_of_two_fills_kept():
+    walls = detect_walls(Prims(polys=_balcony_side(), page_w=842, page_h=595), SCALE)
+    side = [
+        w
+        for w in walls
+        if w.a[0] == w.b[0] and abs(w.a[0] - 10825) <= 20 and abs(w.thickness - 300) <= 20
+    ]
+    assert side and max(abs(w.b[1] - w.a[1]) for w in side) >= 1600
+    part = [w for w in walls if w.a[0] == w.b[0] and abs(w.a[0] - 10630) <= 20]
+    assert part and all(abs(w.thickness - 90) <= 20 for w in part)
+    assert max(max(w.a[1], w.b[1]) for w in part) >= 7100
+
+
+def test_fill_symbol_at_wall_still_dropped():
+    """Щит 300 × 600 гранью у стены и торцом в неё: значок, а не стена."""
+    polys = [
+        _rect(0, 0, 6000, 200),
+        _rect(0, 200, 200, 5000),
+        _rect(0, 4800, 6000, 5000),
+        _rect(2000, 200, 2600, 500),
+    ]
+    walls = detect_walls(Prims(polys=polys, page_w=842, page_h=595), SCALE)
+    assert not any(
+        min(w.a[0], w.b[0]) >= 1900 and max(w.a[0], w.b[0]) <= 2700 and max(w.a[1], w.b[1]) <= 600
+        for w in walls
+    )
+
+
+def test_arc_does_not_move_to_side_wall_end():
+    """vector-04: дуга балконной двери у торца боковой стены 300. Горизонтальная стена 170
+    ближе к центру дуги, но откоса своей стены у двери нет: двери нет, а не дверь на
+    продолжении боковой стены вниз."""
+    walls = [
+        WallCand((10825, 1993), (10825, 3743), 300, "fill", 1.0),
+        WallCand((12530, 3658), (13946, 3658), 170, "fill", 1.0),
+    ]
+    arc = Arc((11076 / K, 3713 / K), 627 / K, 0, 90)
+    ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
+    assert not [o for o in ops if o.type in ("door", "balcony_door")]
+
+
+def test_arc_prefers_wall_with_gap_on_tie():
+    """Входная дверь: центр дуги на грани и тонкой стены, и толстой соседней. Дверь идёт
+    на ту, где у дуги есть откос, а не на ту, что выше по списку."""
+    walls = [
+        WallCand((3987, 9224), (7177, 9224), 600, "fill", 1.0),
+        WallCand((5427, 9460), (8189, 9460), 128, "fill", 1.0),
+        WallCand((9155, 9460), (13545, 9460), 128, "fill", 1.0),
+    ]
+    arc = Arc((9123 / K, 9525 / K), 902 / K, 90, 180)
+    ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
+    doors = [o for o in ops if o.type == "door"]
+    assert len(doors) == 1 and doors[0].center[1] == 9460

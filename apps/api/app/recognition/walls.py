@@ -282,12 +282,65 @@ def detect_walls(prims: Prims, scale: Scale) -> list[WallCand]:
     if polys:
         xs = _snap([x for p in polys for x, _ in p])
         ys = _snap([y for p in polys for _, y in p])
-        out = _strips(xs, ys, _cells_inside(xs, ys, polys), "fill")
+        out = _split_mixed(_strips(xs, ys, _cells_inside(xs, ys, polys), "fill"), polys)
     if (hatch := hatch_grid(prims, scale)) is not None:
         out += [c for c in _strips(*hatch, "hatch") if not _covered(c, out)]
     k = scale.mm_per_pt
     arcs = [((a.center[0] * k, a.center[1] * k), a.radius * k) for a in prims.arcs]
     return _close_boxes(_grow(_bridge(_merge(_drop_symbols(out, polys)), polys), polys), arcs)
+
+
+def _owner(pt: Pt, polys: list[list[Pt]]) -> int:
+    return next((k for k, p in enumerate(polys) if _inside(pt, p)), -1)
+
+
+def _split_mixed(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
+    """Полоса из двух заливок вплотную (перегородка 90 и стена 300 на vector-04) сетка видит
+    одной толщиной 390. Если одна заливка уходит за торец полосы, а другая нет, это разные
+    стены: полоса делится по их границе. Стена с облицовкой одной длины не делится."""
+    out: list[WallCand] = []
+    for c in cands:
+        parts = _split_one(c, polys)
+        out += parts if parts else [c]
+    return out
+
+
+def _split_one(c: WallCand, polys: list[list[Pt]]) -> list[WallCand]:
+    hor = c.a[1] == c.b[1]
+    ax = 1 if hor else 0  # поперёк полосы
+    lo, hi = sorted((c.a[1 - ax], c.b[1 - ax]))
+    c0, c1 = c.a[ax] - c.thickness / 2, c.a[ax] + c.thickness / 2
+    mid = (lo + hi) / 2
+
+    def at(across: float, along: float) -> Pt:
+        return (along, across) if hor else (across, along)
+
+    cuts = sorted({q[ax] for p in polys for q in p if c0 + T_MIN <= q[ax] <= c1 - T_MIN})
+    for cut in cuts:
+        k0, k1 = _owner(at((c0 + cut) / 2, mid), polys), _owner(at((cut + c1) / 2, mid), polys)
+        if k0 < 0 or k1 < 0 or k0 == k1:
+            continue
+        beyond = []
+        for k in (k0, k1):
+            vals = [q[1 - ax] for q in polys[k]]
+            beyond.append((min(vals) < lo - TOUCH_MM, max(vals) > hi + TOUCH_MM))
+        if beyond[0] == beyond[1]:
+            continue
+        out = []
+        for a0, a1 in ((c0, cut), (cut, c1)):
+            axis = (a0 + a1) / 2
+            pa, pb = at(axis, lo), at(axis, hi)
+            out.append(
+                WallCand(
+                    (round(pa[0]), round(pa[1])),
+                    (round(pb[0]), round(pb[1])),
+                    round(a1 - a0),
+                    c.source,
+                    c.confidence,
+                )
+            )
+        return out
+    return []
 
 
 def _covered(c: WallCand, others: list[WallCand]) -> bool:
