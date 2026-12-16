@@ -31,13 +31,14 @@ export function floorShape(points: Point[]): Shape {
   return s
 }
 
-/** Пресет камеры в метрах. Камера сверху сдвинута на 1 мм к −z: строго вертикальный lookAt
- * даёт случайный поворот вокруг вертикали, а так верх экрана это верх листа плана. */
+/** Пресет камеры в метрах. Камера сверху сдвинута на 1 мм к +z: строго вертикальный lookAt
+ * даёт случайный поворот вокруг вертикали. Камера смотрит чуть в сторону −z, поэтому верх
+ * кадра это −z, то есть верх листа плана, а +x плана справа. */
 export function cameraPreset(c: Camera): {
   position: [number, number, number]
   target: [number, number, number]
 } {
-  const dz = c.name === "top" ? -1 : 0
+  const dz = c.name === "top" ? 1 : 0
   return {
     position: [mm(c.pos.x), mm(c.pos.y), mm(c.pos.z + dz)],
     target: [mm(c.target.x), mm(c.target.y), mm(c.target.z)],

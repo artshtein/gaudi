@@ -1,4 +1,4 @@
-import { ShapeUtils } from "three"
+import { PerspectiveCamera, ShapeUtils, Vector3 } from "three"
 import { describe, expect, it } from "vitest"
 
 import { boxTransform, cameraPreset, floorShape, mm, type Box } from "./convert"
@@ -40,13 +40,17 @@ describe("convert", () => {
     expect(area).toBeCloseTo(16)
   })
 
-  it("камера сверху сдвинута к −z, план в кадре как на листе", () => {
+  it("камера сверху: верх листа вверху кадра, +x плана справа", () => {
     const p = cameraPreset({
       name: "top",
-      pos: { x: 2000, y: 5000, z: 1500 },
-      target: { x: 2000, y: 0, z: 1500 },
+      pos: { x: 0, y: 10000, z: 0 },
+      target: { x: 0, y: 0, z: 0 },
     })
-    expect(p.position[2]).toBeLessThan(p.target[2])
-    expect(p.position[0]).toBe(p.target[0])
+    const cam = new PerspectiveCamera(50, 1, 0.05, 100)
+    cam.position.set(...p.position)
+    cam.lookAt(new Vector3(...p.target))
+    cam.updateMatrixWorld()
+    expect(new Vector3(0, 0, -3).project(cam).y).toBeGreaterThan(0) // y плана меньше: верх листа
+    expect(new Vector3(3, 0, 0).project(cam).x).toBeGreaterThan(0)
   })
 })

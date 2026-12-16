@@ -2,7 +2,7 @@
 
 import { OrbitControls } from "@react-three/drei"
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Vector3 } from "three"
 
 import { Button } from "@/components/ui/button"
@@ -11,7 +11,12 @@ import { cameraPreset, type Scene } from "./convert"
 import { SceneMesh } from "./scene-mesh"
 
 type Preset = ReturnType<typeof cameraPreset>
-type Controls = { target: Vector3; update: () => void }
+type Controls = {
+  target: Vector3
+  update: () => void
+  addEventListener: (e: "start", f: () => void) => void
+  removeEventListener: (e: "start", f: () => void) => void
+}
 const FLY_MS = 400
 const LABELS = { top: "Сверху", entrance: "От входа" } as const
 
@@ -19,6 +24,14 @@ function Rig({ preset }: { preset: Preset }) {
   const { camera } = useThree()
   const controls = useThree((s) => s.controls) as unknown as Controls | null
   const fly = useRef<{ t0: number; from: Vector3; to: Vector3; fromT: Vector3; toT: Vector3 }>(null)
+  const target = useRef(new Vector3())
+  // пользователь взялся за камеру: пролёт отменяется, управление у OrbitControls
+  useEffect(() => {
+    if (!controls) return
+    const stop = () => (fly.current = null)
+    controls.addEventListener("start", stop)
+    return () => controls.removeEventListener("start", stop)
+  }, [controls])
   useEffect(() => {
     fly.current = {
       t0: performance.now(),
@@ -28,17 +41,24 @@ function Rig({ preset }: { preset: Preset }) {
       toT: new Vector3(...preset.target),
     }
   }, [preset, camera, controls])
+  // вертикальный fov: на узком экране шире, иначе из прихожей виден только коридор стены
+  const { size } = useThree()
+  useEffect(() => {
+    if (!("fov" in camera)) return
+    camera.fov = size.width < size.height ? 70 : 50
+    camera.updateProjectionMatrix()
+  }, [camera, size.width, size.height])
   useFrame(() => {
     const f = fly.current
     if (!f) return
     const k = Math.min(1, (performance.now() - f.t0) / FLY_MS)
     const e = 1 - (1 - k) ** 3
     camera.position.lerpVectors(f.from, f.to, e)
-    const target = new Vector3().lerpVectors(f.fromT, f.toT, e)
+    target.current.lerpVectors(f.fromT, f.toT, e)
     if (controls) {
-      controls.target.copy(target)
+      controls.target.copy(target.current)
       controls.update()
-    } else camera.lookAt(target)
+    } else camera.lookAt(target.current)
     if (k >= 1) fly.current = null
   })
   return null
@@ -48,7 +68,8 @@ export function Viewer3D({ scene }: { scene: Scene }) {
   const cams = scene.cameras ?? []
   const [name, setName] = useState<"top" | "entrance">("top")
   const cam = cams.find((c) => c.name === name) ?? cams[0]
-  const preset = cameraPreset(cam)
+  // пресет меняется только со сменой камеры: лишний рендер не запускает пролёт заново
+  const preset = useMemo(() => cameraPreset(cam), [cam])
   const size = Math.max(scene.bounds.x1 - scene.bounds.x0, scene.bounds.z1 - scene.bounds.z0)
   return (
     <div className="space-y-3">
@@ -68,7 +89,7 @@ export function Viewer3D({ scene }: { scene: Scene }) {
       <div
         role="img"
         aria-label="3D-вид квартиры"
-        className="h-[70vh] min-h-[420px] w-full overflow-hidden rounded-xl border bg-[#f4f2ee]"
+        className="h-[58vh] min-h-[360px] w-full sm:h-[70vh] sm:min-h-[420px] overflow-hidden rounded-xl border bg-[#f4f2ee]"
       >
         <Canvas
           camera={{

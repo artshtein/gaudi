@@ -7,7 +7,7 @@ import { use } from "react"
 import { EmptyState, ErrorState, LoadingState } from "@/components/screen-states"
 import { Viewer3D, useDesignScene } from "@/components/viewer3d"
 import { useOrderDesign } from "@/features/admin/model/hooks"
-import { errorMessage } from "@/lib/http"
+import { ApiError, errorMessage } from "@/lib/http"
 
 export default function OrderScene({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -24,7 +24,11 @@ export default function OrderScene({ params }: { params: Promise<{ id: string }>
   if (order.isError) return <ErrorState message={errorMessage(order.error)} />
   if (version === undefined)
     return <EmptyState title="Проекта ещё нет" text="3D появится после генерации" action={back} />
-  if (q.isError) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
+  if (q.isError) {
+    if (q.error instanceof ApiError && q.error.status === 404)
+      return <EmptyState title="Такой версии нет" text="Откройте 3D из заказа" action={back} />
+    return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
+  }
   return (
     <section className="space-y-3">
       {back}
