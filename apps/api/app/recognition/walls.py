@@ -305,26 +305,51 @@ def _split_mixed(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]
     return out
 
 
+CUT_PROBE = 5  # владелец заливки по обе стороны среза смотрим так близко к нему
+
+
 def _split_one(c: WallCand, polys: list[list[Pt]]) -> list[WallCand]:
     hor = c.a[1] == c.b[1]
     ax = 1 if hor else 0  # поперёк полосы
     lo, hi = sorted((c.a[1 - ax], c.b[1 - ax]))
     c0, c1 = c.a[ax] - c.thickness / 2, c.a[ax] + c.thickness / 2
     mid = (lo + hi) / 2
+    tail = T_MAX + TOUCH_MM  # заливка за торцом дальше: самостоятельная стена, а не слой
 
     def at(across: float, along: float) -> Pt:
         return (along, across) if hor else (across, along)
 
-    cuts = sorted({q[ax] for p in polys for q in p if c0 + T_MIN <= q[ax] <= c1 - T_MIN})
+    # срез только по вершинам заливок, которые сами лежат на полосе
+    near = [
+        p
+        for p in polys
+        if min(q[ax] for q in p) < c1
+        and max(q[ax] for q in p) > c0
+        and min(q[1 - ax] for q in p) < hi
+        and max(q[1 - ax] for q in p) > lo
+    ]
+    cuts = sorted({q[ax] for p in near for q in p if c0 + T_MIN <= q[ax] <= c1 - T_MIN})
     for cut in cuts:
-        k0, k1 = _owner(at((c0 + cut) / 2, mid), polys), _owner(at((cut + c1) / 2, mid), polys)
+        k0, k1 = _owner(at((c0 + cut) / 2, mid), near), _owner(at((cut + c1) / 2, mid), near)
         if k0 < 0 or k1 < 0 or k0 == k1:
             continue
-        beyond = []
-        for k in (k0, k1):
-            vals = [q[1 - ax] for q in polys[k]]
-            beyond.append((min(vals) < lo - TOUCH_MM, max(vals) > hi + TOUCH_MM))
-        if beyond[0] == beyond[1]:
+        if (
+            _owner(at(cut - CUT_PROBE, mid), near) != k0
+            or _owner(at(cut + CUT_PROBE, mid), near) != k1
+        ):
+            continue  # вершина не на границе двух заливок
+        # заливка продолжается по оси своей части за торец: перегородка 90 на vector-04
+        # идёт дальше на 3390 мм. Утеплитель, огибающий угол, дальше толщины стены не уходит
+        tails = []
+        for k, (a0, a1) in ((k0, (c0, cut)), (k1, (cut, c1))):
+            axis = (a0 + a1) / 2
+            tails.append(
+                (
+                    _inside(at(axis, lo - tail), near[k]),
+                    _inside(at(axis, hi + tail), near[k]),
+                )
+            )
+        if tails[0] == tails[1]:
             continue
         out = []
         for a0, a1 in ((c0, cut), (cut, c1)):

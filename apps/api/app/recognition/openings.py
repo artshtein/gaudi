@@ -102,7 +102,8 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
             (c[0] + r * math.cos(math.radians(d)), c[1] + r * math.sin(math.radians(d)))
             for d in (arc.start_deg, arc.end_deg)
         ]
-        # дуга принадлежит стене, у которой центр ближе к грани (с точностью SAME_MM, среди
+        # дуга принадлежит стене, у которой центр ближе к грани снаружи или внутри неё
+        # (с точностью SAME_MM, среди
         # равных та, где проём прошёл проверки). Не прошла, двери нет: на дальнюю стену дуга
         # не уходит (балконная дверь у торца боковой стены на vector-04, R1.2)
         cands = []
@@ -129,7 +130,8 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
                 ok = not line.covered((lo + hi) / 2)
             hinge = "start" if ca < along[0][0] else "end"
             side = "+" if across[0][1] > line.axis else "-"
-            cands.append((abs(face), line, lo, hi, hinge + side, ok))
+            # центр внутри своей стены (петля в коробке посередине) лучший кандидат
+            cands.append((max(face, 0.0), line, lo, hi, hinge + side, ok))
         if cands:
             near = min(x[0] for x in cands) + SAME_MM
             best = min((x for x in cands if x[0] <= near), key=lambda x: (not x[5], x[0]))

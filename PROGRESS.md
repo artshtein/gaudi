@@ -6,7 +6,7 @@
 
 ## Сделано
 - R1.1 слито в develop (PR #14, 16.12)
-- R1.2 задача 1: `_split_mixed` делит полосу двух заливок вплотную, если одна уходит за торец; дуга двери не уходит на дальнюю стену (openings._doors). vector-04 IoU 0.875; на ревью
+- R1.2 задача 1: `_split_mixed` делит полосу двух заливок вплотную, если одна уходит за торец; дуга двери не уходит на дальнюю стену (openings._doors). vector-04 IoU 0.875; правки по ревью (срез у границы заливок, хвост за торцом > T_MAX + TOUCH_MM, max(face, 0)), повторное ревью
 - 3D-просмотр первая версия слита в develop (PR #15, 16.12, D-070)
 - 3D задача 1 (ревью одобрено): сборка сцены `app/scene` (build.py, model.py), tests/scene
 - 3D задача 2: `GET /projects/{id}/scene` (routers/scene.py: до выдачи последняя квартира без мебели, после выдачи квартира из пакета и одобренная версия), `GET /admin/orders/{id}/design/{v}/scene`, tests/test_scene_api.py, make gen (ревью одобрено; delivered_design в services/order)

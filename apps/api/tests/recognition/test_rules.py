@@ -607,3 +607,45 @@ def test_arc_prefers_wall_with_gap_on_tie():
     ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
     doors = [o for o in ops if o.type == "door"]
     assert len(doors) == 1 and doors[0].center[1] == 9460
+
+
+def _vert_near(walls: list[WallCand], x0: float, x1: float) -> list[WallCand]:
+    return [
+        w for w in walls if w.a[0] == w.b[0] and x0 <= w.a[0] <= x1 and min(w.a[1], w.b[1]) < 3700
+    ]
+
+
+def test_split_ignores_foreign_vertex():
+    """Посторонний контур с вершиной по x внутри ширины полосы не режет её не там."""
+    polys = [*_balcony_side(), _rect(10650, 20000, 12650, 20300)]
+    walls = detect_walls(Prims(polys=polys, page_w=842, page_h=842), SCALE)
+    near = _vert_near(walls, 10550, 10950)
+    assert sorted({round(w.thickness / 10) * 10 for w in near}) == [90, 300]
+    assert len({w.a[0] for w in near}) == 2
+
+
+def test_composite_corner_not_split():
+    """Утеплитель 100 огибает угол, ядро 300 упирается в ядро поперечной стены: верхняя
+    стена остаётся одной толщиной 400, как и левая."""
+    polys = [
+        _rect(0, 0, 6000, 100),  # утеплитель верхней
+        _rect(400, 100, 6000, 400),  # ядро верхней
+        _rect(0, 100, 100, 5000),  # утеплитель левой
+        _rect(100, 100, 400, 5000),  # ядро левой
+    ]
+    walls = detect_walls(Prims(polys=polys, page_w=842, page_h=595), SCALE)
+    top = [w for w in walls if w.a[1] == w.b[1] and max(w.a[0], w.b[0]) > 3000]
+    assert top and all(abs(w.thickness - 400) <= 20 for w in top)
+
+
+def test_door_centre_inside_wall_with_partition_near():
+    """Петля в коробке посередине стены 250: центр дуги на оси у откоса. Перегородка рядом
+    гранью в 50 мм от центра не отнимает дверь."""
+    walls = [
+        WallCand((0, 1125), (3000, 1125), 250, "fill", 1.0),
+        WallCand((3900, 1125), (7000, 1125), 250, "fill", 1.0),
+        WallCand((2900, 1250), (2900, 4000), 100, "fill", 1.0),
+    ]
+    arc = Arc((3000 / K, 1125 / K), 900 / K, 0, 90)
+    ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.width) for o in ops if o.type != "arch"] == [("door", 900)]
