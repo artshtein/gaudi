@@ -7,7 +7,15 @@ from app.recognition.metrics import match_rooms
 from app.recognition.openings import _edge, _gap_around, _Line, detect_openings
 from app.recognition.scale import MM_PER_PT_1, Scale
 from app.recognition.types import Arc, Poly, Prims, Seg
-from app.recognition.walls import WallCand, _as_block, _union, wall_polys
+from app.recognition.walls import (
+    WallCand,
+    _as_block,
+    _band_closed,
+    _close_boxes,
+    _union,
+    detect_walls,
+    wall_polys,
+)
 from tests.recognition.synth import synth_pdf
 
 SCALE = Scale(MM_PER_PT_1 * 50, "dims", 1.0, 50)
@@ -170,3 +178,98 @@ def test_match_rooms():
     empty = model.model_copy(deep=True)
     empty.rooms = []
     assert match_rooms(model, empty) == (0.0, 0.0)
+
+
+# арка у угла (R1.1, задача 2)
+
+
+def _corner_walls(gap: int) -> list[WallCand]:
+    """Перегородка по y=1000 обрывается за `gap` мм до грани вертикальной стены x=3000."""
+    face = 3000 - 100
+    return [
+        WallCand((0, 1000), (face - gap, 1000), 100, "fill", 1.0),
+        WallCand((3000, 0), (3000, 3000), 200, "fill", 1.0),
+    ]
+
+
+def test_arch_between_end_and_cross_wall():
+    ops = detect_openings(Prims(page_w=842, page_h=595), _corner_walls(800), SCALE)
+    assert [(o.type, o.width, o.center) for o in ops] == [("arch", 800, (2500, 1000))]
+
+
+def test_short_gap_to_cross_wall_closes():
+    assert detect_openings(Prims(page_w=842, page_h=595), _corner_walls(300), SCALE) == []
+
+
+def test_free_end_far_from_wall_not_arch():
+    assert detect_openings(Prims(page_w=842, page_h=595), _corner_walls(2400), SCALE) == []
+
+
+# откосы, короба, торцы (R1.1, задачи 2-3)
+
+
+def test_small_fill_pieces_grouped():
+    """Заливку стены режут на куски по узлам: откос 200×100 у угла остаётся, отдельный
+    маленький контур (стояк) нет."""
+    wall = _rect(0, 0, 3000, 100)
+    jamb = _rect(3000, 0, 3200, 100)
+    riser = _rect(5000, 5000, 5100, 5100)
+    got = wall_polys(Prims(polys=[wall, jamb, riser]), SCALE)
+    assert len(got) == 2
+
+
+def test_jamb_stub_kept_at_corner():
+    """Откос 130 мм торцом в вертикальную стену становится куском и держит проём узким."""
+    polys = [
+        _rect(0, 950, 2000, 1050),  # перегородка
+        _rect(2900, 950, 3030, 1050),  # откос
+        _rect(3030, 0, 3230, 3000),  # вертикальная стена
+    ]
+    walls = detect_walls(Prims(polys=polys, page_w=842, page_h=595), SCALE)
+    ops = detect_openings(Prims(polys=polys, page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.width) for o in ops] == [("arch", 900)]
+
+
+def test_parallel_band_closes_gap():
+    """Разрыв наружной стены закрыт утолщением другой толщины (у шахты): стена сплошная."""
+    cands = [
+        WallCand((0, 0), (0, 3000), 200, "hatch", 1.0),
+        WallCand((0, 4000), (0, 7000), 200, "hatch", 1.0),
+        WallCand((40, 3100), (40, 3900), 280, "hatch", 1.0),
+    ]
+    assert _band_closed(cands[0], cands[1], cands)
+    assert not _band_closed(cands[0], cands[1], cands[:2])
+
+
+def test_shaft_box_side_closed():
+    """Перегородка смотрит на наружную стену, в пролёт упираются стенки короба: перегородка
+    доходит до наружной стены."""
+    cands = [
+        WallCand((0, 0), (0, 6000), 200, "hatch", 1.0),  # наружная
+        WallCand((630, 2000), (3000, 2000), 70, "hatch", 1.0),  # перегородка, торец у 630
+        WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),  # стенка короба
+    ]
+    got = _close_boxes(cands)
+    assert got[1].a == (100, 2000)
+    assert got[0] == cands[0] and got[2] == cands[2]
+
+
+def test_tee_partition_is_not_box():
+    """Длинная поперечная перегородка в пролёте это Т-узел, разрыв не закрывается."""
+    cands = [
+        WallCand((0, 0), (0, 6000), 200, "hatch", 1.0),
+        WallCand((1300, 2000), (3000, 2000), 70, "hatch", 1.0),
+        WallCand((600, 2100), (600, 5000), 80, "hatch", 1.0),
+    ]
+    assert _close_boxes(cands)[1] == cands[1]
+
+
+def test_arch_edge_on_end_cap():
+    """Штриховка у торца рваная: край арки по торцевой линии поперёк стены."""
+    walls = [
+        WallCand((1000, 0), (1000, 2000), 84, "hatch", 1.0),
+        WallCand((1000, 3000), (1000, 5000), 84, "hatch", 1.0),
+    ]
+    cap = _seg(958, 2180, 1042, 2180)
+    ops = detect_openings(Prims(segs=[cap], page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.width) for o in ops] == [("arch", 820)]
