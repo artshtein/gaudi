@@ -319,3 +319,38 @@ def test_upper_cabinets_clip_to_ceiling():
     high.kitchen.counter_h = 1450  # столешница с фартуком выше потолка 2000
     s = build_scene(_apt([((0, 0), (4000, 0), 200, {})], ceiling=2000), high)
     assert not [b for b in s.boxes if b.kind == "kitchen_upper"]
+
+
+def _footprints(boxes):
+    from shapely import affinity
+    from shapely.geometry import box as sbox
+    from shapely.ops import unary_union
+
+    return unary_union(
+        [
+            affinity.rotate(
+                sbox(b.x - b.w / 2, b.z - b.d / 2, b.x + b.w / 2, b.z + b.d / 2),
+                b.yaw / 100,
+                origin=(b.x, b.z),
+            )
+            for b in boxes
+        ]
+    )
+
+
+def test_upper_cabinets_corner_module_both_walls():
+    """Над угловым модулем шкаф у обеих стен, как на развёртке (`counter_spans` даёт углу
+    участок на двух стенах). Вторая стена с того конца модуля, где он касается стены
+    помещения, а не по соглашению о порядке ряда (ревью)."""
+    from shapely.geometry import box as sbox
+
+    apt = _apt([((0, 0), (4000, 0), 200, {})], rooms=[_room("k", "kitchen", 0, 4000)])
+    for x, strip_b in ((3400, sbox(3650, 0, 4000, 600)), (0, sbox(0, 0, 350, 600))):
+        corner = _kitchen_module(x, 0, kind="kitchen_corner")
+        d = _design(furniture=[corner], kitchen=Kitchen(layout="corner"))
+        up = [b for b in build_scene(apt, d).boxes if b.kind == "kitchen_upper"]
+        cover = _footprints(up)
+        strip_a = sbox(x, 0, x + 600, 350)
+        assert cover.intersection(strip_a).area == strip_a.area
+        assert cover.intersection(strip_b).area == strip_b.area
+        assert cover.area == strip_a.area + strip_b.area - strip_a.intersection(strip_b).area

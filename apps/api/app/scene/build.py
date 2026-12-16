@@ -15,8 +15,9 @@ from shapely.ops import unary_union
 
 from app.domain.apartment.model import ApartmentModel, Fixed, Opening
 from app.generator.checks import footprint, local
-from app.generator.design import DesignModel
+from app.generator.design import DesignModel, Furniture
 from app.generator.finish import COUNTER_MAX_H
+from app.generator.geom import Rect
 from app.generator.rules import rule
 from app.scene.model import Bounds, Box, Camera, FloorPoly, Point3, Scene
 
@@ -125,9 +126,25 @@ def _fixed_box(f: Fixed, ceiling: int) -> Box | None:
     )
 
 
-def _upper_boxes(design: DesignModel, ceiling: int) -> list[Box]:
+def _corner_end(f: Furniture, room: Polygon | None) -> int:
+    """Отступ вдоль модуля, с которого начинается полоса второй стены углового модуля: тот
+    конец, которым габарит касается стены помещения (без помещения дальний конец)."""
+    ends = (0, f.size.w - UPPER_D_MM)
+    if room is None:
+        return ends[1]
+    ring = room.exterior
+
+    def gap(t: int) -> float:
+        r = local(f, t, 0, UPPER_D_MM, f.size.d)
+        return float(ring.distance(SPoint((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)))
+
+    return min(ends, key=lambda t: (gap(t), -t))
+
+
+def _upper_boxes(apt: ApartmentModel, design: DesignModel, ceiling: int) -> list[Box]:
     """Верхние шкафы над модулями кухни ниже столешницы, как на развёртке: той же длины,
-    у стены за спинкой модуля, низ на столешнице плюс фартук, верх не выше потолка."""
+    у стены за спинкой модуля, низ на столешнице плюс фартук, верх не выше потолка. Над
+    угловым модулем ещё шкаф вдоль второй стены (развёртка даёт углу участок на обеих)."""
     k = design.kitchen
     if k is None:
         return []
@@ -135,24 +152,32 @@ def _upper_boxes(design: DesignModel, ceiling: int) -> list[Box]:
     h = min(k.upper_h, ceiling - y0)
     if h < 1:
         return []
+    rooms = {r.id: Polygon([(p.x, p.y) for p in r.polygon]) for r in apt.rooms}
     out = []
-    for f in design.furniture:
-        if not f.type.startswith("kitchen_") or f.size.h > COUNTER_MAX_H:
-            continue
-        r = local(f, 0, 0, f.size.w, UPPER_D_MM)
+
+    def add(r: Rect, w: int, rotation: int, ref: str) -> None:
         out.append(
             Box(
                 kind="kitchen_upper",
-                ref=f.type,
+                ref=ref,
                 x=(r.x0 + r.x1) // 2,
                 z=(r.y0 + r.y1) // 2,
                 y0=y0,
-                w=f.size.w,
+                w=w,
                 d=UPPER_D_MM,
                 h=h,
-                yaw=f.rotation * 100,
+                yaw=rotation % 360 * 100,
             )
         )
+
+    for f in design.furniture:
+        if not f.type.startswith("kitchen_") or f.size.h > COUNTER_MAX_H:
+            continue
+        add(local(f, 0, 0, f.size.w, UPPER_D_MM), f.size.w, f.rotation, f.type)
+        side = f.size.d - UPPER_D_MM
+        if f.type == "kitchen_corner" and side >= 1:
+            t = _corner_end(f, rooms.get(f.room_id))
+            add(local(f, t, UPPER_D_MM, UPPER_D_MM, side), side, f.rotation + 90, f.type)
     return out
 
 
@@ -279,7 +304,7 @@ def build_scene(
                     yaw=f.rotation * 100,
                 )
             )
-        boxes += _upper_boxes(design, ceiling)
+        boxes += _upper_boxes(apartment, design, ceiling)
     boxes += [b for f in apartment.fixed if (b := _fixed_box(f, ceiling)) is not None]
     bounds = _bounds(apartment)
     return Scene(
