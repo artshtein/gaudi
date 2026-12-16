@@ -367,3 +367,21 @@ def test_riser_inside_l_contour_not_grouped():
     )
     riser = _rect(2000, 2000, 2100, 2100)
     assert len(wall_polys(Prims(polys=[ell, riser]), SCALE)) == 1
+
+
+def test_box_sides_flush_to_partition():
+    """Стенки короба вплотную к грани перегородки не считаются стеной за пролётом."""
+    cands = _box(
+        WallCand((300, 2035), (300, 2900), 135, "fill", 1.0),
+        WallCand((500, 2035), (500, 2900), 80, "hatch", 1.0),
+    )
+    assert _close_boxes(cands)[1].a == (100, 2000)
+
+
+def test_door_hinge_past_ragged_end_kept():
+    """Петля двери на 20 мм за торцом куска (рваная штриховка): пролёт не закрывается."""
+    cands = _box(
+        WallCand((300, 2120), (300, 2900), 135, "fill", 1.0),
+        WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),
+    )
+    assert _close_boxes(cands, [((650, 2000), 500)])[1] == cands[1]

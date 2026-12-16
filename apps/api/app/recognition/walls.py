@@ -625,6 +625,8 @@ def _close_boxes(
                     continue
                 if sign * (o.a[along] + sign * o.thickness / 2 - e) <= 0:
                     continue  # поперечная стена целиком позади торца
+                if hi - lo <= BOX_LEN and min(abs(lo - axis), abs(hi - axis)) <= reach + SNAP_MM:
+                    continue  # стенка короба вплотную к грани перегородки, а не стена за пролётом
                 face = o.a[along] - sign * o.thickness / 2
                 faces.append((sign * (face - e), face))
             if not faces:
@@ -652,7 +654,10 @@ def _close_boxes(
                 if abs(near_end - axis) <= reach + BOX_MM:
                     sides[1 if (lo + hi) / 2 > axis else -1] += 1
             door = any(
-                g0 <= (x if hor else y) <= g1 and abs((y if hor else x) - axis) <= r + reach
+                g0 - TOUCH_MM
+                <= (x if hor else y)
+                <= g1
+                + TOUCH_MM  # петля у рваного торца and abs((y if hor else x) - axis) <= r + reach
                 for (x, y), r in arcs or []
             )
             if max(sides.values(), default=0) >= 2 and not door:
