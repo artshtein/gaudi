@@ -603,6 +603,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/scene": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Scene
+         * @description После выдачи сцена строится по квартире из пакета заказа, чтобы мебель совпала со
+         *     стенами проекта; до выдачи по последней версии квартиры, без мебели.
+         */
+        get: operations["project_scene"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/plan-jobs": {
         parameters: {
             query?: never;
@@ -873,6 +894,26 @@ export interface paths {
         };
         /** Design Preview */
         get: operations["design_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/design/{version}/scene": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Design Scene
+         * @description 3D-сцена версии проекта по квартире из пакета заказа (D-061).
+         */
+        get: operations["design_scene"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1490,6 +1531,56 @@ export interface components {
             /** Base Version */
             base_version: number;
         };
+        /** Bounds */
+        Bounds: {
+            /** X0 */
+            x0: number;
+            /** Z0 */
+            z0: number;
+            /** X1 */
+            x1: number;
+            /** Z1 */
+            z1: number;
+        };
+        /**
+         * Box
+         * @description Прямоугольная коробка: центр основания (x, z), низ y0, длина w вдоль оси, толщина
+         *     или глубина d, высота h, угол оси от +x к +z в сотых градуса. У мебели ось это w
+         *     «вдоль стены» генератора (yaw = rotation·100), фасад смотрит по оси, повёрнутой на +90°:
+         *     при rotation 0 в +z (+y плана), при 90 в −x.
+         */
+        Box: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "wall" | "partition" | "furniture";
+            /**
+             * Ref
+             * @description id стены или перегородки, тип предмета для мебели
+             */
+            ref: string;
+            /** X */
+            x: number;
+            /** Z */
+            z: number;
+            /**
+             * Y0
+             * @default 0
+             */
+            y0?: number;
+            /** W */
+            w: number;
+            /** D */
+            d: number;
+            /** H */
+            h: number;
+            /**
+             * Yaw
+             * @default 0
+             */
+            yaw?: number;
+        };
         /** BriefCompleteOut */
         BriefCompleteOut: {
             /** Status */
@@ -1539,6 +1630,16 @@ export interface components {
             y: number;
             /** Label */
             label: string;
+        };
+        /** Camera */
+        Camera: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "top" | "entrance";
+            pos: components["schemas"]["Point3"];
+            target: components["schemas"]["Point3"];
         };
         /** Collage */
         Collage: {
@@ -1799,6 +1900,18 @@ export interface components {
             wall_id?: string | null;
             /** Room Id */
             room_id?: string | null;
+        };
+        /** FloorPoly */
+        FloorPoly: {
+            /** Room Id */
+            room_id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "hallway" | "corridor" | "kitchen" | "kitchen_living" | "living" | "bedroom" | "kids" | "office" | "wardrobe" | "storage" | "bathroom" | "toilet" | "bathroom_combined" | "laundry" | "balcony" | "loggia" | "other";
+            /** Points */
+            points: components["schemas"]["Point"][];
         };
         /** FromTemplateIn */
         FromTemplateIn: {
@@ -2139,6 +2252,15 @@ export interface components {
             /** Y */
             y: number;
         };
+        /** Point3 */
+        Point3: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z */
+            z: number;
+        };
         /** ProjectCreate */
         ProjectCreate: {
             /**
@@ -2251,6 +2373,29 @@ export interface components {
             wet?: boolean;
             /** Confidence */
             confidence?: number | null;
+        };
+        /** Scene */
+        Scene: {
+            /**
+             * Boxes
+             * @default []
+             */
+            boxes?: components["schemas"]["Box"][];
+            /**
+             * Floors
+             * @default []
+             */
+            floors?: components["schemas"]["FloorPoly"][];
+            /**
+             * Cameras
+             * @default []
+             */
+            cameras?: components["schemas"]["Camera"][];
+            bounds: components["schemas"]["Bounds"];
+            /** Ceiling Height */
+            ceiling_height: number;
+            /** Design Version */
+            design_version?: number | null;
         };
         /** SelectConceptIn */
         SelectConceptIn: {
@@ -4463,6 +4608,48 @@ export interface operations {
             };
         };
     };
+    project_scene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scene"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     plan_jobs: {
         parameters: {
             query?: {
@@ -5389,6 +5576,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    design_scene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                version: number;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scene"];
                 };
             };
             /** @description Forbidden */

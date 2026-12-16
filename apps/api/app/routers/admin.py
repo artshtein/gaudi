@@ -31,6 +31,8 @@ from app.domain.apartment.validate import has_errors, validate
 from app.domain.brief.state import plan_vars
 from app.domain.project_status import ProjectStatus as S
 from app.routers.apartment import apartment_out, save_model
+from app.scene.build import stored_scene
+from app.scene.model import Scene
 from app.schemas import (
     AdminMeasurerOut,
     AdminOrderOut,
@@ -555,6 +557,18 @@ def design_preview(order_id: uuid.UUID, version: int, n: int, staff: Staff, db: 
     if not 1 <= n <= len(d.previews or []):
         raise not_found("Превью нет")
     return _redirect(d.previews[n - 1])
+
+
+@router.get("/orders/{order_id}/design/{version}/scene", responses=ERR)
+def design_scene(order_id: uuid.UUID, version: int, staff: Staff, db: DB) -> Scene:
+    """3D-сцена версии проекта по квартире из пакета заказа (D-061)."""
+    del staff
+    o = _order(db, order_id)
+    d = _version(db, o, version)
+    s = stored_scene(o.package["apartment"]["model"], d.model, d.version)
+    if s is None:
+        raise not_found("В квартире заказа нет стен")
+    return s
 
 
 @router.patch("/orders/{order_id}/design/{version}", responses=ERR)

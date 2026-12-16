@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.db.models import Concept, ConceptSelection, Project
+from app.db.models import Concept, ConceptSelection, Design, Order, Project
 from app.domain.concepts import with_collages
 from app.services.projects import brief_answers
 from app.services.tz import TzState, evaluate
@@ -66,3 +66,12 @@ def build_package(db: Session, p: Project) -> dict[str, Any]:
         "concept": concept,
         "client": {"user_id": str(p.user_id), "city": p.city},
     }
+
+
+def delivered_design(db: Session, o: Order) -> Design | None:
+    """Последняя одобренная версия: её видит клиент (PDF, 3D)."""
+    return db.scalar(
+        select(Design)
+        .where(Design.order_id == o.id, Design.status == "approved")
+        .order_by(Design.version.desc())
+    )

@@ -1,0 +1,236 @@
+"""Сборка 3D-сцены из модели квартиры и проекта (план docs/plans/2026-12-16-viewer3d.md)."""
+
+from shapely.geometry import Point as SPoint
+from shapely.geometry import Polygon
+
+from app.core.config import Settings
+from app.domain.apartment.model import ApartmentModel
+from app.generator.cases import build_case, case_ids
+from app.generator.design import DesignModel, Furniture, Partition, Size3
+from app.generator.pipeline import generate
+from app.llm.client import LlmClient
+from app.scene.build import build_scene
+from app.scene.model import Box
+
+
+def _apt(walls, openings=(), rooms=(), ceiling=2700) -> ApartmentModel:
+    return ApartmentModel.model_validate(
+        {
+            "meta": {"ceiling_height": ceiling},
+            "walls": [
+                {
+                    "id": f"w{i}",
+                    "start": {"x": a[0], "y": a[1]},
+                    "end": {"x": b[0], "y": b[1]},
+                    "thickness": t,
+                    **extra,
+                }
+                for i, (a, b, t, extra) in enumerate(walls)
+            ],
+            "openings": list(openings),
+            "rooms": list(rooms),
+        }
+    )
+
+
+def _op(kind, offset, width, height, sill=0, wall="w0"):
+    return {
+        "id": f"o{offset}",
+        "type": kind,
+        "wall_id": wall,
+        "offset": offset,
+        "width": width,
+        "height": height,
+        "sill_height": sill,
+    }
+
+
+def _walls(scene) -> list[Box]:
+    return [b for b in scene.boxes if b.kind == "wall"]
+
+
+def _design(**kw) -> DesignModel:
+    return DesignModel(order_id="o", apartment_version=1, profile_version=1, concept_slug="c", **kw)
+
+
+def test_plain_wall_one_box():
+    s = build_scene(_apt([((0, 0), (4000, 0), 200, {})]), None)
+    (b,) = _walls(s)
+    assert (b.x, b.z, b.y0, b.w, b.d, b.h, b.yaw) == (2000, 0, 0, 4000, 200, 2700, 0)
+
+
+def test_door_cuts_wall():
+    s = build_scene(_apt([((0, 0), (4000, 0), 200, {})], [_op("door", 1000, 900, 2100)]), None)
+    ws = sorted(_walls(s), key=lambda b: (b.y0, b.x))
+    assert [(b.w, b.y0, b.h) for b in ws] == [(1000, 0, 2700), (2100, 0, 2700), (900, 2100, 600)]
+    assert ws[2].x == 1450
+
+
+def test_window_has_sill():
+    s = build_scene(
+        _apt([((0, 0), (4000, 0), 200, {})], [_op("window", 1000, 1200, 1500, sill=800)]), None
+    )
+    ws = sorted(_walls(s), key=lambda b: (b.y0, b.x))
+    assert len(ws) == 4
+    over = [(b.y0, b.h) for b in ws if b.w == 1200]
+    assert sorted(over) == [(0, 800), (2300, 400)]
+
+
+def test_opening_at_end_and_full_length():
+    s = build_scene(_apt([((0, 0), (4000, 0), 200, {})], [_op("door", 0, 900, 2100)]), None)
+    assert all(b.w > 0 and b.h > 0 for b in _walls(s))
+    s = build_scene(_apt([((0, 0), (4000, 0), 200, {})], [_op("arch", 0, 4000, 2100)]), None)
+    assert [(b.w, b.y0) for b in _walls(s)] == [(4000, 2100)]
+
+
+def test_overlapping_openings():
+    """Ошибка распознавания: проёмы внахлёст. Сцена строится, куски стены не перекрываются."""
+    s = build_scene(
+        _apt(
+            [((0, 0), (5000, 0), 200, {})],
+            [_op("door", 1000, 1000, 2100), _op("window", 1500, 1500, 1500, sill=800)],
+        ),
+        None,
+    )
+    full = [b for b in _walls(s) if b.y0 == 0 and b.h == 2700]
+    spans = sorted((b.x - b.w / 2, b.x + b.w / 2) for b in full)
+    assert spans == [(0, 1000), (3000, 5000)]
+
+
+def test_oblique_wall_yaw():
+    (b,) = _walls(build_scene(_apt([((0, 0), (3000, 3000), 200, {})]), None))
+    assert (b.yaw, b.w, b.x, b.z) == (4500, 4243, 1500, 1500)
+
+
+def test_wall_height_override():
+    (b,) = _walls(build_scene(_apt([((0, 0), (4000, 0), 200, {"height": 3000})]), None))
+    assert b.h == 3000
+
+
+def test_furniture_rotated():
+    """Габарит как в generator/checks.footprint: при повороте 90 ширина и глубина меняются."""
+    f = Furniture(
+        id="f1",
+        type="wardrobe",
+        room_id="r1",
+        position={"x": 100, "y": 200},
+        rotation=90,
+        size=Size3(w=1200, d=600, h=2200),
+    )
+    s = build_scene(_apt([((0, 0), (4000, 0), 200, {})]), _design(furniture=[f]), 3)
+    (b,) = [b for b in s.boxes if b.kind == "furniture"]
+    assert (b.x, b.z, b.w, b.d, b.h, b.yaw, b.ref) == (400, 800, 1200, 600, 2200, 9000, "wardrobe")
+    assert s.design_version == 3
+
+
+def test_partitions_from_design():
+    p = Partition(id="p1", start={"x": 0, "y": 1000}, end={"x": 2000, "y": 1000}, thickness=100)
+    s = build_scene(_apt([((0, 0), (4000, 0), 200, {})], ceiling=2800), _design(partitions=[p]))
+    (b,) = [b for b in s.boxes if b.kind == "partition"]
+    assert (b.x, b.z, b.w, b.d, b.h) == (1000, 1000, 2000, 100, 2800)
+
+
+ROOM = {
+    "id": "r1",
+    "name": "Комната",
+    "type": "living",
+    "polygon": [{"x": 0, "y": 0}, {"x": 4000, "y": 0}, {"x": 4000, "y": 3000}, {"x": 0, "y": 3000}],
+}
+
+
+def test_floors_per_room():
+    s = build_scene(_apt([((0, 0), (4000, 0), 200, {})], rooms=[ROOM]), None)
+    (f,) = s.floors
+    assert f.room_id == "r1" and f.type == "living" and len(f.points) == 4
+
+
+def test_no_rooms_scene():
+    s = build_scene(_apt([((0, 0), (4000, 0), 200, {}), ((0, 0), (0, 3000), 200, {})]), None)
+    assert s.floors == [] and len(_walls(s)) == 2
+    cam = next(c for c in s.cameras if c.name == "entrance")
+    # входа нет: камера в центре габарита, смотрит вдоль +x чуть вниз
+    assert (cam.pos.x, cam.pos.y, cam.pos.z) == (1950, 1600, 1450)
+    assert (cam.target.x, cam.target.y, cam.target.z) == (2950, 1200, 1450)
+    assert (s.bounds.x0, s.bounds.z0, s.bounds.x1, s.bounds.z1) == (-100, -100, 4000, 3000)
+
+
+def test_top_camera_above_center():
+    s = build_scene(_apt([((0, 0), (4000, 0), 200, {}), ((0, 0), (0, 3000), 200, {})]), None)
+    top = next(c for c in s.cameras if c.name == "top")
+    assert (top.pos.x, top.pos.z, top.target.y) == (1950, 1450, 0)
+    assert top.pos.y == round(1.2 * 4100)
+
+
+def test_entrance_camera_in_hallway():
+    pkg = build_case(*case_ids()[0])
+    r = generate(pkg, LlmClient(Settings(llm_provider="none")))
+    apt = ApartmentModel.model_validate(pkg["apartment"]["model"])
+    s = build_scene(apt, r.design, 1)
+    cam = next(c for c in s.cameras if c.name == "entrance")
+    halls = [
+        Polygon([(p.x, p.y) for p in rm.polygon])
+        for rm in apt.rooms
+        if rm.type in ("hallway", "corridor")
+    ]
+    assert any(h.contains(SPoint(cam.pos.x, cam.pos.z)) for h in halls)
+    assert cam.pos.y == 1600
+    assert any(b.kind == "furniture" for b in s.boxes)
+
+
+def test_sill_clipped_to_wall():
+    s = build_scene(
+        _apt([((0, 0), (4000, 0), 200, {})], [_op("window", 1000, 1200, 1500, sill=3000)]), None
+    )
+    assert all(b.y0 + b.h <= 2700 for b in _walls(s))
+
+
+def test_empty_top_camera_not_degenerate():
+    top = next(c for c in build_scene(_apt([]), None).cameras if c.name == "top")
+    assert top.pos.y >= 3000
+
+
+BOX = [
+    ((0, 0), (6000, 0), 600, {}),
+    ((6000, 0), (6000, 4000), 200, {}),
+    ((6000, 4000), (0, 4000), 200, {}),
+    ((0, 4000), (0, 0), 200, {}),
+    ((2000, 0), (2000, 4000), 100, {}),
+]
+
+
+def _room(rid, kind, x0, x1):
+    return {
+        "id": rid,
+        "name": rid,
+        "type": kind,
+        "polygon": [
+            {"x": x0, "y": 0},
+            {"x": x1, "y": 0},
+            {"x": x1, "y": 4000},
+            {"x": x0, "y": 4000},
+        ],
+    }
+
+
+def test_entrance_balcony_door_is_not_entrance():
+    """Балконная дверь из коридора на улицу (балкона в модели нет) не вход."""
+    apt = _apt(
+        BOX,
+        [_op("balcony_door", 500, 800, 2100, wall="w0")],
+        rooms=[_room("h", "corridor", 0, 2000), _room("l", "living", 2000, 6000)],
+    )
+    cam = next(c for c in build_scene(apt, None).cameras if c.name == "entrance")
+    assert cam.target.x - cam.pos.x == 1000  # запасной вид, а не от балконной двери
+
+
+def test_entrance_door_in_merged_room():
+    """Прихожая слита с гостиной: единственная наружная дверь всё равно вход.
+    Отступ считается от толщины стены двери (600), а не от самой толстой стены."""
+    walls = [*BOX[:4], ((2000, 0), (2000, 4000), 900, {})]
+    apt = _apt(
+        walls,
+        [_op("door", 3000, 900, 2100, wall="w0")],
+        rooms=[_room("k", "kitchen_living", 0, 6000)],
+    )
+    cam = next(c for c in build_scene(apt, None).cameras if c.name == "entrance")
+    assert (cam.pos.x, cam.pos.z) == (3450, 900)
