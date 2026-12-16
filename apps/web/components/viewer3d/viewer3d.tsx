@@ -20,7 +20,8 @@ type Controls = {
 const FLY_MS = 400
 const LABELS = { top: "Сверху", entrance: "От входа" } as const
 
-function Rig({ preset }: { preset: Preset }) {
+/** nonce: повторное нажатие на активный пресет возвращает камеру, которую покрутили. */
+function Rig({ preset, nonce }: { preset: Preset; nonce: number }) {
   const { camera } = useThree()
   const controls = useThree((s) => s.controls) as unknown as Controls | null
   const fly = useRef<{ t0: number; from: Vector3; to: Vector3; fromT: Vector3; toT: Vector3 }>(null)
@@ -40,7 +41,7 @@ function Rig({ preset }: { preset: Preset }) {
       fromT: controls ? controls.target.clone() : new Vector3(...preset.target),
       toT: new Vector3(...preset.target),
     }
-  }, [preset, camera, controls])
+  }, [preset, nonce, camera, controls])
   // вертикальный fov: на узком экране шире, иначе из прихожей виден только коридор стены
   const { size } = useThree()
   useEffect(() => {
@@ -67,6 +68,7 @@ function Rig({ preset }: { preset: Preset }) {
 export function Viewer3D({ scene }: { scene: Scene }) {
   const cams = scene.cameras ?? []
   const [name, setName] = useState<"top" | "entrance">("top")
+  const [nonce, setNonce] = useState(0)
   const cam = cams.find((c) => c.name === name) ?? cams[0]
   // пресет меняется только со сменой камеры: лишний рендер не запускает пролёт заново
   const preset = useMemo(() => cameraPreset(cam), [cam])
@@ -80,7 +82,10 @@ export function Viewer3D({ scene }: { scene: Scene }) {
             variant={c.name === name ? "default" : "outline"}
             size="sm"
             aria-pressed={c.name === name}
-            onClick={() => setName(c.name)}
+            onClick={() => {
+              setName(c.name)
+              setNonce((n) => n + 1)
+            }}
           >
             {LABELS[c.name]}
           </Button>
@@ -105,7 +110,7 @@ export function Viewer3D({ scene }: { scene: Scene }) {
           <directionalLight position={[10, 20, 5]} intensity={1.2} />
           <SceneMesh scene={scene} />
           <OrbitControls makeDefault minPolarAngle={0.01} maxPolarAngle={Math.PI / 2 - 0.05} />
-          <Rig preset={preset} />
+          <Rig preset={preset} nonce={nonce} />
         </Canvas>
       </div>
     </div>
