@@ -38,7 +38,7 @@ openings:
   - {wall: 6, type: window, offset: 400, width: 2679}
   - {wall: 7, type: balcony_door, offset: 346, width: 827}
   - {wall: 7, type: window, offset: 1173, width: 727}
-  - {wall: 11, type: arch, offset: 2155, width: 1045}
+  - {wall: 11, type: arch, offset: 2285, width: 915}   # по узкой части: от огрызка 6447 до грани 7362
   - {wall: 12, type: arch, offset: 1205, width: 914}
   - {wall: 13, type: arch, offset: 284, width: 812}
   - {wall: 14, type: arch, offset: 855, width: 812}

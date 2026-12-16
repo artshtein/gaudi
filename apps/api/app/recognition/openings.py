@@ -359,11 +359,17 @@ def _caps(line: _Line, lo: float, hi: float, prims: Prims, k: float) -> tuple[fl
     return (new_lo, new_hi) if new_hi - new_lo >= GAP[0] else (lo, hi)
 
 
-def _corner_gaps(lines: list[_Line]) -> list[tuple[_Line, float, float]]:
+def _corner_gaps(
+    lines: list[_Line], in_fill: Callable[[tuple[float, float]], bool]
+) -> list[tuple[_Line, float, float]]:
     """Разрывы от торца куска до грани поперечной стены, которая пересекает ось куска:
     проём у угла, второй стороной служит сама поперечная стена. Берётся ближайшая
-    поперечная стена за торцом: ближе GAP[0] это узел, дальше ARCH_MAX свободный торец."""
-    out: list[tuple[_Line, float, float]] = []
+    поперечная стена за торцом: ближе GAP[0] это узел, дальше ARCH_MAX свободный торец.
+
+    Торец не свободный (R1.2, vector-04), если:
+    - сбоку от него заливка: кусок это стенка короба шахты, торец в углу короба;
+    - в него упирается арка у угла поперечной перегородки: торец служит ей откосом."""
+    found: list[tuple[_Line, float, int, _Line, float, float]] = []
     for line in lines:
         reach = line.thickness / 2 + SAME_MM
         for e, sign in ((line.pieces[0][0], -1), (line.pieces[-1][1], 1)):
@@ -385,8 +391,22 @@ def _corner_gaps(lines: list[_Line]) -> list[tuple[_Line, float, float]]:
             lo, hi = sorted((e, face))
             if _band_covered(line, lo, hi, lines):
                 continue
-            out.append((line, lo, hi))
-    return out
+            inner = e - sign * SAME_MM  # чуть внутри куска от торца
+            side = line.thickness / 2 + SAME_MM
+            if any(
+                in_fill((inner, line.axis + d) if line.hor else (line.axis + d, inner))
+                for d in (-side, side)
+            ):
+                continue
+            found.append((line, e, sign, cross, lo, hi))
+    return [
+        (line, lo, hi)
+        for line, e, _, _, lo, hi in found
+        if not any(
+            cross is line and abs(other.axis - e) <= other.thickness / 2 + CAP_MM
+            for other, _, _, cross, _, _ in found
+        )
+    ]
 
 
 def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[OpeningCand]:
@@ -408,14 +428,18 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
 
     polys: list[list[tuple[float, float]]] | None = None
 
-    def filled(line: _Line, lo: float, hi: float) -> bool:
-        """Разрыв закрыт заливкой (блок шахты в стене): не проём. Контуры считаются один
-        раз и только когда есть кандидат в арки."""
+    def in_fill(p: tuple[float, float]) -> bool:
+        """Точка в заливке стены. Контуры считаются один раз и только когда есть
+        кандидат в арки."""
         nonlocal polys
         if polys is None:
             polys = wall_polys(prims, scale)
+        return any(_inside(p, q) for q in polys)
+
+    def filled(line: _Line, lo: float, hi: float) -> bool:
+        """Разрыв закрыт заливкой (блок шахты в стене): не проём."""
         mid = _point(line, (lo + hi) / 2)
-        return any(_inside(mid, p) for p in polys)
+        return in_fill((mid[0], mid[1]))
 
     windows = _windows(prims, lines, k)
     for line, lo, hi, hint in _doors(prims, lines, k):
@@ -451,7 +475,7 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
             ):
                 continue
             add("arch", line, *_caps(line, a_hi, b_lo, prims, k), "")
-    for line, lo, hi in _corner_gaps(lines):
+    for line, lo, hi in _corner_gaps(lines, in_fill):
         if not any(_overlaps((lo, hi), t) for t in taken[id(line)]) and not filled(line, lo, hi):
             add("arch", line, *_caps(line, lo, hi, prims, k), "")
     return out

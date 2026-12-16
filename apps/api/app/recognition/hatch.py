@@ -25,6 +25,9 @@ TICK_ON_PT = 0.7  # середина засечки на размерной ли
 SIDE_PX = 20  # маску по сторонам линии контура смотрим на такую глубину: штрихи у торца рваные
 SIDE_DIFF = 0.3  # доля маски по одну сторону больше, чем по другую
 OUTLINE_PT = 1.5  # граница маски ближе к осевой линии контура: берём линию
+CAP_MM = (30, 700)  # торец стены: короткая линия контура такой длины
+CORNER_PT = 0.5  # концы торца на поперечных линиях контура
+FILL_GAP_MM = 500  # полоса от торца: участок без штрихов не длиннее (строка легенды штампа)
 
 
 def _diagonal(s: Seg) -> bool:
@@ -157,6 +160,90 @@ def _outline_edges(mask: np.ndarray, prims: Prims, axis: int) -> set[float]:
     return out
 
 
+def _caps(prims: Prims, k: float, axis: int) -> list[tuple[float, float, float, float]]:
+    """Торцы кусков стены: короткая линия контура (поперёк оси `axis`: 0 вертикальная),
+    оба конца которой лежат на концах параллельных линий контура. Возвращает
+    (c, lo, hi, far): координата торца, его концы и где кончаются боковые линии.
+
+    Торцы идут и в границы сетки: последний штрих бывает далеко от торца (перегородка у
+    арки на vector-04, R1.2), маска до торца не доходит, и без этой границы кусок у проёма
+    пропадает. Лишняя граница сетки стену не создаёт: ячейки решает маска."""
+    lo_pt, hi_pt = CAP_MM[0] / k, CAP_MM[1] / k
+    along: list[tuple[float, float, float]] = []  # боковые линии: (c, lo, hi)
+    caps: list[tuple[float, float, float]] = []
+    for s in prims.segs:
+        dx, dy = abs(s.a[0] - s.b[0]), abs(s.a[1] - s.b[1])
+        xs = (min(s.a[0], s.b[0]), max(s.a[0], s.b[0]))
+        ys = (min(s.a[1], s.b[1]), max(s.a[1], s.b[1]))
+        if dx < 0.3 and dy > 0.3:  # вертикальная
+            (caps if axis == 0 else along).append((s.a[0], *ys))
+        elif dy < 0.3 and dx > 0.3:  # горизонтальная
+            (along if axis == 0 else caps).append((s.a[1], *xs))
+
+    by_c: dict[int, list[tuple[float, float, float]]] = defaultdict(list)
+    for ln in along:
+        by_c[round(ln[0])].append(ln)
+
+    def far_end(c: float, at: float) -> float | None:
+        """Дальний конец боковой линии на `at`, которая начинается или кончается на c."""
+        best: float | None = None
+        near = [ln for q in (round(at) - 1, round(at), round(at) + 1) for ln in by_c.get(q, ())]
+        for lc, l0, l1 in near:
+            if abs(lc - at) > CORNER_PT:
+                continue
+            for end, other in ((l0, l1), (l1, l0)):
+                if abs(end - c) <= CORNER_PT and (best is None or abs(other - c) > abs(best - c)):
+                    best = other
+        return best
+
+    out = []
+    for c, lo, hi in caps:
+        if not lo_pt <= hi - lo <= hi_pt:
+            continue
+        a, b = far_end(c, lo), far_end(c, hi)
+        if a is None or b is None or (a - c) * (b - c) <= 0:
+            continue
+        out.append((c, lo, hi, min(a, b, key=lambda v: abs(v - c))))
+    return out
+
+
+Cap = tuple[float, float, float, float]  # торец: (c, lo, hi, far), пункты
+
+
+def _cap_bands(
+    caps: tuple[list[Cap], list[Cap]], strokes: list[Seg], k: float
+) -> list[tuple[float, float, float, float]]:
+    """Полосы контура от торца до конца боковых линий, по всей длине со штрихами: внутри
+    стены (x0, y0, x1, y1 в пунктах). Огрызок у арки (откос 90 × 190 мм) несёт один штрих,
+    и закрытие маски его не заполняет. Проверяется по центрам ячеек сетки, а не по маске:
+    у узкой ячейки рядом с торцом шаг растра больше её ширины."""
+    mids = [((s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2, s) for s in strokes]
+    gap_pt = FILL_GAP_MM / k
+    out = []
+    for axis in (0, 1):
+        for c, lo, hi, far in caps[axis]:
+            a0, a1 = sorted((c, far))
+            x0, y0, x1, y1 = (a0, lo, a1, hi) if axis == 0 else (lo, a0, hi, a1)
+            spans = sorted(
+                (min(s.a[axis], s.b[axis]), max(s.a[axis], s.b[axis]))
+                for mx, my, s in mids
+                if x0 < mx < x1 and y0 < my < y1
+            )
+            if spans and _dense(spans, a0, a1, gap_pt):
+                out.append((x0, y0, x1, y1))
+    return out
+
+
+def _dense(spans: list[tuple[float, float]], lo: float, hi: float, gap: float) -> bool:
+    """Штрихи идут по всей полосе lo..hi без пустых участков длиннее gap."""
+    reach = lo
+    for s0, s1 in spans:
+        if s0 - reach > gap:
+            return False
+        reach = max(reach, s1)
+    return hi - reach <= gap
+
+
 def _refine(vals: list[float], lines: list[float]) -> list[float]:
     out = []
     for v in vals:
@@ -173,20 +260,35 @@ def hatch_grid(
     if not strokes:
         return None
     mask = _mask(strokes, prims.page_w, prims.page_h, _spacing(strokes))
+    caps = (_caps(prims, scale.mm_per_pt, 0), _caps(prims, scale.mm_per_pt, 1))
+    bands = _cap_bands(caps, strokes, scale.mm_per_pt)
     min_px = int(EDGE_MM / scale.mm_per_pt / PX_PT)
     vx = [s.a[0] for s in prims.segs if abs(s.a[0] - s.b[0]) < 0.3 and abs(s.a[1] - s.b[1]) > 3]
     hy = [s.a[1] for s in prims.segs if abs(s.a[1] - s.b[1]) < 0.3 and abs(s.a[0] - s.b[0]) > 3]
-    xs_pt = sorted(set(_refine(_edges(mask, 0, min_px), vx)) | _outline_edges(mask, prims, 0))
-    ys_pt = sorted(set(_refine(_edges(mask, 1, min_px), hy)) | _outline_edges(mask, prims, 1))
+    k = scale.mm_per_pt
+    xs_pt = sorted(
+        set(_refine(_edges(mask, 0, min_px), vx))
+        | _outline_edges(mask, prims, 0)
+        | {c for c, _, _, _ in caps[0]}
+    )
+    ys_pt = sorted(
+        set(_refine(_edges(mask, 1, min_px), hy))
+        | _outline_edges(mask, prims, 1)
+        | {c for c, _, _, _ in caps[1]}
+    )
     if len(xs_pt) < 2 or len(ys_pt) < 2:
         return None
-    k = scale.mm_per_pt
     inside = []
     for j in range(len(ys_pt) - 1):
         cy = int((ys_pt[j] + ys_pt[j + 1]) / 2 / PX_PT)
+        my = (ys_pt[j] + ys_pt[j + 1]) / 2
         row = []
         for i in range(len(xs_pt) - 1):
-            cx = int((xs_pt[i] + xs_pt[i + 1]) / 2 / PX_PT)
-            row.append(bool(mask[min(cy, mask.shape[0] - 1), min(cx, mask.shape[1] - 1)]))
+            mx = (xs_pt[i] + xs_pt[i + 1]) / 2
+            cx = int(mx / PX_PT)
+            row.append(
+                bool(mask[min(cy, mask.shape[0] - 1), min(cx, mask.shape[1] - 1)])
+                or any(x0 < mx < x1 and y0 < my < y1 for x0, y0, x1, y1 in bands)
+            )
         inside.append(row)
     return [x * k for x in xs_pt], [y * k for y in ys_pt], inside

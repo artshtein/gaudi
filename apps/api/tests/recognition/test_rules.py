@@ -755,3 +755,100 @@ def test_glazing_in_niche_is_not_wall():
     segs += [_seg(3250, 3000, 3250, 3300)]
     walls = detect_walls(Prims(polys=polys, segs=segs, page_w=842, page_h=595), SCALE)
     assert not [w for w in walls if w.tag == "glazing"]
+
+
+# разрывы перегородок без дуг (R1.2, задача 3)
+
+
+def test_jamb_end_not_second_corner_arch():
+    """vector-04: в торец полустенки упирается арка поперечной перегородки. Торец занят
+    откосом, второй арки от него до стены напротив нет."""
+    walls = [
+        WallCand((0, 100), (6000, 100), 200, "fill", 1.0),  # стена сверху, грань 200
+        WallCand((3000, 1400), (3000, 5000), 100, "fill", 1.0),  # полустенка, торец 1400
+        WallCand((0, 1445), (2150, 1445), 90, "fill", 1.0),  # арка 2150..2950 у полустенки
+    ]
+    ops = detect_openings(Prims(page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.width, o.center) for o in ops] == [("arch", 800, (2550, 1445))]
+
+
+def test_box_side_end_not_corner_arch():
+    """Стенка короба шахты: торец в заливке короба, это угол, а не свободный торец."""
+    walls = [
+        WallCand((7000, 6952), (11000, 6952), 100, "fill", 1.0),
+        WallCand((10181, 8511), (10181, 9519), 62, "hatch", 1.0),
+    ]
+    prims = Prims(polys=[_rect(10150, 8495, 10675, 9395)], page_w=842, page_h=595)
+    assert detect_openings(prims, walls, SCALE) == []
+
+
+def _hatched(
+    x0: float, y0: float, x1: float, y1: float, margin: float, far: float | None = None
+) -> list[Seg]:
+    """Белая штриховка: контур и штрихи под 45° по общей сетке листа x + y = 360·n, как
+    у ArchiCAD. У ближнего торца без штрихов полоса `margin`, у дальнего `far`."""
+    segs = [_seg(x0, y0, x1, y0), _seg(x1, y0, x1, y1), _seg(x1, y1, x0, y1), _seg(x0, y1, x0, y0)]
+    hor = x1 - x0 >= y1 - y0
+    end = margin if far is None else far
+    lo, hi = (x0 + margin, x1 - end) if hor else (y0 + margin, y1 - end)
+    for n in range(int((x0 + y0) // 360), int((x1 + y1) // 360) + 2):
+        c = 360 * n
+        # отрезок прямой x + y = c внутри прямоугольника
+        xa, xb = max(x0, c - y1), min(x1, c - y0)
+        if xb - xa < 20:
+            continue
+        if (hor and (xa < lo or xb > hi)) or (not hor and (c - xb < lo or c - xa > hi)):
+            continue
+        segs.append(_seg(xa, c - xa, xb, c - xb))
+    return segs
+
+
+def test_hatch_partition_gap_is_arch():
+    """Перегородка 100 белой штриховкой с разрывом 900 без дуги, последний штрих в 300 мм
+    от торца: кусок у разрыва не теряется, в разрыве арка 900."""
+    segs = _hatched(0, 0, 300, 8000, 20) + _hatched(8700, 0, 9000, 8000, 20)
+    segs += _hatched(300, 0, 8700, 300, 20) + _hatched(300, 7700, 8700, 8000, 20)
+    segs += _hatched(300, 3000, 4000, 3100, 20, 300) + _hatched(4900, 3000, 8700, 3100, 300, 20)
+    prims = Prims(segs=segs, page_w=842, page_h=595)
+    walls = detect_walls(prims, SCALE)
+    part = [w for w in walls if w.a[1] == w.b[1] and abs(w.a[1] - 3050) <= 20]
+    assert part and min(min(w.a[0], w.b[0]) for w in part) <= 320
+    assert any(abs(max(w.a[0], w.b[0]) - 4000) <= 20 for w in part)
+    assert any(abs(min(w.a[0], w.b[0]) - 4900) <= 20 for w in part)
+    arches = [o for o in detect_openings(prims, walls, SCALE) if o.type == "arch"]
+    assert [(abs(o.width - 900) <= 20, abs(o.center[1] - 3050) <= 20) for o in arches] == [
+        (True, True)
+    ]
+
+
+def test_wide_gap_not_arch():
+    """Разрыв 3200 в штрихованной перегородке остаётся двумя стенами без арки."""
+    segs = _hatched(0, 0, 300, 8000, 20) + _hatched(8700, 0, 9000, 8000, 20)
+    segs += _hatched(300, 0, 8700, 300, 20) + _hatched(300, 7700, 8700, 8000, 20)
+    segs += _hatched(300, 3000, 2500, 3100, 20, 300) + _hatched(5700, 3000, 8700, 3100, 300, 20)
+    prims = Prims(segs=segs, page_w=842, page_h=595)
+    walls = detect_walls(prims, SCALE)
+    assert not [o for o in detect_openings(prims, walls, SCALE) if o.type == "arch"]
+
+
+def test_hatch_stub_with_one_stroke_kept():
+    """Огрызок 90 × 190 у стены с одним штрихом (vector-04, откос арки) остаётся куском
+    перегородки, между ним и перегородкой арка 810."""
+    segs = _hatched(0, 0, 300, 8000, 20) + _hatched(8700, 0, 9000, 8000, 20)
+    segs += _hatched(300, 0, 8700, 300, 20) + _hatched(300, 7700, 8700, 8000, 20)
+    segs += _hatched(300, 3000, 8700, 3200, 20)
+    segs += [
+        _seg(3000, 3200, 3000, 3390),
+        _seg(3090, 3200, 3090, 3390),
+        _seg(3000, 3390, 3090, 3390),
+    ]
+    segs += [_seg(3000, 3360, 3090, 3270)]  # единственный штрих
+    segs += _hatched(3000, 4200, 3090, 7700, 300, 20)
+    prims = Prims(segs=segs, page_w=842, page_h=595)
+    walls = detect_walls(prims, SCALE)
+    stub = [w for w in walls if w.a[0] == w.b[0] and abs(w.a[0] - 3045) <= 20 and w.b[1] < 3500]
+    assert stub
+    arches = [o for o in detect_openings(prims, walls, SCALE) if o.type == "arch"]
+    assert [(abs(o.width - 810) <= 20, abs(o.center[0] - 3045) <= 20) for o in arches] == [
+        (True, True)
+    ]
