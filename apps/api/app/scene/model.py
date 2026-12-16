@@ -23,8 +23,11 @@ class Box(_M):
     «вдоль стены» генератора (yaw = rotation·100), фасад смотрит по оси, повёрнутой на +90°:
     при rotation 0 в +z (+y плана), при 90 в −x."""
 
-    kind: Literal["wall", "partition", "furniture"]
-    ref: str = Field(description="id стены или перегородки, тип предмета для мебели")
+    kind: Literal["wall", "partition", "furniture", "fixed", "kitchen_upper"]
+    ref: str = Field(
+        description="id стены или перегородки, тип предмета для мебели и оборудования, тип "
+        "нижнего модуля для верхнего шкафа"
+    )
     x: int
     z: int
     y0: int = 0

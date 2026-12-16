@@ -5,12 +5,11 @@ import { useMemo } from "react"
 import type { Schemas } from "@/lib/http"
 
 import { boxTransform, floorShape, type Box, type Scene } from "./convert"
-import { PARTITION, WALL, floorColor, furnitureColor } from "./palette"
+import { boxColor, floorColor } from "./palette"
 
 function BoxMesh({ b }: { b: Box }) {
   const t = boxTransform(b)
-  const color =
-    b.kind === "wall" ? WALL : b.kind === "partition" ? PARTITION : furnitureColor(b.ref)
+  const color = boxColor(b.kind, b.ref)
   return (
     <mesh position={t.position} rotation={[0, t.rotationY, 0]}>
       <boxGeometry args={t.size} />

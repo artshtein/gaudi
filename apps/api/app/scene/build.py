@@ -2,7 +2,9 @@
 
 Стена режется проёмами на коробки: сплошные куски между проёмами, над проёмом перемычка до
 верха, под окном подоконная часть. Проёмы внахлёст (ошибка распознавания) сливаются.
-Мебель ставится по габариту `generator.checks.footprint` с поворотом предмета."""
+Мебель ставится по габариту `generator.checks.footprint` с поворотом предмета. Оборудование
+(`apartment.fixed`) коробками с высотой по типу, над модулями кухни ниже столешницы верхние
+шкафы у стены за спинкой модуля (план docs/plans/2026-12-16-viewer3d-2.md)."""
 
 import math
 from typing import Any, Literal
@@ -11,9 +13,11 @@ from shapely.geometry import LineString, Polygon
 from shapely.geometry import Point as SPoint
 from shapely.ops import unary_union
 
-from app.domain.apartment.model import ApartmentModel, Opening
-from app.generator.checks import footprint
+from app.domain.apartment.model import ApartmentModel, Fixed, Opening
+from app.generator.checks import footprint, local
 from app.generator.design import DesignModel
+from app.generator.finish import COUNTER_MAX_H
+from app.generator.rules import rule
 from app.scene.model import Bounds, Box, Camera, FloorPoly, Point3, Scene
 
 EYE_MM = 1600  # высота глаз для камеры от входа
@@ -23,6 +27,17 @@ PROBE_MM = 300  # за гранью стены ищем помещение по 
 TOP_K = 1.2  # высота камеры сверху от большего размера квартиры
 TOP_MIN_MM = 3000  # не ниже: пустая сцена не даёт камеру в точке цели
 HALLS = ("hallway", "corridor")
+UPPER_D_MM = 350  # глубина верхних шкафов кухни
+BACKSPLASH_MM = int(rule("finish", "walls.backsplash_h"))
+# высота оборудования по типу: (низ, высота); None: от пола до потолка
+FULL_HEIGHT = ("riser_sewer", "riser_water", "vent_shaft", "column", "gas_pipe")
+FIXED_SPAN: dict[str, tuple[int, int]] = {
+    "electric_panel": (1500, 400),
+    "lowvoltage_panel": (1500, 400),
+    "radiator": (150, 500),
+    "convector": (150, 500),
+}
+OTHER_SPAN = (1200, 300)  # прочее (счётчик, вентотверстие, вывод кондиционера): верх на 1500
 
 
 def _yaw(dx: float, dy: float) -> int:
@@ -89,6 +104,55 @@ def _wall_boxes(
         add(t0, t1, hi, h)
         cur = max(cur, t1)
     add(cur, length, 0, h)
+    return out
+
+
+def _fixed_box(f: Fixed, ceiling: int) -> Box | None:
+    y0, h = (0, ceiling) if f.type in FULL_HEIGHT else FIXED_SPAN.get(f.type, OTHER_SPAN)
+    h = min(h, ceiling - y0)
+    if h < 1:
+        return None
+    return Box(
+        kind="fixed",
+        ref=f.type,
+        x=f.position.x,
+        z=f.position.y,
+        y0=y0,
+        w=f.size.w,
+        d=f.size.d,
+        h=h,
+        yaw=f.rotation % 360 * 100,
+    )
+
+
+def _upper_boxes(design: DesignModel, ceiling: int) -> list[Box]:
+    """Верхние шкафы над модулями кухни ниже столешницы, как на развёртке: той же длины,
+    у стены за спинкой модуля, низ на столешнице плюс фартук, верх не выше потолка."""
+    k = design.kitchen
+    if k is None:
+        return []
+    y0 = k.counter_h + BACKSPLASH_MM
+    h = min(k.upper_h, ceiling - y0)
+    if h < 1:
+        return []
+    out = []
+    for f in design.furniture:
+        if not f.type.startswith("kitchen_") or f.size.h > COUNTER_MAX_H:
+            continue
+        r = local(f, 0, 0, f.size.w, UPPER_D_MM)
+        out.append(
+            Box(
+                kind="kitchen_upper",
+                ref=f.type,
+                x=(r.x0 + r.x1) // 2,
+                z=(r.y0 + r.y1) // 2,
+                y0=y0,
+                w=f.size.w,
+                d=UPPER_D_MM,
+                h=h,
+                yaw=f.rotation * 100,
+            )
+        )
     return out
 
 
@@ -215,6 +279,8 @@ def build_scene(
                     yaw=f.rotation * 100,
                 )
             )
+        boxes += _upper_boxes(design, ceiling)
+    boxes += [b for f in apartment.fixed if (b := _fixed_box(f, ceiling)) is not None]
     bounds = _bounds(apartment)
     return Scene(
         boxes=boxes,
