@@ -2,8 +2,12 @@
 
 1. Размеры: число от 300 до 15000 у размерной линии, параллельной подписи. Медиана отношений
    «число / длина линии», затем привязка к стандартному масштабу, если он рядом.
-2. Подпись «1:50» или «М 1:50».
-3. Иначе масштаба нет: план уходит оператору (`scale_unknown`).
+2. Подпись «1:50» или «М 1:50». Один-два размера её только подтверждают (уверенность выше)
+   или ставят под сомнение (`scale_disagree`): набор STANDARD плотный, и одиночный размер
+   почти всегда попадает в какой-нибудь масштаб.
+3. Подписи нет (штамп закрыт): один-два размера (лист демонтажа, у входной двери «966»)
+   принимаются, если все ложатся на один стандартный масштаб, уверенность FEW_DIMS_CONF.
+4. Иначе масштаба нет: план уходит оператору (`scale_unknown`).
 """
 
 import itertools
@@ -25,6 +29,9 @@ AGREE = 0.03  # пара «согласна» с медианой
 SNAPPED_SHARE = 0.6  # столько размеров согласны с медианой, и она у стандартного масштаба
 SNAPPED_CONF = 0.95
 SNAP = 0.04  # ближе к стандартному масштабу: берём его
+FEW_DIMS_CONF = 0.6
+RATIO_CONF = 0.7
+RATIO_CONFIRMED_CONF = 0.8  # подпись «1:N», и один-два размера с ней согласны
 _RATIO = re.compile(r"(?<!\d)1\s*:\s*(\d{2,3})(?!\d)")
 
 
@@ -34,6 +41,7 @@ class Scale:
     source: Literal["dims", "ratio", "none"]
     confidence: float
     denominator: int | None = None  # 1:N, если совпал со стандартным
+    disagree: bool = False  # одиночные размеры не сходятся с подписью «1:N»
 
 
 def _horizontal(s: Seg) -> bool:
@@ -108,7 +116,8 @@ def _snap(mm_per_pt: float) -> int | None:
 def find_scale(prims: Prims) -> Scale:
     ratios = []
     for t in prims.texts:
-        if not t.text.isdigit():
+        # isdecimal, а не isdigit: надстрочная «¹» в «м²» для isdigit цифра, а int() падает
+        if not (t.text.isascii() and t.text.isdecimal()):
             continue
         value = int(t.text)
         if not DIM_MIN <= value <= DIM_MAX:
@@ -125,8 +134,16 @@ def find_scale(prims: Prims) -> Scale:
             conf = SNAPPED_CONF if share >= SNAPPED_SHARE else share
             return Scale(MM_PER_PT_1 * n, "dims", conf, n)
         return Scale(med, "dims", share * 0.9)
+    snapped = {_snap(r) for r in ratios}
     for t in prims.texts:
         if m := _RATIO.search(t.text):
             n = int(m.group(1))
-            return Scale(MM_PER_PT_1 * n, "ratio", 0.7, n)
+            if ratios and snapped == {n}:
+                return Scale(MM_PER_PT_1 * n, "ratio", RATIO_CONFIRMED_CONF, n)
+            # одиночный размер бывает с узла 1:10 или с чужой линии: подпись важнее,
+            # а расхождение уходит оператору
+            return Scale(MM_PER_PT_1 * n, "ratio", RATIO_CONF, n, disagree=bool(ratios))
+    if ratios and len(snapped) == 1 and (n := snapped.pop()) is not None:
+        # подписи нет (штамп закрыт), размеров мало, но все легли на стандартный масштаб
+        return Scale(MM_PER_PT_1 * n, "dims", FEW_DIMS_CONF, n)
     return Scale(0, "none", 0)

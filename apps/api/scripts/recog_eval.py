@@ -126,7 +126,7 @@ def _last() -> dict | None:
 
 def _commit() -> str:
     try:
-        cmd = ["git", "rev-parse", "--short", "HEAD"]
+        cmd = ["git", "describe", "--always", "--dirty"]
         return subprocess.check_output(cmd, text=True).strip()  # noqa: S603
     except Exception:
         return "?"

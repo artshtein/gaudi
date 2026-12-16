@@ -5,6 +5,8 @@
 - уверенность масштаба;
 - 1 − |площадь − экспликация| / экспликация (без экспликации 1);
 - 0, если валидатор нашёл ошибки, иначе 1.
+Если косых рёбер заливки стен больше OBLIQUE_TOL (косые и кривые стены, задача 5
+плана R1.1), уверенность не выше OBLIQUE_CAP и 1 − 2·доля, issue `oblique_walls`.
 """
 
 from app.domain.apartment.geometry import total_area_m2
@@ -15,6 +17,8 @@ from app.recognition.scale import Scale
 WALL_OK = 0.8
 AREA_TOL = 0.03
 OPENING_OK = 0.6
+OBLIQUE_TOL = 0.05  # доля косых рёбер заливки (oblique_share) больше: косые или кривые стены
+OBLIQUE_CAP = 0.5  # план с такими стенами всегда смотрит оператор
 
 
 def _issue(code: str, text: str, element_id: str | None = None) -> dict:
@@ -22,14 +26,30 @@ def _issue(code: str, text: str, element_id: str | None = None) -> dict:
 
 
 SCALE_UNKNOWN = _issue("scale_unknown", "Не нашли масштаб: на плане нет размеров и подписи «1:N».")
+SCALE_DISAGREE = _issue(
+    "scale_disagree", "Размеры на плане не сходятся с подписью масштаба. Проверьте масштаб."
+)
 
 
 def score(
-    model: ApartmentModel, scale: Scale, declared_m2: float | None
+    model: ApartmentModel,
+    scale: Scale,
+    declared_m2: float | None,
+    oblique: float = 0.0,
+    oblique_gaps: bool = False,
 ) -> tuple[float, list[dict]]:
     issues: list[dict] = []
     if scale.source == "none":
         issues.append(dict(SCALE_UNKNOWN))
+    if scale.disagree:
+        issues.append(dict(SCALE_DISAGREE))
+    if oblique_gaps:
+        issues.append(
+            _issue(
+                "oblique_openings_skipped",
+                "На косой стене есть окно или проём, мы его не распознали. Добавьте его вручную.",
+            )
+        )
     walls = model.walls
     share = (
         sum((w.confidence or 0) > WALL_OK for w in walls) / len(walls)
@@ -67,4 +87,14 @@ def score(
             issues.append(_issue("validation", p.message, p.element_id))
     valid_f = 0.0 if has_errors(problems) else 1.0
     conf = min(share, scale.confidence, area_f, valid_f)
+    if oblique > OBLIQUE_TOL:
+        # ниже порога (0-1.4% на прямых обмерах) не трогаем: косые торцы и фаски бывают везде
+        conf = min(conf, OBLIQUE_CAP, max(0.0, 1 - 2 * oblique))
+        issues.append(
+            _issue(
+                "oblique_walls",
+                "На плане есть косые или кривые стены, они распознаны неточно. "
+                "Проверьте контур квартиры.",
+            )
+        )
     return round(conf, 3), issues

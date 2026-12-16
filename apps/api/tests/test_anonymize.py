@@ -118,3 +118,11 @@ def test_blank_closes_area_on_rotated_page():
     page.insert_text(pymupdf.Point(r.x0 + 2, r.y1 - 2), "STAMP", fontname="helv", rotate=270)
     out, _ = anonymize_page(doc.tobytes(), 0, [(0.8, 0.8, 1, 1)])
     assert "STAMP" not in out[0].get_text()
+
+
+def test_personal_in_cp1251_mojibake():
+    """Текст листа в cp1251 под латинским шрифтом читается кракозябрами: ищем и в нём."""
+    garbled = "Заказчик Иванов И.И.".encode("cp1251").decode("latin-1")
+    assert is_personal(garbled)
+    assert not is_personal("GSPublisherVersion 0.12.100.100")
+    assert not is_personal("ÀÁ 600".encode("cp1251", "ignore").decode("latin-1"))

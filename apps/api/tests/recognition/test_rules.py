@@ -3,11 +3,23 @@
 import pytest
 
 from app.recognition.assemble import Run, _extend
+from app.recognition.extract import extract
 from app.recognition.metrics import match_rooms
 from app.recognition.openings import _edge, _gap_around, _Line, detect_openings
-from app.recognition.scale import MM_PER_PT_1, Scale
-from app.recognition.types import Arc, Poly, Prims, Seg
-from app.recognition.walls import WallCand, _as_block, _union, wall_polys
+from app.recognition.pipeline import recognize_pdf
+from app.recognition.rooms import declared_area
+from app.recognition.scale import MM_PER_PT_1, Scale, find_scale
+from app.recognition.types import Arc, Poly, Prims, Seg, Text
+from app.recognition.walls import (
+    WallCand,
+    _as_block,
+    _band_closed,
+    _close_boxes,
+    _union,
+    detect_walls,
+    oblique_share,
+    wall_polys,
+)
 from tests.recognition.synth import synth_pdf
 
 SCALE = Scale(MM_PER_PT_1 * 50, "dims", 1.0, 50)
@@ -170,3 +182,360 @@ def test_match_rooms():
     empty = model.model_copy(deep=True)
     empty.rooms = []
     assert match_rooms(model, empty) == (0.0, 0.0)
+
+
+# арка у угла (R1.1, задача 2)
+
+
+def _corner_walls(gap: int) -> list[WallCand]:
+    """Перегородка по y=1000 обрывается за `gap` мм до грани вертикальной стены x=3000."""
+    face = 3000 - 100
+    return [
+        WallCand((0, 1000), (face - gap, 1000), 100, "fill", 1.0),
+        WallCand((3000, 0), (3000, 3000), 200, "fill", 1.0),
+    ]
+
+
+def test_arch_between_end_and_cross_wall():
+    ops = detect_openings(Prims(page_w=842, page_h=595), _corner_walls(800), SCALE)
+    assert [(o.type, o.width, o.center) for o in ops] == [("arch", 800, (2500, 1000))]
+
+
+def test_short_gap_to_cross_wall_closes():
+    assert detect_openings(Prims(page_w=842, page_h=595), _corner_walls(300), SCALE) == []
+
+
+def test_free_end_far_from_wall_not_arch():
+    assert detect_openings(Prims(page_w=842, page_h=595), _corner_walls(2400), SCALE) == []
+
+
+# откосы, короба, торцы (R1.1, задачи 2-3)
+
+
+def test_small_fill_pieces_grouped():
+    """Заливку стены режут на куски по узлам: откос 200×100 у угла остаётся, отдельный
+    маленький контур (стояк) нет."""
+    wall = _rect(0, 0, 3000, 100)
+    jamb = _rect(3000, 0, 3200, 100)
+    riser = _rect(5000, 5000, 5100, 5100)
+    got = wall_polys(Prims(polys=[wall, jamb, riser]), SCALE)
+    assert len(got) == 2
+
+
+def test_jamb_stub_kept_at_corner():
+    """Откос 130 мм торцом в вертикальную стену становится куском и держит проём узким."""
+    polys = [
+        _rect(0, 950, 2000, 1050),  # перегородка
+        _rect(2900, 950, 3030, 1050),  # откос
+        _rect(3030, 0, 3230, 3000),  # вертикальная стена
+    ]
+    walls = detect_walls(Prims(polys=polys, page_w=842, page_h=595), SCALE)
+    ops = detect_openings(Prims(polys=polys, page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.width) for o in ops] == [("arch", 900)]
+
+
+def test_parallel_band_closes_gap():
+    """Разрыв наружной стены закрыт утолщением другой толщины (у шахты): стена сплошная."""
+    cands = [
+        WallCand((0, 0), (0, 3000), 200, "hatch", 1.0),
+        WallCand((0, 4000), (0, 7000), 200, "hatch", 1.0),
+        WallCand((40, 3100), (40, 3900), 280, "hatch", 1.0),
+    ]
+    assert _band_closed(cands[0], cands[1], cands)
+    assert not _band_closed(cands[0], cands[1], cands[:2])
+
+
+def _box(*sides: WallCand) -> list[WallCand]:
+    """Наружная стена x=0, перегородка по y=2000 с торцом у x=630 и стенки в пролёте."""
+    return [
+        WallCand((0, 0), (0, 6000), 200, "hatch", 1.0),
+        WallCand((630, 2000), (3000, 2000), 70, "hatch", 1.0),
+        *sides,
+    ]
+
+
+def test_shaft_box_side_closed():
+    """В пролёт упираются две стенки короба: перегородка доходит до наружной стены."""
+    cands = _box(
+        WallCand((300, 2120), (300, 2900), 135, "fill", 1.0),
+        WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),
+    )
+    got = _close_boxes(cands)
+    assert got[1].a == (100, 2000)
+    assert got[0] == cands[0] and got[2:] == cands[2:]
+
+
+def test_closet_side_keeps_passage():
+    """Одна короткая стенка шкафа у прохода короба не делает: проход остаётся."""
+    cands = _box(WallCand((500, 2150), (500, 3450), 80, "hatch", 1.0))
+    assert _close_boxes(cands)[1] == cands[1]
+
+
+def test_door_in_box_span_kept():
+    """В пролёте нарисована дуга двери: это проход, а не сторона короба."""
+    cands = _box(
+        WallCand((300, 2120), (300, 2900), 135, "fill", 1.0),
+        WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),
+    )
+    assert _close_boxes(cands, [((120, 2000), 500)])[1] == cands[1]
+
+
+def test_tee_partition_is_not_box():
+    """Длинная поперечная перегородка в пролёте это Т-узел, разрыв не закрывается."""
+    cands = [
+        WallCand((0, 0), (0, 6000), 200, "hatch", 1.0),
+        WallCand((1300, 2000), (3000, 2000), 70, "hatch", 1.0),
+        WallCand((600, 2100), (600, 5000), 80, "hatch", 1.0),
+    ]
+    assert _close_boxes(cands)[1] == cands[1]
+
+
+def test_arch_edge_on_end_cap():
+    """Штриховка у торца рваная: край арки по торцевой линии поперёк стены."""
+    walls = [
+        WallCand((1000, 0), (1000, 2000), 84, "hatch", 1.0),
+        WallCand((1000, 3000), (1000, 5000), 84, "hatch", 1.0),
+    ]
+    cap = _seg(958, 2180, 1042, 2180)
+    ops = detect_openings(Prims(segs=[cap], page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.width) for o in ops] == [("arch", 820)]
+
+
+def test_arch_cap_rejects_far_short_and_outside():
+    """Торцевая линия дальше 250 мм, короче 0.8 толщины или вне полосы края не двигает."""
+    walls = [
+        WallCand((1000, 0), (1000, 2000), 84, "hatch", 1.0),
+        WallCand((1000, 3000), (1000, 5000), 84, "hatch", 1.0),
+    ]
+    for cap in (
+        _seg(958, 2300, 1042, 2300),  # дальше 250 мм
+        _seg(980, 2100, 1020, 2100),  # короче
+        _seg(1100, 2100, 1184, 2100),  # вне полосы
+    ):
+        ops = detect_openings(Prims(segs=[cap], page_w=842, page_h=595), walls, SCALE)
+        assert [(o.type, o.width) for o in ops] == [("arch", 1000)]
+
+
+def test_arch_cap_nearest_to_piece_end():
+    """Две линии поперёк у края: берём ближайшую к торцу куска, дальше раскладка пола."""
+    walls = [
+        WallCand((1000, 0), (1000, 2000), 84, "hatch", 1.0),
+        WallCand((1000, 3000), (1000, 5000), 84, "hatch", 1.0),
+    ]
+    caps = [_seg(958, 2100, 1042, 2100), _seg(958, 2200, 1042, 2200)]
+    ops = detect_openings(Prims(segs=caps, page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.width) for o in ops] == [("arch", 900)]
+
+
+def test_corner_gap_door_not_doubled():
+    """Дверь в разрыве у угла: одна дверь, арки поверх нет."""
+    walls = _corner_walls(800)
+    # петля у торца перегородки (x=2100), полотно поперёк стены
+    arc = Arc((2100 / K, 1050 / K), 760 / K, 0, 90)
+    ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
+    assert "arch" not in [o.type for o in ops]
+
+
+def test_corner_gap_filled_or_covered():
+    """Разрыв у угла залит (блок) или закрыт стеной другой толщины в той же полосе: не арка."""
+    block = _rect(2100, 950, 2900, 1050)
+    assert (
+        detect_openings(Prims(polys=[block], page_w=842, page_h=595), _corner_walls(800), SCALE)
+        == []
+    )
+    covered = [*_corner_walls(800), WallCand((2000, 1020), (2950, 1020), 160, "fill", 1.0)]
+    assert detect_openings(Prims(page_w=842, page_h=595), covered, SCALE) == []
+
+
+@pytest.mark.parametrize(("gap", "arch"), [(1800, True), (1850, False)])
+def test_corner_gap_arch_max(gap, arch):
+    ops = detect_openings(Prims(page_w=842, page_h=595), _corner_walls(gap), SCALE)
+    assert bool(ops) is arch
+
+
+def test_free_end_partition_is_arch_known():
+    """Известное поведение (D-066): полустенка в 500-1800 мм от поперечной стены даёт арку
+    с низкой уверенностью, план уходит оператору."""
+    ops = detect_openings(Prims(page_w=842, page_h=595), _corner_walls(1500), SCALE)
+    assert [o.type for o in ops] == ["arch"] and ops[0].confidence < 0.5
+
+
+def test_riser_inside_l_contour_not_grouped():
+    """Стояк внутри габарита Г-образного контура стен, но без касания, в группу не входит."""
+    ell = Poly(
+        [
+            (p[0] / K, p[1] / K)
+            for p in [(0, 0), (4000, 0), (4000, 100), (100, 100), (100, 4000), (0, 4000)]
+        ],
+        GREY,
+    )
+    riser = _rect(2000, 2000, 2100, 2100)
+    assert len(wall_polys(Prims(polys=[ell, riser]), SCALE)) == 1
+
+
+def test_box_sides_flush_to_partition():
+    """Стенки короба вплотную к грани перегородки не считаются стеной за пролётом."""
+    cands = _box(
+        WallCand((300, 2035), (300, 2900), 135, "fill", 1.0),
+        WallCand((500, 2035), (500, 2900), 80, "hatch", 1.0),
+    )
+    assert _close_boxes(cands)[1].a == (100, 2000)
+
+
+def test_door_hinge_past_ragged_end_kept():
+    """Петля двери на 20 мм за торцом куска (рваная штриховка): пролёт не закрывается."""
+    cands = _box(
+        WallCand((300, 2120), (300, 2900), 135, "fill", 1.0),
+        WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),
+    )
+    assert _close_boxes(cands, [((650, 2000), 500)])[1] == cands[1]
+
+
+def _cell(text: str, x: float, y: float) -> Text:
+    return Text(text=text, bbox=(x, y, x + 30, y + 8), angle=0)
+
+
+def test_total_without_label_is_column_sum():
+    """Экспликация vector-04: строка итога без «Итого», только «59,11 м²» под столбцом."""
+    col = ["7,80", "13,68", "13,68", "15,13", "3,30", "2,07", "3,45"]
+    texts = [_cell(v, 700, 100 + 12 * i) for i, v in enumerate(col)]
+    texts.append(_cell("59,11 м²", 698, 100 + 12 * len(col)))
+    assert declared_area(Prims(texts=texts)) == 59.11
+
+
+def test_column_total_is_bottom_not_partial_sum():
+    """В каждой строке «м²»: 5,37 = 3,30 + 2,07 частичная сумма, итог ниже."""
+    col = ["3,30 м²", "2,07 м²", "5,37 м²", "13,68 м²", "24,42 м²"]
+    texts = [_cell(v, 700, 100 + 12 * i) for i, v in enumerate(col)]
+    assert declared_area(Prims(texts=texts)) == 24.42
+
+
+def test_room_labels_above_table_ignored():
+    """Подписи площадей на плане стоят в том же столбце выше таблицы."""
+    texts = [_cell("18,20 м²", 700, 20), _cell("9,10", 705, 40)]
+    texts += [_cell(v, 700, 100 + 12 * i) for i, v in enumerate(["7,80", "13,68", "15,13"])]
+    texts.append(_cell("36,61 м²", 700, 136))
+    assert declared_area(Prims(texts=texts)) == 36.61
+
+
+def test_area_not_column_sum_is_not_total():
+    texts = [_cell("7,80", 700, 100), _cell("13,68", 700, 112), _cell("30,00 м²", 700, 124)]
+    texts.append(_cell("21,48 м²", 900, 124))  # другой столбец
+    assert declared_area(Prims(texts=texts)) is None
+
+
+def test_far_arc_does_not_block_box():
+    """Дуга двери далеко поперёк пролёта (в соседней комнате) короб не отменяет."""
+    cands = _box(
+        WallCand((300, 2120), (300, 2900), 135, "fill", 1.0),
+        WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),
+    )
+    assert _close_boxes(cands, [((300, 6500), 800)])[1].a == (100, 2000)
+
+
+def test_jamb_at_partition_end_is_node():
+    """vector-01: откос поперечной стены вплотную к торцу перегородки (зазор 0) это узел.
+    Короткие куски той же стены ниже не стенки короба, перегородка не уходит дальше."""
+    cands = [
+        WallCand((0, 0), (0, 6000), 200, "hatch", 1.0),
+        WallCand((100, 2000), (1700, 2000), 68, "hatch", 1.0),
+        WallCand((1742, 2034), (1742, 2100), 84, "hatch", 1.0),
+        WallCand((1753, 2164), (1753, 2800), 84, "hatch", 1.0),
+        WallCand((2700, 0), (2700, 6000), 72, "hatch", 1.0),
+    ]
+    assert _close_boxes(cands)[1] == cands[1]
+
+
+def _curved_facade_pdf(segments: int = 20) -> bytes:
+    """demo-2k-54 и кривой фасад снаружи правой стены: полуэллипс из коротких залитых отрезков,
+    вынос 1500 мм, толщина 300, концы касаются наружных углов (как эркер на обмере)."""
+    import math
+
+    import pymupdf
+
+    data, _, scale = synth_pdf("demo-2k-54")
+    k = MM_PER_PT_1 * scale
+    doc = pymupdf.open("pdf", data)
+    page = doc[0]
+    x0, y0, y1, bulge, t = 13075, 2850, 9750, 1500, 300
+    inner, outer = [], []
+    for i in range(segments + 1):
+        a = math.pi * i / segments
+        x, y = x0 + bulge * math.sin(a), y0 + (y1 - y0) * (1 - math.cos(a)) / 2
+        nx, ny = (y1 - y0) / 2 * math.sin(a), -bulge * math.cos(a)  # нормаль наружу
+        n = math.hypot(nx, ny)
+        inner.append((x, y))
+        outer.append((x + nx / n * t, y + ny / n * t))
+    for i in range(segments):  # отрезки без зазоров: соседние делят ребро, как в CAD
+        quad = [inner[i], inner[i + 1], outer[i + 1], outer[i], inner[i]]
+        page.draw_polyline([(x / k, y / k) for x, y in quad], fill=(0.42, 0.42, 0.42), width=0)
+    return doc.tobytes()
+
+
+@pytest.mark.parametrize("segments", [20, 80])
+def test_curved_facade_low_confidence(segments):
+    """Кривой фасад не распознан: уверенность ≤ 0.5 и issue `oblique_walls`. При 80 отрезках
+    других ошибок нет, и потолок держит именно этот признак."""
+    r = recognize_pdf(_curved_facade_pdf(segments), 0)
+    assert r.model is not None
+    assert r.confidence <= 0.5
+    assert "oblique_walls" in [i["code"] for i in r.issues]
+
+
+def test_straight_plan_no_oblique_issue():
+    r = recognize_pdf(synth_pdf("demo-2k-54")[0], 0)
+    assert "oblique_walls" not in [i["code"] for i in r.issues] and r.confidence > 0.9
+
+
+def test_oblique_share_counts_slanted_fill_edges():
+    """Косые рёбра заливки, которой касается стена, считаются; прямоугольник и отдельный
+    косой знак (условные обозначения) нет."""
+    wall = [(0.0, 0.0), (4000.0, 0.0), (4000.0, 200.0), (0.0, 200.0)]
+    cand = WallCand((0, 100), (4000, 100), 200, "fill", 1.0)
+    slanted = [(4000.0, 0.0), (4200.0, 0.0), (4600.0, 3000.0), (4400.0, 3000.0)]
+    legend = [(9000.0, 0.0), (9800.0, 600.0), (9800.0, 720.0), (9000.0, 120.0)]
+    assert oblique_share([wall, legend], [cand]) == 0
+    got = oblique_share([wall, slanted, legend], [cand])
+    assert got == pytest.approx(2 * 3027 / (2 * 4000), abs=0.02)
+
+
+@pytest.mark.parametrize("step", [5, 50, 1000])
+def test_straight_wall_of_thin_triangles_not_oblique(step):
+    """Сплошная штриховка AutoCAD режет заливку на узкие треугольники: стена прямая."""
+    tris = []
+    for x in range(0, 10000, step):
+        a, b = float(x), float(x + step)
+        tris += [[(a, 0.0), (b, 0.0), (a, 200.0)], [(b, 0.0), (b, 200.0), (a, 200.0)]]
+    cand = WallCand((0, 100), (10000, 100), 200, "fill", 1.0)
+    assert oblique_share(tris, [cand]) < 0.01
+
+
+def test_round_columns_at_wall_ignored():
+    """Круглые колонны 600 мм у стены (каркасный дом), нарисованные кривыми PDF: после
+    extract это ромбы, косой стеной они не считаются."""
+    import pymupdf
+
+    data, _, scale = synth_pdf("demo-2k-54")
+    k = MM_PER_PT_1 * scale
+    doc = pymupdf.open("pdf", data)
+    for cx in range(4000, 13000, 1500):  # 6 колонн у внутренней грани верхней стены
+        doc[0].draw_circle((cx / k, 3450 / k), 300 / k, fill=(0.42, 0.42, 0.42), width=0)
+    prims = extract(doc.tobytes(), 0)
+    s = find_scale(prims)
+    assert len(prims.polys[-1].points) == 4  # круг из кривых Безье пришёл ромбом
+    assert oblique_share(wall_polys(prims, s), detect_walls(prims, s)) < 0.01  # без правила 4.6%
+
+
+def test_round_polyline_column_ignored():
+    import math
+
+    wall = [(0.0, 0.0), (6000.0, 0.0), (6000.0, 200.0), (0.0, 200.0)]
+    cols = [
+        [
+            (cx + 300 * math.cos(i * math.pi / 16), 500 + 300 * math.sin(i * math.pi / 16))
+            for i in range(32)
+        ]
+        for cx in (1000, 3000, 5000)
+    ]
+    cand = WallCand((0, 100), (6000, 100), 200, "fill", 1.0)
+    assert oblique_share([wall, *cols], [cand]) < 0.01
