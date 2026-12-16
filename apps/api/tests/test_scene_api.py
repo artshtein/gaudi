@@ -1,11 +1,15 @@
 """3D-сцена: клиенту своя квартира, мебель только после выдачи; сотруднику любая версия."""
 
 import json
+import uuid
+
+from sqlalchemy import select
 
 from app.domain.apartment.model import ApartmentModel
 from app.generator.design import DesignModel, Furniture, Size3
 from app.scene.build import build_scene
 from tests.conftest import API, new_project, register, template_id
+from tests.test_generation import _ordered
 from tests.test_order_delivery import _pid
 from tests.test_order_review import _generated
 
@@ -114,3 +118,59 @@ def test_scene_size_large() -> None:
     )
     size = len(json.dumps(build_scene(apt, design, 1).model_dump(mode="json")))
     assert size < 200_000
+
+
+def _set(model, oid_or_pid, **kw) -> None:
+    from app.db.base import session_scope
+
+    with session_scope() as db:
+        obj = db.get(model, uuid.UUID(oid_or_pid))
+        for k, v in kw.items():
+            setattr(obj, k, v)
+
+
+def test_scene_cancelled_order_without_furniture(client, make_client, s3) -> None:
+    oid, op = _generated(client, make_client, [])
+    assert op.patch(f"{API}/admin/orders/{oid}", json={"status": "cancelled"}).status_code == 200
+    s = client.get(f"{API}/projects/{_pid(op, oid)}/scene").json()
+    assert s["design_version"] is None and not _furniture(s)
+
+
+def test_scene_recognizing_before_delivery_404(client) -> None:
+    from app.db.models import Project
+
+    pid = _with_plan(client)
+    _set(Project, pid, status="plan_recognizing")
+    assert client.get(f"{API}/projects/{pid}/scene").status_code == 404
+
+
+def test_scene_after_delivery_uses_package_apartment(client, make_client, s3) -> None:
+    """Квартира поменялась после выдачи: стены сцены из пакета заказа, под мебель."""
+    from app.db.base import session_scope
+    from app.db.models import Apartment
+
+    oid, op = _generated(client, make_client, [])
+    pid = _pid(op, oid)
+    assert op.post(f"{API}/admin/orders/{oid}/design/1/approve").status_code == 200
+    before = client.get(f"{API}/projects/{pid}/scene").json()
+    with session_scope() as db:
+        a = db.scalars(select(Apartment).order_by(Apartment.version.desc())).first()
+        db.add(
+            Apartment(
+                project_id=a.project_id,
+                version=a.version + 1,
+                model={**a.model, "walls": a.model["walls"][:1], "openings": []},
+            )
+        )
+    after = client.get(f"{API}/projects/{pid}/scene").json()
+    assert after["boxes"] == before["boxes"]
+
+
+def test_scene_delivered_without_approved_version(client, make_client) -> None:
+    """Заказы до генератора закрыты вручную (D-052): сцена без мебели, без ошибки."""
+    from app.db.models import Order
+
+    oid, op = _ordered(client, make_client)
+    _set(Order, oid, status="delivered")
+    s = client.get(f"{API}/projects/{_pid(op, oid)}/scene").json()
+    assert s["design_version"] is None and not _furniture(s)

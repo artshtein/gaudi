@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.core import storage
 from app.core.errors import ApiError, not_found
-from app.db.models import Design, Event, Order
+from app.db.models import Event, Order
 from app.deps import DB, CurrentUser, owned_project
 from app.domain import order_status
 from app.domain.apartment.geometry import recompute, total_area_m2
@@ -20,7 +20,7 @@ from app.domain.project_status import ProjectStatus as S
 from app.domain.sheets import sheets_for, sheets_total
 from app.schemas import ConceptOut, ErrorResponse, FinishOut, OrderOut, SheetOut
 from app.services import generation
-from app.services.order import build_package, ready_state
+from app.services.order import build_package, delivered_design, ready_state
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/projects/{project_id}", tags=["order"])
@@ -31,20 +31,12 @@ ERR: dict[int | str, dict[str, Any]] = {
 HIGHLIGHTS = ("household", "spaces", "kitchen", "style", "budget", "decisions")
 
 
-def _delivered_design(db: DB, o: Order) -> Design | None:
-    return db.scalar(
-        select(Design)
-        .where(Design.order_id == o.id, Design.status == "approved")
-        .order_by(Design.version.desc())
-    )
-
-
 def _order_out(db: DB, o: Order) -> OrderOut:
     if o.status == order_status.S.cancelled:
         return OrderOut(id=o.id, stage="cancelled", created_at=o.created_at)
     if o.status != order_status.S.delivered:
         return OrderOut(id=o.id, stage="preparing", created_at=o.created_at)
-    design = _delivered_design(db, o)
+    design = delivered_design(db, o)
     return OrderOut(
         id=o.id,
         stage="delivered",
@@ -118,7 +110,7 @@ def order_pdf(project_id: uuid.UUID, user: CurrentUser, db: DB) -> Response:
     p = owned_project(db, user, project_id)
     order = db.scalar(select(Order).where(Order.project_id == p.id))
     design = (
-        _delivered_design(db, order)
+        delivered_design(db, order)
         if order is not None and order.status == order_status.S.delivered
         else None
     )

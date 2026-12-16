@@ -11,10 +11,10 @@ from app.db.models import Order
 from app.deps import DB, CurrentUser, owned_project
 from app.domain import order_status
 from app.domain.project_status import ProjectStatus as S
-from app.routers.order import _delivered_design
 from app.scene.build import stored_scene
 from app.scene.model import Scene
 from app.schemas import ErrorResponse
+from app.services.order import delivered_design
 from app.services.projects import latest_apartment
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["scene"])
@@ -29,7 +29,7 @@ def project_scene(project_id: uuid.UUID, user: CurrentUser, db: DB) -> Scene:
     p = owned_project(db, user, project_id)
     order = db.scalar(select(Order).where(Order.project_id == p.id))
     design = (
-        _delivered_design(db, order)
+        delivered_design(db, order)
         if order is not None and order.status == order_status.S.delivered
         else None
     )
