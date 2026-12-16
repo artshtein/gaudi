@@ -100,8 +100,10 @@ def match_rooms(expected: ApartmentModel, got: ApartmentModel) -> tuple[float, f
 
 
 def area_error(expected: ApartmentModel, got: ApartmentModel) -> float:
-    a = total_area_m2(expected)
-    return abs(total_area_m2(got) - a) / a if a else 1.0
+    """Сумма площадей с балконами и лоджиями с обеих сторон: распознавание тип помещения
+    не знает (все «other»), иначе верно замкнутый балкон считается ошибкой (R1.2, D-071)."""
+    a = total_area_m2(expected, include_outdoor=True)
+    return abs(total_area_m2(got, include_outdoor=True) - a) / a if a else 1.0
 
 
 def scale_error(found: float, true: float) -> float:

@@ -649,3 +649,52 @@ def test_door_centre_inside_wall_with_partition_near():
     arc = Arc((3000 / K, 1125 / K), 900 / K, 0, 90)
     ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
     assert [(o.type, o.width) for o in ops if o.type != "arch"] == [("door", 900)]
+
+
+# окна: остекление балкона за поперечной стеной (R1.2, задача 2)
+
+
+def _glazing_prims(with_cross: bool = True) -> Prims:
+    """vector-04: наружная стена 400 до боковой стены балкона 300, дальше остекление полосой
+    без заливки (грани y 1993 и 2093, стекло 2043), три створки с импостами 50 мм."""
+    polys = [_rect(5000, 1993, 10975, 2393), _rect(5000, 2393, 5200, 6000)]
+    if with_cross:
+        polys += [_rect(10675, 2393, 10975, 3743), _rect(13748, 1993, 13968, 4573)]
+    segs = [_seg(10975, 1993, 13854, 1993), _seg(10975, 2093, 13854, 2093)]
+    for x0, x1 in ((11075, 11935), (11985, 12844), (12894, 13754)):
+        segs += [_seg(x0, y, x1, y) for y in (1993, 2043, 2093)]  # рама, стекло, рама
+        segs += [_seg(x0, 1993, x0, 2093), _seg(x1, 1993, x1, 2093)]
+    segs += [_seg(10975, 1993, 10975, 2093), _seg(13854, 1993, 13854, 2093)]
+    return Prims(polys=polys, segs=segs, page_w=1190, page_h=842)
+
+
+def test_glazing_beyond_cross_wall_not_extending():
+    prims = _glazing_prims()
+    walls = detect_walls(prims, SCALE)
+    glazing = [w for w in walls if w.a[1] == w.b[1] and abs(w.a[1] - 2043) <= 20]
+    assert glazing and all(abs(w.thickness - 100) <= 20 for w in glazing)
+    ops = detect_openings(prims, walls, SCALE)
+    wins = [o for o in ops if o.type == "window" and o.center[0] > 10975]
+    assert len(wins) == 1 and abs(wins[0].center[1] - 2043) <= 20
+    assert abs(wins[0].width - 2679) <= 60
+    top = [w for w in walls if w.a[1] == w.b[1] and abs(w.a[1] - 2193) <= 20]
+    assert max(max(w.a[0], w.b[0]) for w in top) <= 10975 + 20
+
+
+def test_glazing_without_cross_walls_is_not_wall():
+    """Две параллельные линии без поперечных стен на концах (размерная цепочка, мебель)
+    стеной не становятся."""
+    walls = detect_walls(_glazing_prims(with_cross=False), SCALE)
+    assert not [w for w in walls if w.a[1] == w.b[1] and abs(w.a[1] - 2043) <= 20]
+
+
+def test_corner_window_kept():
+    """Окно у угла между концом линии и поперечной стеной остаётся окном этой линии:
+    поперечная стена за окном, а не между линией и окном."""
+    walls = [
+        WallCand((0, 100), (3000, 100), 200, "fill", 1.0),
+        WallCand((4600, 0), (4600, 3000), 200, "fill", 1.0),
+    ]
+    segs = [_seg(3100, y, 4400, y) for y in (30, 100, 170)]
+    ops = detect_openings(Prims(segs=segs, page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.center[1]) for o in ops] == [("window", 100)]

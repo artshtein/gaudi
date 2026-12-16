@@ -51,6 +51,7 @@ class WallCand:
     thickness: int
     source: Literal["fill", "hatch"]
     confidence: float
+    tag: str = ""  # "glazing": откос остекления (R1.2); такие куски не лесенка
 
 
 def _brightness(c: tuple[float, float, float]) -> float:
@@ -287,7 +288,8 @@ def detect_walls(prims: Prims, scale: Scale) -> list[WallCand]:
         out += [c for c in _strips(*hatch, "hatch") if not _covered(c, out)]
     k = scale.mm_per_pt
     arcs = [((a.center[0] * k, a.center[1] * k), a.radius * k) for a in prims.arcs]
-    return _close_boxes(_grow(_bridge(_merge(_drop_symbols(out, polys)), polys), polys), arcs)
+    out = _close_boxes(_grow(_bridge(_merge(_drop_symbols(out, polys)), polys), polys), arcs)
+    return out + _glazing(prims, k, out)
 
 
 def _owner(pt: Pt, polys: list[list[Pt]]) -> int:
@@ -366,6 +368,149 @@ def _split_one(c: WallCand, polys: list[list[Pt]]) -> list[WallCand]:
             )
         return out
     return []
+
+
+SAME_GAP = 30  # совпадение концов линий
+GLAZING_T = (60, 300)  # остекление балкона: полоса без заливки такой толщины
+GLAZING_MIN = 1000  # и такой длины
+JAMB_REACH = 300  # крайняя рама остекления от поперечной стены не дальше
+
+
+def _glazing(prims: Prims, k: float, walls: list[WallCand]) -> list[WallCand]:
+    """Остекление балкона рисуют полосой без заливки: две грани, внутри стекло и рамы
+    (vector-04: грани y 1993 и 2093, стекло 2043, три створки). Полоса между двумя
+    поперечными стенами, не покрытая стеной и продолжающая наружную стену вровень по
+    грани, становится стеной: два откоса от поперечных стен до крайних рам, разрыв между
+    ними найдёт поиск окон."""
+    segs = [((s.a[0] * k, s.a[1] * k), (s.b[0] * k, s.b[1] * k)) for s in prims.segs]
+    hor = [
+        (a[1], min(a[0], b[0]), max(a[0], b[0]))
+        for a, b in segs
+        if abs(a[1] - b[1]) <= 1 and abs(a[0] - b[0]) >= GLAZING_MIN
+    ]
+    ver = [
+        (a[0], min(a[1], b[1]), max(a[1], b[1]))
+        for a, b in segs
+        if abs(a[0] - b[0]) <= 1 and abs(a[1] - b[1]) >= GLAZING_MIN
+    ]
+    short = [  # всё, что поперёк и вдоль внутри полосы: стекло и рамы
+        (abs(a[1] - b[1]) <= 1, a, b) for a, b in segs
+    ]
+    out: list[WallCand] = []
+    for is_hor, group in ((True, hor), (False, ver)):
+        group = sorted(group)
+        for i, (y0, a0, a1) in enumerate(group):
+            for y1, b0, b1 in group[i + 1 :]:
+                t = y1 - y0
+                if t > GLAZING_T[1]:
+                    break
+                lo, hi = max(a0, b0), min(a1, b1)
+                if t < GLAZING_T[0] or hi - lo < GLAZING_MIN:
+                    continue
+                band = _glazing_band(is_hor, (y0 + y1) / 2, t, lo, hi, short, walls)
+                if band and not any(_same(band[0], o) for o in out):
+                    out += band
+    return out
+
+
+def _same(a: WallCand, b: WallCand) -> bool:
+    return a.a == b.a and a.b == b.b
+
+
+def _glazing_band(
+    hor: bool,
+    axis: float,
+    t: float,
+    lo: float,
+    hi: float,
+    segs: list[tuple[bool, Pt, Pt]],
+    walls: list[WallCand],
+) -> list[WallCand]:
+    def along(p: Pt) -> float:
+        return p[0] if hor else p[1]
+
+    def across(p: Pt) -> float:
+        return p[1] if hor else p[0]
+
+    # стекло: линия вдоль внутри полосы
+    if not any(
+        h == hor
+        and abs(across(a) - axis) < t / 2 - 5
+        and min(along(a), along(b)) >= lo - SAME_GAP
+        and max(along(a), along(b)) <= hi + SAME_GAP
+        and abs(along(a) - along(b)) >= 300
+        for h, a, b in segs
+    ):
+        return []
+
+    def cross_at(x: float) -> float | None:
+        """Ось поперечной стены у конца полосы (None: стены нет)."""
+        for w in walls:
+            if (w.a[1] == w.b[1]) == hor:
+                continue
+            c = w.a[0] if hor else w.a[1]
+            s0, s1 = sorted((w.a[1], w.b[1]) if hor else (w.a[0], w.b[0]))
+            if (
+                c - w.thickness / 2 - TOUCH_MM <= x <= c + w.thickness / 2 + TOUCH_MM
+                and s0 - TOUCH_MM <= axis <= s1 + TOUCH_MM
+            ):
+                return c
+        return None
+
+    def covered() -> bool:
+        """Полоса перекрывается по длине с параллельной стеной: это грани самой стены
+        (с проёмом посередине), а не отдельное остекление."""
+        for w in walls:
+            if (w.a[1] == w.b[1]) != hor:
+                continue
+            c = w.a[1] if hor else w.a[0]
+            s0, s1 = sorted((w.a[0], w.b[0]) if hor else (w.a[1], w.b[1]))
+            if abs(c - axis) < (w.thickness + t) / 2 and min(s1, hi) - max(s0, lo) > SAME_GAP:
+                return True
+        return False
+
+    def flush() -> bool:
+        """Остекление продолжает наружную стену: у конца полосы кончается параллельная
+        стена, и одна её грань вровень с гранью полосы. Мебель у стен комнаты так не стоит."""
+        edges = (axis - t / 2, axis + t / 2)
+        for w in walls:
+            if (w.a[1] == w.b[1]) != hor:
+                continue
+            c = w.a[1] if hor else w.a[0]
+            ends = (w.a[0], w.b[0]) if hor else (w.a[1], w.b[1])
+            faces = (c - w.thickness / 2, c + w.thickness / 2)
+            s0, s1 = sorted(ends)
+            if (
+                any(abs(f - e) <= SAME_GAP for f in faces for e in edges)
+                and any(abs(e - x) <= T_MAX / 2 + TOUCH_MM for e in ends for x in (lo, hi))
+                and min(s1, hi) - max(s0, lo) <= SAME_GAP  # продолжает, а не идёт рядом
+            ):
+                return True
+        return False
+
+    x_lo, x_hi = cross_at(lo), cross_at(hi)
+    if x_lo is None or x_hi is None or covered() or not flush():
+        return []
+    # крайние рамы: поперечные линии во всю толщину полосы ближе JAMB_REACH к концам
+    jambs = sorted(
+        along(a)
+        for h, a, b in segs
+        if h != hor
+        and abs(along(a) - along(b)) <= 1
+        and min(across(a), across(b)) <= axis - t / 2 + 5
+        and max(across(a), across(b)) >= axis + t / 2 - 5
+    )
+    left = min((j for j in jambs if lo + SAME_GAP < j <= lo + JAMB_REACH), default=None)
+    right = max((j for j in jambs if hi - JAMB_REACH <= j < hi - SAME_GAP), default=None)
+    if left is None or right is None or right - left < GLAZING_MIN / 2:
+        return []
+
+    def cand(p: float, q: float) -> WallCand:
+        a = (round(p), round(axis)) if hor else (round(axis), round(p))
+        b = (round(q), round(axis)) if hor else (round(axis), round(q))
+        return WallCand(a, b, round(t), "fill", 0.8, "glazing")
+
+    return [cand(lo, left), cand(right, hi)]
 
 
 def _covered(c: WallCand, others: list[WallCand]) -> bool:

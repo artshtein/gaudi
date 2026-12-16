@@ -53,6 +53,7 @@ class _Line:
     axis: float
     thickness: int
     pieces: list[tuple[int, int, int]]  # (lo, hi, индекс в walls)
+    glazing: bool = False  # все куски откосы остекления (walls._glazing)
 
     def covered(self, t: float) -> bool:
         return any(lo < t < hi for lo, hi, _ in self.pieces)
@@ -79,6 +80,7 @@ def _lines(walls: list[WallCand]) -> list[_Line]:
             out.append(_Line(hor, ax, w.thickness, [(lo, hi, i)]))
     for line in out:
         line.pieces.sort()
+        line.glazing = all(walls[i].tag == "glazing" for _, _, i in line.pieces)
     return out
 
 
@@ -103,9 +105,9 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
             for d in (arc.start_deg, arc.end_deg)
         ]
         # дуга принадлежит стене, у которой центр ближе к грани снаружи или внутри неё
-        # (с точностью SAME_MM, среди
-        # равных та, где проём прошёл проверки). Не прошла, двери нет: на дальнюю стену дуга
-        # не уходит (балконная дверь у торца боковой стены на vector-04, R1.2)
+        # (с точностью SAME_MM, среди равных та, где проём прошёл проверки). Не прошла,
+        # двери нет: на дальнюю стену дуга не уходит (балконная дверь у торца боковой
+        # стены на vector-04, R1.2)
         cands = []
         for line in lines:
             ca, cn = _split(c, line.hor)
@@ -206,7 +208,8 @@ def _edge(cl: list[tuple[float, float, set[int], int]], end: int, tie: Callable)
 def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, float, float, int]]:
     found: list[tuple[_Line, float, float, int]] = []
     for line in lines:
-        ends = [e for p_lo, p_hi, _ in line.pieces for e in (p_lo, p_hi)]
+        his = [p_hi for _, p_hi, _ in line.pieces]
+        los = [p_lo for p_lo, _, _ in line.pieces]
         items: list[tuple[float, float, float]] = []
         for s in prims.segs:
             a = _split((s.a[0] * k, s.a[1] * k), line.hor)
@@ -217,10 +220,15 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
             off = abs(a[1] - line.axis)
             if off > line.thickness / 2 + FACE_GAP:
                 continue
-            # линия по грани: окно, только если ровно закрывает разрыв между кусками
-            if off > line.thickness / 2 - FACE_GAP and not (
-                any(abs(lo - e) <= SAME_MM for e in ends)
-                and any(abs(hi - e) <= SAME_MM for e in ends)
+            # линия по грани: окно, только если ровно закрывает разрыв между кусками.
+            # У остекления по граням идут и рамы створок, и сами грани полосы во всю длину:
+            # годится всё, что не заходит на откосы
+            if line.glazing:
+                if any(min(hi, p_hi) - max(lo, p_lo) > SAME_MM for p_lo, p_hi, _ in line.pieces):
+                    continue
+            elif off > line.thickness / 2 - FACE_GAP and not (
+                any(abs(lo - e) <= SAME_MM for e in his + los)
+                and any(abs(hi - e) <= SAME_MM for e in los + his)
             ):
                 continue
             if hi - lo < WINDOW_MIN or line.covered((lo + hi) / 2):
@@ -234,6 +242,20 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
                 for o in lines
             ):
                 continue
+            # рама ближе к оси соседней параллельной линии и в её пролёте: её окно
+            # (остекление балкона рядом с толстой наружной стеной, vector-04)
+            if any(
+                o is not line
+                and o.hor == line.hor
+                and abs(a[1] - o.axis) < off
+                and abs(a[1] - o.axis) <= o.thickness / 2 + FACE_GAP
+                and min(p[0] for p in o.pieces) - SAME_MM <= lo
+                and hi <= max(p[1] for p in o.pieces) + SAME_MM
+                for o in lines
+            ):
+                continue
+            if _beyond_cross(line, lo, hi, lines):
+                continue  # за поперечной стеной окно чужой линии
             if lo < line.pieces[0][0] - GAP[1] or hi > line.pieces[-1][1] + GAP[1]:
                 continue  # таблица или штамп на той же высоте, что стена
             items.append((lo, hi, a[1]))
@@ -274,6 +296,27 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
             lo, hi = _gap_around(line, lo, hi, lines)
             found.append((line, lo, hi, n))
     return found
+
+
+def _beyond_cross(line: _Line, lo: float, hi: float, lines: list[_Line]) -> bool:
+    """Рама вне пролёта линии, и между концом линии и рамой её пересекает поперечная стена
+    (рамы окна наружной стены за боковой стеной балкона, vector-04)."""
+    s0: float = min(p[0] for p in line.pieces)
+    s1: float = max(p[1] for p in line.pieces)
+    gap: tuple[float, float]
+    if hi <= s0 + SAME_MM:
+        gap = (hi, s0)
+    elif lo >= s1 - SAME_MM:
+        gap = (s1, lo)
+    else:
+        return False
+    reach = line.thickness / 2
+    return any(
+        o.hor != line.hor
+        and gap[0] < o.axis < gap[1]
+        and any(p_lo - reach <= line.axis <= p_hi + reach for p_lo, p_hi, _ in o.pieces)
+        for o in lines
+    )
 
 
 def _overlaps(a: tuple[float, float], b: tuple[float, float]) -> bool:

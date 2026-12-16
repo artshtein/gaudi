@@ -215,6 +215,9 @@ def drop_staircase(
     )
     out = []
     for c in cands:
+        if c.tag:  # откос остекления у косой стены не лесенка
+            out.append(c)
+            continue
         r = _rect(c)
         if r.area == 0:
             out.append(c)
