@@ -31,6 +31,7 @@ CURVE_TURN = 30  # соседние рёбра повёрнуты меньше: 
 T_SAME = 20  # куски одной стены по толщине
 GAP_MIN = 500  # разрыв на оси уже: шов, стена сплошная
 STAIR_SHARE = 0.5  # осевой кусок больше чем наполовину в полосе косой стены: лесенка
+STAIR_NEAR_MM = 1000  # лесенка от сетки на повёрнутом плане не дальше от косой стены
 OBLIQUE_CONF = 0.9
 OBLIQUE_GAP_CONF = 0.5  # на косой стене разрыв (окно, дверь), проём не распознан
 
@@ -192,8 +193,9 @@ def drop_staircase(
     cands: list[WallCand], oblique: list[WallCand], polys: list[list[Pt]] | None = None
 ) -> list[WallCand]:
     """Лесенка от косых стен: осевые куски, больше чем наполовину лежащие в полосе косой
-    стены, и куски из заливки, которые заливкой покрыты меньше чем наполовину (сетка по осям
-    на повёрнутом плане даёт ячейки, где внутри стены только середина)."""
+    стены, и куски из заливки рядом с косой стеной (STAIR_NEAR_MM), которые заливкой покрыты
+    меньше чем наполовину (сетка по осям на повёрнутом плане даёт ячейки, где внутри стены
+    только середина)."""
     if not oblique:
         return cands
     bands = unary_union(
@@ -203,6 +205,14 @@ def drop_staircase(
         ]
     )
     fill = _fill(polys) if polys else None
+    # покрытие заливкой проверяем только у косых стен: вдали законные дотягивания
+    # (_close_boxes через короб, _bridge у утолщения) заливкой покрыты не целиком
+    near = unary_union(
+        [
+            LineString([o.a, o.b]).buffer(o.thickness * 1.5 + STAIR_NEAR_MM, cap_style="flat")
+            for o in oblique
+        ]
+    )
     out = []
     for c in cands:
         r = _rect(c)
@@ -214,6 +224,7 @@ def drop_staircase(
         if (
             fill is not None
             and c.source == "fill"
+            and r.intersects(near)
             and r.intersection(fill).area / r.area < STAIR_SHARE
         ):
             continue

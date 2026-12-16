@@ -164,3 +164,12 @@ def test_rotated_box_closes(deg):
     ]
     obl, rooms = _rooms([_poly(rot(w)) for w in walls])
     assert len(obl) == 4 and len(rooms) == 1
+
+
+def test_far_box_partition_kept():
+    """Перегородка, дотянутая через короб шахты (заливка только на 1700..2700), далеко от
+    косой стены в другом углу листа остаётся: правило покрытия действует только у косых."""
+    part = WallCand((200, 3000), (2700, 3000), 100, "fill", 1.0)
+    fill = [[(1700.0, 2950.0), (2700.0, 2950.0), (2700.0, 3050.0), (1700.0, 3050.0)]]
+    obl = WallCand((5000, 3000), (7800, 200), 200, "fill", 1.0)
+    assert drop_staircase([part], [obl], fill) == [part]
