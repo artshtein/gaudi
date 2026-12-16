@@ -354,3 +354,20 @@ def test_upper_cabinets_corner_module_both_walls():
         assert cover.intersection(strip_a).area == strip_a.area
         assert cover.intersection(strip_b).area == strip_b.area
         assert cover.area == strip_a.area + strip_b.area - strip_a.intersection(strip_b).area
+
+
+def test_upper_corner_with_axis_contour_and_thick_wall():
+    """Контур помещения по осям стен (так строят распознавание и builder): за спинкой
+    перегородка 100, сбоку наружная стена 400, угол на конце t = 0. Шкаф второй стены у
+    наружной стены, а не на открытом конце (ревью)."""
+    from shapely.geometry import box as sbox
+
+    apt = _apt(
+        [((0, 0), (4000, 0), 100, {}), ((0, 0), (0, 4000), 400, {})],
+        rooms=[_room("k", "kitchen", 0, 4000)],
+    )
+    corner = _kitchen_module(200, 50, kind="kitchen_corner")
+    d = _design(furniture=[corner], kitchen=Kitchen(layout="corner"))
+    cover = _footprints([b for b in build_scene(apt, d).boxes if b.kind == "kitchen_upper"])
+    strip_b = sbox(200, 50, 550, 650)
+    assert cover.intersection(strip_b).area == strip_b.area

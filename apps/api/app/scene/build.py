@@ -128,17 +128,19 @@ def _fixed_box(f: Fixed, ceiling: int) -> Box | None:
 
 def _corner_end(f: Furniture, room: Polygon | None) -> int:
     """Отступ вдоль модуля, с которого начинается полоса второй стены углового модуля: тот
-    конец, которым габарит касается стены помещения (без помещения дальний конец)."""
-    ends = (0, f.size.w - UPPER_D_MM)
+    конец, которым габарит касается стены помещения (без помещения дальний конец). Мерим от
+    угла торца у фасада: у стены до контура по осям полтолщины стены, у открытого конца
+    глубина модуля плюс полтолщины стены за спинкой, ничьих нет при любых толщинах (ревью)."""
+    far = f.size.w - UPPER_D_MM
     if room is None:
-        return ends[1]
+        return far
     ring = room.exterior
 
     def gap(t: int) -> float:
-        r = local(f, t, 0, UPPER_D_MM, f.size.d)
+        r = local(f, t, f.size.d - 1, 1, 1)
         return float(ring.distance(SPoint((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)))
 
-    return min(ends, key=lambda t: (gap(t), -t))
+    return 0 if gap(0) < gap(f.size.w - 1) else far
 
 
 def _upper_boxes(apt: ApartmentModel, design: DesignModel, ceiling: int) -> list[Box]:
