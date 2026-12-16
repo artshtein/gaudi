@@ -50,12 +50,25 @@ _PATTERNS = (_INITIALS, _PATRONYMIC, _ROLES, _ADDRESS, _PHONE, _EMAIL, _LONG_NUM
 PAD = 1.5  # пункты вокруг строки
 
 
+def _cp1251(text: str) -> str | None:
+    """Текст в cp1251 под латинским шрифтом PyMuPDF отдаёт как latin-1 (кракозябры
+    «Çàêàç÷èê»). Если таких букв больше половины, возвращает перекодированный текст."""
+    letters = [c for c in text if c.isalpha()]
+    if not letters or sum("\u00c0" <= c <= "\u00ff" for c in letters) * 2 <= len(letters):
+        return None
+    return text.encode("latin-1", "ignore").decode("cp1251", "ignore")
+
+
 def is_personal(text: str) -> bool:
-    """Строка похожа на персональные данные: имя, адрес, телефон, почта, номер договора, ЖК."""
-    t = " ".join(text.split())
-    if _DRAWING_WORDS.match(t):
-        return False
-    return any(r.search(t) for r in _PATTERNS)
+    """Строка похожа на персональные данные: имя, адрес, телефон, почта, номер договора, ЖК.
+    Кракозябры из cp1251 проверяются и в перекодированном виде."""
+    for variant in (text, _cp1251(text)):
+        if variant is None:
+            continue
+        t = " ".join(variant.split())
+        if not _DRAWING_WORDS.match(t) and any(r.search(t) for r in _PATTERNS):
+            return True
+    return False
 
 
 def anonymize_page(
