@@ -2,6 +2,8 @@
 
 1. Размеры: число от 300 до 15000 у размерной линии, параллельной подписи. Медиана отношений
    «число / длина линии», затем привязка к стандартному масштабу, если он рядом.
+   Один-два размера (лист демонтажа, у входной двери «966») принимаются, если каждый сам по
+   себе ложится на один и тот же стандартный масштаб, с уверенностью FEW_DIMS_CONF.
 2. Подпись «1:50» или «М 1:50».
 3. Иначе масштаба нет: план уходит оператору (`scale_unknown`).
 """
@@ -25,6 +27,7 @@ AGREE = 0.03  # пара «согласна» с медианой
 SNAPPED_SHARE = 0.6  # столько размеров согласны с медианой, и она у стандартного масштаба
 SNAPPED_CONF = 0.95
 SNAP = 0.04  # ближе к стандартному масштабу: берём его
+FEW_DIMS_CONF = 0.6
 _RATIO = re.compile(r"(?<!\d)1\s*:\s*(\d{2,3})(?!\d)")
 
 
@@ -108,7 +111,8 @@ def _snap(mm_per_pt: float) -> int | None:
 def find_scale(prims: Prims) -> Scale:
     ratios = []
     for t in prims.texts:
-        if not t.text.isdigit():
+        # isdecimal, а не isdigit: надстрочная «¹» в «м²» для isdigit цифра, а int() падает
+        if not (t.text.isascii() and t.text.isdecimal()):
             continue
         value = int(t.text)
         if not DIM_MIN <= value <= DIM_MAX:
@@ -125,6 +129,11 @@ def find_scale(prims: Prims) -> Scale:
             conf = SNAPPED_CONF if share >= SNAPPED_SHARE else share
             return Scale(MM_PER_PT_1 * n, "dims", conf, n)
         return Scale(med, "dims", share * 0.9)
+    snapped = {_snap(r) for r in ratios}
+    if ratios and len(snapped) == 1 and (n := snapped.pop()) is not None:
+        # размеров мало, но все попали в стандартный масштаб: подписи «1:N» верим меньше,
+        # она бывает чужой (на vector-03 «1:50» при чертеже 1:40)
+        return Scale(MM_PER_PT_1 * n, "dims", FEW_DIMS_CONF, n)
     for t in prims.texts:
         if m := _RATIO.search(t.text):
             n = int(m.group(1))

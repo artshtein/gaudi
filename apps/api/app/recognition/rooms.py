@@ -40,6 +40,7 @@ _WITH_AREA = re.compile(r"^\s*\d{1,3}\s{2,}\d{1,3}[.,]\d{1,2}\s*м")
 _AREA = re.compile(r"^\s*(\d{1,3})[.,](\d{1,2})\s*(?:м²|м2|кв\.?\s*м)?\s*$")
 _TOTAL = re.compile(r"общая площадь|итого|всего", re.I)
 UNLABELED_CONF = 0.5
+COLUMN_TOL = 0.005  # итог столбца экспликации равен сумме строк с точностью округления
 SIDE_MM = 100  # точка проверки стороны стены за гранью
 PARTITION_MAX = 150  # тоньше или равно: перегородка
 FRAME_PT = 4  # рамка или кружок вокруг номера помещения не дальше от подписи
@@ -103,6 +104,30 @@ def declared_area(prims: Prims) -> float | None:
             m = _AREA.match(u.text)
             assert m is not None
             return float(f"{m.group(1)}.{m.group(2)}")
+    return _column_total(prims)
+
+
+def _area_value(text: str) -> float | None:
+    m = _AREA.match(text)
+    return float(f"{m.group(1)}.{m.group(2)}") if m else None
+
+
+def _column_total(prims: Prims) -> float | None:
+    """Итог экспликации без подписи: число с «м²», равное сумме площадей над ним в том же
+    столбце (строка «Итого» бывает пустой)."""
+    for t in prims.texts:
+        if "м" not in t.text or (total := _area_value(t.text)) is None:
+            continue
+        above = [
+            v
+            for u in prims.texts
+            if u is not t
+            and u.bbox[3] <= t.bbox[1] + 1
+            and min(u.bbox[2], t.bbox[2]) - max(u.bbox[0], t.bbox[0]) > 0
+            and (v := _area_value(u.text)) is not None
+        ]
+        if len(above) >= 2 and abs(sum(above) - total) <= COLUMN_TOL * total:
+            return total
     return None
 
 

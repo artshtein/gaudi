@@ -36,3 +36,34 @@ def test_scale_none():
     prims = dataclasses.replace(prims, texts=[Text("Кухня", (10, 10, 40, 20), 0)])
     s = find_scale(prims)
     assert s.source == "none" and s.confidence == 0
+
+
+def test_superscript_digit_ignored():
+    """«¹» и «²» для str.isdigit цифры, а int() на них падает: такой текст не размер."""
+    data, _, scale = synth_pdf("demo-2k-54")
+    prims = extract(data, 0)
+    t = prims.texts[0]
+    prims = dataclasses.replace(prims, texts=[*prims.texts, dataclasses.replace(t, text="¹")])
+    assert find_scale(prims).denominator == scale
+
+
+def _few_dims(keep: int):
+    data, _, scale = synth_pdf("demo-2k-54")
+    prims = extract(data, 0)
+    dims = [t for t in prims.texts if t.text.isdecimal() and 300 <= int(t.text) <= 15000]
+    rest = [t for t in prims.texts if t not in dims and "1:" not in t.text]
+    return dataclasses.replace(prims, texts=rest + dims[:keep]), scale
+
+
+def test_scale_from_single_dim():
+    """Лист демонтажа: один размер у двери, подписи масштаба нет (штамп закрыт)."""
+    prims, scale = _few_dims(1)
+    s = find_scale(prims)
+    assert s.source == "dims" and s.denominator == scale and s.confidence < 0.8
+
+
+def test_single_dim_off_standard_is_none():
+    prims, _ = _few_dims(1)
+    t = prims.texts[-1]
+    odd = dataclasses.replace(t, text=str(round(int(t.text) * 1.1)))
+    assert find_scale(dataclasses.replace(prims, texts=[*prims.texts[:-1], odd])).source == "none"

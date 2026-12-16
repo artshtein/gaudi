@@ -5,8 +5,9 @@ import pytest
 from app.recognition.assemble import Run, _extend
 from app.recognition.metrics import match_rooms
 from app.recognition.openings import _edge, _gap_around, _Line, detect_openings
+from app.recognition.rooms import declared_area
 from app.recognition.scale import MM_PER_PT_1, Scale
-from app.recognition.types import Arc, Poly, Prims, Seg
+from app.recognition.types import Arc, Poly, Prims, Seg, Text
 from app.recognition.walls import (
     WallCand,
     _as_block,
@@ -385,3 +386,21 @@ def test_door_hinge_past_ragged_end_kept():
         WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),
     )
     assert _close_boxes(cands, [((650, 2000), 500)])[1] == cands[1]
+
+
+def _cell(text: str, x: float, y: float) -> Text:
+    return Text(text=text, bbox=(x, y, x + 30, y + 8), angle=0)
+
+
+def test_total_without_label_is_column_sum():
+    """Экспликация vector-04: строка итога без «Итого», только «59,11 м²» под столбцом."""
+    col = ["7,80", "13,68", "13,68", "15,13", "3,30", "2,07", "3,45"]
+    texts = [_cell(v, 700, 100 + 12 * i) for i, v in enumerate(col)]
+    texts.append(_cell("59,11 м²", 698, 100 + 12 * len(col)))
+    assert declared_area(Prims(texts=texts)) == 59.11
+
+
+def test_area_not_column_sum_is_not_total():
+    texts = [_cell("7,80", 700, 100), _cell("13,68", 700, 112), _cell("30,00 м²", 700, 124)]
+    texts.append(_cell("21,48 м²", 900, 124))  # другой столбец
+    assert declared_area(Prims(texts=texts)) is None
