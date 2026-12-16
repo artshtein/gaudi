@@ -684,12 +684,26 @@ SIMPLIFY_MM = 5  # вершины сетки и округления на пря
 
 
 COLUMN_MM = 1000  # круглая колонна или стояк меньше в габарите
+DIAMOND_TOL = 0.02  # вершина ромба круга от середины стороны габарита, доля габарита
 
 
 def _round_symbol(p: list[Pt]) -> bool:
-    """Круг или многоугольник (колонна, стояк) у стены: косые рёбра, но не косая стена."""
+    """Круг или многоугольник (колонна, стояк) у стены: косые рёбра, но не косая стена.
+    Круг PDF это четыре кривые Безье, extract берёт их концы: ромб, вершины которого стоят
+    на серединах сторон габарита. Звено кривого фасада так не выглядит."""
     xs, ys = [x for x, _ in p], [y for _, y in p]
-    if max(xs) - min(xs) >= COLUMN_MM or max(ys) - min(ys) >= COLUMN_MM or len(p) < 6:
+    w, h = max(xs) - min(xs), max(ys) - min(ys)
+    if w >= COLUMN_MM or h >= COLUMN_MM or len(p) < 4:
+        return False
+    if len(p) == 4:
+        cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+        tol = DIAMOND_TOL * max(w, h)
+        return all(
+            (abs(x - cx) <= tol and min(abs(y - min(ys)), abs(y - max(ys))) <= tol)
+            or (abs(y - cy) <= tol and min(abs(x - min(xs)), abs(x - max(xs))) <= tol)
+            for x, y in p
+        )
+    if len(p) < 6:
         return False
     edges = list(zip(p, p[1:] + p[:1], strict=True))
     slanted = 0

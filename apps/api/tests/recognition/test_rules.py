@@ -3,11 +3,12 @@
 import pytest
 
 from app.recognition.assemble import Run, _extend
+from app.recognition.extract import extract
 from app.recognition.metrics import match_rooms
 from app.recognition.openings import _edge, _gap_around, _Line, detect_openings
 from app.recognition.pipeline import recognize_pdf
 from app.recognition.rooms import declared_area
-from app.recognition.scale import MM_PER_PT_1, Scale
+from app.recognition.scale import MM_PER_PT_1, Scale, find_scale
 from app.recognition.types import Arc, Poly, Prims, Seg, Text
 from app.recognition.walls import (
     WallCand,
@@ -510,7 +511,22 @@ def test_straight_wall_of_thin_triangles_not_oblique(step):
 
 
 def test_round_columns_at_wall_ignored():
-    """Круглые колонны 600 мм у стены (каркасный дом) косой стеной не считаются."""
+    """Круглые колонны 600 мм у стены (каркасный дом), нарисованные кривыми PDF: после
+    extract это ромбы, косой стеной они не считаются."""
+    import pymupdf
+
+    data, _, scale = synth_pdf("demo-2k-54")
+    k = MM_PER_PT_1 * scale
+    doc = pymupdf.open("pdf", data)
+    for cx in range(4000, 13000, 1500):  # 6 колонн у внутренней грани верхней стены
+        doc[0].draw_circle((cx / k, 3450 / k), 300 / k, fill=(0.42, 0.42, 0.42), width=0)
+    prims = extract(doc.tobytes(), 0)
+    s = find_scale(prims)
+    assert len(prims.polys[-1].points) == 4  # круг из кривых Безье пришёл ромбом
+    assert oblique_share(wall_polys(prims, s), detect_walls(prims, s)) < 0.01  # без правила 4.6%
+
+
+def test_round_polyline_column_ignored():
     import math
 
     wall = [(0.0, 0.0), (6000.0, 0.0), (6000.0, 200.0), (0.0, 200.0)]
