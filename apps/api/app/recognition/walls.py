@@ -10,7 +10,8 @@
 import itertools
 import math
 from collections import defaultdict
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from shapely.geometry import LineString, Point, Polygon
@@ -52,6 +53,9 @@ class WallCand:
     source: Literal["fill", "hatch"]
     confidence: float
     tag: str = ""  # "glazing": откос остекления (R1.2); такие куски не лесенка
+    # дотянут через короб или узел (_close_boxes, _bridge): заливкой покрыт не целиком
+    # по построению, drop_staircase правило покрытия к нему не применяет (R1.2)
+    extended: bool = False
 
 
 def _brightness(c: tuple[float, float, float]) -> float:
@@ -760,7 +764,7 @@ def _grow(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
                     break
                 step += GROW_STEP
             ends.append((x + sign * step, y) if hor else (x, y + sign * step))
-        out.append(WallCand(ends[0], ends[1], c.thickness, c.source, c.confidence))
+        out.append(replace(c, a=ends[0], b=ends[1]))
     return out
 
 
@@ -787,7 +791,7 @@ def _bridge(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
                     any(_inside((t, c.a[1]) if hor else (c.a[0], t), p) for p in polys) for t in pts
                 )
                 if full or _band_closed(prev, c, cands):
-                    out[-1] = WallCand(prev.a, c.b, prev.thickness, prev.source, prev.confidence)
+                    out[-1] = replace(prev, b=c.b, extended=True)
                     continue
         out.append(c)
     return out
@@ -835,8 +839,11 @@ def _merge(cands: list[WallCand]) -> list[WallCand]:
                 or (c.a[0] == c.b[0] and prev.a[0] == c.a[0] and abs(prev.b[1] - c.a[1]) <= SNAP_MM)
             )
         ):
-            out[-1] = WallCand(
-                prev.a, c.b, c.thickness, c.source, min(prev.confidence, c.confidence)
+            out[-1] = replace(
+                c,
+                a=prev.a,
+                confidence=min(prev.confidence, c.confidence),
+                extended=prev.extended or c.extended,
             )
         else:
             out.append(c)
@@ -862,6 +869,7 @@ def _close_boxes(
         axis = c.a[cross_ax]
         reach = c.thickness / 2
         ends = list(sorted((c.a, c.b)))
+        grown = False
         for n, sign in ((0, -1), (1, 1)):
             e = ends[n][along]
             perp = [o for o in cands if (o.a[1] == o.b[1]) != hor]
@@ -917,7 +925,8 @@ def _close_boxes(
                 p = list(ends[n])
                 p[along] = round(face)
                 ends[n] = (p[0], p[1])
-        out.append(WallCand(ends[0], ends[1], c.thickness, c.source, c.confidence))
+                grown = True
+        out.append(replace(c, a=ends[0], b=ends[1], extended=c.extended or grown))
     return out
 
 
@@ -956,14 +965,19 @@ def _round_symbol(p: list[Pt]) -> bool:
     return slanted >= 0.75 * len(edges)
 
 
-def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
+def oblique_share(
+    polys: list[list[Pt]],
+    cands: list[WallCand],
+    outline: Sequence[tuple[Pt, ...]] = (),
+) -> float:
     """Косые и кривые стены на листе (план R1.1, задача 5): длина рёбер заливки стен,
     отклонённых от осей больше OBLIQUE_DEG, в долях удвоенной длины найденных кусков.
     Считаются только группы заливки, которых касается хотя бы один кусок: условные
     обозначения и отдельные знаки не в счёт. Признак не зависит от того, как сетка по осям
     обошлась с косой стеной (пропустила или взяла лесенкой). Круглые колонны и стояки
-    меньше COLUMN_MM не считаются. Стены из одной штриховки без заливки признак не видит
-    (D-068). На прямых обмерах набора
+    меньше COLUMN_MM не считаются. `outline`: косые линии контура стен из штриховки
+    (hatch.hatch_outline), считаются цепочки, которых касается кусок (R1.2; до того стены
+    из одной штриховки признак не видел, D-068). На прямых обмерах набора
     0-1.4%, лист с одной косой стеной 12%, кривой фасад 12-16% при 8-160 отрезках."""
     # round, а не mitre: у узких треугольников сплошной штриховки mitre оставляет иглы
     shapes = [
@@ -971,7 +985,7 @@ def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
         for p in polys
         if len(p) >= 3 and not _round_symbol(p)
     ]
-    if not shapes or not cands:
+    if not (shapes or outline) or not cands:
         return 0.0
     near = unary_union(
         [
@@ -979,7 +993,7 @@ def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
             for c in cands
         ]
     )
-    fill = unary_union(shapes)
+    fill = unary_union(shapes) if shapes else Polygon()
     # рёбра, которые объясняет найденная косая стена (задача 6), в счёт не идут
     found = [
         (
@@ -990,9 +1004,26 @@ def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
         for c in cands
         if c.a[0] != c.b[0] and c.a[1] != c.b[1]
     ]
+
+    def explained(ax: float, ay: float, bx: float, by: float) -> bool:
+        mid = Point((ax + bx) / 2, (ay + by) / 2)
+        ang = math.atan2(by - ay, bx - ax)
+        return any(
+            line.distance(mid) <= reach and abs(math.sin(ang - a)) < math.sin(math.radians(1))
+            for line, reach, a in found
+        )
+
     slanted = 0.0
+    for chain in _chains(outline):
+        # кресты и косые засечки значков короткие; кривая или косая стена длиннее
+        if sum(math.dist(a, b) for a, b in chain) < CHAIN_MIN_MM:
+            continue
+        if any(near.intersects(LineString(sg)) for sg in chain):
+            slanted += sum(
+                math.dist(a, b) for a, b in chain if not explained(a[0], a[1], b[0], b[1])
+            )
     for g in getattr(fill, "geoms", [fill]):
-        if not g.intersects(near):
+        if g.is_empty or not g.intersects(near):
             continue
         for ring in (g.exterior, *g.interiors):
             pts = list(ring.simplify(SIMPLIFY_MM).coords)
@@ -1000,14 +1031,36 @@ def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
                 deg = math.degrees(math.atan2(abs(by - ay), abs(bx - ax)))
                 if min(deg, 90 - deg) <= OBLIQUE_DEG:
                     continue
-                mid = Point((ax + bx) / 2, (ay + by) / 2)
-                ang = math.atan2(by - ay, bx - ax)
-                if any(
-                    line.distance(mid) <= reach
-                    and abs(math.sin(ang - a)) < math.sin(math.radians(1))
-                    for line, reach, a in found
-                ):
+                if explained(ax, ay, bx, by):
                     continue
                 slanted += math.hypot(bx - ax, by - ay)
     length = unary_union([LineString([c.a, c.b]) for c in cands]).length
     return slanted / (2 * length) if length else 0.0
+
+
+CHAIN_MM = 10  # концы косых линий контура ближе: одна цепочка
+CHAIN_MIN_MM = 600  # цепочка косого контура штриховки короче: значок, а не стена
+
+
+def _chains(segs: Sequence[tuple[Pt, ...]]) -> list[list[tuple[Pt, Pt]]]:
+    """Связные цепочки отрезков по общим концам (с точностью CHAIN_MM)."""
+    parent = list(range(len(segs)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    at: dict[tuple[int, int], int] = {}
+    for i, sg in enumerate(segs):
+        for p in (sg[0], sg[-1]):
+            key = (round(p[0] / CHAIN_MM), round(p[1] / CHAIN_MM))
+            if key in at:
+                parent[find(i)] = find(at[key])
+            else:
+                at[key] = i
+    groups: dict[int, list[tuple[Pt, Pt]]] = defaultdict(list)
+    for i, sg in enumerate(segs):
+        groups[find(i)].append((sg[0], sg[-1]))
+    return list(groups.values())

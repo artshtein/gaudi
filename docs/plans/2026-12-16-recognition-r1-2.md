@@ -106,14 +106,20 @@
 
 ### Задача 4. Долги R1.1
 
-**Файлы:** изменить `app/recognition/walls.py` (`oblique_share`, `_close_boxes`, `_bridge`), `oblique.py` (`drop_staircase`), тест в `test_oblique.py` и `test_rules.py`.
+**Файлы:** изменить `app/recognition/hatch.py` (`hatch_outline`, `_strokes_mask`), `walls.py` (`oblique_share`, `_chains`, поле `WallCand.extended`, `_bridge`, `_close_boxes`, `_grow`, `_merge`), `oblique.py` (`drop_staircase`), `pipeline.py`, тесты в `test_oblique.py`.
 
-- [ ] Тест `test_hatch_only_curved_wall_counted`. Кривая стена только из штриховки, без заливки: признак `oblique_walls` горит. Тест `test_straight_hatch_not_oblique`: прямая стена со штриховкой 45° признак не зажигает.
-- [ ] Тест `test_extended_partition_near_oblique_kept`. Перегородка, дотянутая `_close_boxes` через короб у косой стены (ближе STAIR_NEAR_MM), остаётся.
-- [ ] Реализация:
-  - косые отрезки контура полосы `hatch_grid` идут в `oblique_share` так же, как рёбра заливки; линии штриховки внутри полосы не считаются;
-  - `WallCand` получает поле `extended: bool` (по умолчанию False). Его ставят `_close_boxes` и `_bridge`, а `drop_staircase` такие куски не трогает.
-- [ ] `recog_eval --check`, коммит.
+- [x] Тест `test_hatch_only_curved_wall_counted`: кривая стена из одной штриховки (дуга с выпуклостью 600, 12 отрезков контура). Признак 0.18 при пороге 0.05, без правки 0.
+- [x] Тест `test_straight_hatch_not_oblique`: прямой квадрат из штриховки 45°, признак 0.
+- [x] Тест `test_extended_partition_near_oblique_kept`: дотянутая перегородка у косой стены остаётся, та же без флага выбрасывается.
+- [x] Тест `test_bridge_and_close_boxes_mark_extended`.
+- [x] Реализация.
+  - `hatch.hatch_outline`: косые линии листа, у которых по одну сторону маска штриховки, по другую нет.
+    - Штрихи самой штриховки исключены явно: у торцов маска рваная, и угловой штрих казался контуром.
+    - В `oblique_share` они идут цепочками по общим концам. Считается цепочка длиной от 600 мм, которой касается найденный кусок и которую не объясняет найденная косая стена. Кресты шахт и косые засечки короче, без этого порога vector-01 давал 0.054 вместо 0.014.
+  - Маска и штрихи считаются один раз на лист (`_strokes_mask`): без этого время vector росло на 12%.
+  - `WallCand.extended` ставят `_bridge` и `_close_boxes`, `_grow` и `_merge` его сохраняют (раньше пересоздавали кусок и теряли и `tag`).
+  - `drop_staircase` к дотянутым кускам не применяет правило покрытия заливкой. Правило полосы косой стены (кусок больше чем наполовину в ней) остаётся.
+- [x] `recog_eval --check`: метрики и уверенность без изменений, признак на vector-01..04 тот же (0.014, 0, 0, 0.0003), время 150 мс. Коммит.
 
 ### Задача 5. Закрытие
 

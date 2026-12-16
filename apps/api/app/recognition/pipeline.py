@@ -12,6 +12,7 @@ from app.domain.apartment.model import ApartmentModel
 from app.recognition.assemble import assemble
 from app.recognition.confidence import SCALE_UNKNOWN, score
 from app.recognition.extract import extract
+from app.recognition.hatch import hatch_outline
 from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_walls
 from app.recognition.openings import detect_openings
 from app.recognition.rooms import declared_area, label_rooms
@@ -52,7 +53,7 @@ def recognize_pdf(pdf: bytes, page: int) -> Result:
         fills = wall_polys(prims, scale)
         slanted = oblique_walls(fills, walls)
         walls = drop_staircase(walls, slanted, fills)
-        oblique = oblique_share(fills, walls + slanted)
+        oblique = oblique_share(fills, walls + slanted, hatch_outline(prims, scale))
         skipped = any(o.confidence == OBLIQUE_GAP_CONF for o in slanted)
         tick("oblique")
         openings = detect_openings(prims, walls, scale)

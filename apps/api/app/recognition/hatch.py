@@ -160,6 +160,51 @@ def _outline_edges(mask: np.ndarray, prims: Prims, axis: int) -> set[float]:
     return out
 
 
+OUTLINE_DEG = 2  # линия контура отклоняется от осей больше: косая (walls.OBLIQUE_DEG)
+OUTLINE_SIDE_PX = 6  # маску по сторонам косой линии смотрим на такую глубину
+OUTLINE_MIN_PT = 2  # косая линия контура короче не считается (засечки, стрелки)
+
+
+def hatch_outline(prims: Prims, scale: Scale) -> list[tuple[tuple[float, float], ...]]:
+    """Косые линии контура стен из штриховки, мм: по одну сторону маска, по другую нет.
+    Штрихи внутри полосы маской окружены с обеих сторон и не попадают. Для признака
+    косых стен (walls.oblique_share): кривая стена без заливки иначе не видна (R1.2)."""
+    strokes, mask = _strokes_mask(prims, scale)
+    if mask is None:
+        return []
+    h, w = mask.shape
+    k = scale.mm_per_pt
+    style = {id(s) for s in strokes}
+    out: list[tuple[tuple[float, float], ...]] = []
+    for s in prims.segs:
+        if id(s) in style:  # сами штрихи: у торцов маска рваная, и сторона кажется пустой
+            continue
+        dx, dy = s.b[0] - s.a[0], s.b[1] - s.a[1]
+        n = math.hypot(dx, dy)
+        if n < OUTLINE_MIN_PT:
+            continue
+        deg = math.degrees(math.atan2(abs(dy), abs(dx)))
+        if min(deg, 90 - deg) <= OUTLINE_DEG:
+            continue
+        nx, ny = -dy / n, dx / n
+        hits = 0
+        for t in (0.25, 0.5, 0.75):
+            px, py = s.a[0] + dx * t, s.a[1] + dy * t
+            sides = []
+            for sign in (-1, 1):
+                vals = []
+                for d in range(1, OUTLINE_SIDE_PX + 1):
+                    qx = int((px + sign * nx * d * PX_PT) / PX_PT)
+                    qy = int((py + sign * ny * d * PX_PT) / PX_PT)
+                    if 0 <= qx < w and 0 <= qy < h:
+                        vals.append(bool(mask[qy, qx]))
+                sides.append(sum(vals) / len(vals) if vals else 0.0)
+            hits += int(abs(sides[0] - sides[1]) >= 0.5)
+        if hits >= 2:
+            out.append(((s.a[0] * k, s.a[1] * k), (s.b[0] * k, s.b[1] * k)))
+    return out
+
+
 def _caps(prims: Prims, k: float, axis: int) -> list[tuple[float, float, float, float]]:
     """Торцы кусков стены: короткая линия контура (поперёк оси `axis`: 0 вертикальная),
     оба конца которой лежат на концах параллельных линий контура. Возвращает
@@ -274,14 +319,30 @@ def _refine(vals: list[float], lines: list[float]) -> list[float]:
     return out
 
 
+_last: tuple[Prims, float, list[Seg], np.ndarray] | None = None
+
+
+def _strokes_mask(prims: Prims, scale: Scale) -> tuple[list[Seg], np.ndarray | None]:
+    """Штрихи и маска листа. Маску ждут и сетка, и hatch_outline: запоминаем последний
+    лист (сравнение по объекту, не по id)."""
+    global _last
+    if _last is not None and _last[0] is prims and _last[1] == scale.mm_per_pt:
+        return _last[2], _last[3]
+    strokes = hatch_strokes(prims, scale)
+    if not strokes:
+        return strokes, None
+    mask = _mask(strokes, prims.page_w, prims.page_h, _spacing(strokes))
+    _last = (prims, scale.mm_per_pt, strokes, mask)
+    return strokes, mask
+
+
 def hatch_grid(
     prims: Prims, scale: Scale
 ) -> tuple[list[float], list[float], list[list[bool]]] | None:
     """Сетка в мм и флаги «ячейка внутри стены» для заштрихованных стен или None."""
-    strokes = hatch_strokes(prims, scale)
-    if not strokes:
+    strokes, mask = _strokes_mask(prims, scale)
+    if mask is None:
         return None
-    mask = _mask(strokes, prims.page_w, prims.page_h, _spacing(strokes))
     caps = _hatched_caps(
         (_caps(prims, scale.mm_per_pt, 0), _caps(prims, scale.mm_per_pt, 1)), strokes
     )
