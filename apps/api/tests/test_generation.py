@@ -222,7 +222,7 @@ def test_wall_finish_and_elevation_sheets() -> None:
     numbers = [int(m.group(1)) for t in pages for m in [re.search(r"Лист (\d+) из", t)] if m]
     el_sheets = sorted({int(e.sheet) for e in r.design.elevations})
     tail = numbers[numbers.index(21) :]
-    assert tail == [21, 22, *el_sheets, 29, 30, 31]
+    assert tail == [21, 22, *el_sheets, 29, 30, 31, 32]
     assert el_sheets == list(range(23, 23 + len(el_sheets)))
     ctx = make_context(pkg, r.design)
     _, total = wall_rows(ctx)
@@ -320,16 +320,16 @@ def test_spec_sheet() -> None:
 
 
 def test_site_checks_sheet_and_full_set() -> None:
-    """Лист 31 с пунктами и пояснениями; все листы комплекта кроме 4 без перегородок, «из 31»."""
+    """Лист 31 с пунктами и пояснениями; все листы комплекта кроме 4 без перегородок, «из 32»."""
     r = generate(build_case("demo-2k-54", "family_2kids_cat"), LlmClient(NO_LLM))
     by = _pages_by_sheet(r.pdf)
     page = "".join(by[31].split())
     for c in r.design.site_checks:
         assert "".join(c.split(": ", 1)[1].split())[:40] in page
     assert "Почемутак" in page
-    expected = {1, 2, 3, *range(5, 23), 30, 29, 31}
+    expected = {1, 2, 3, *range(5, 23), 30, 29, 31, 32}
     assert expected <= set(by) and 4 not in by
-    assert all("из 31" in t for t in by.values())
+    assert all("из 32" in t for t in by.values())
 
 
 def test_collages_fallback_and_todo() -> None:
@@ -424,3 +424,40 @@ def test_backsplash_drawn_over_wall_paint() -> None:
         samples.most_common(1)[0][0]
         == concept.material_color(mat, ctx, "#000000").lstrip("#").lower()
     )
+
+
+def test_axonometry_sheet() -> None:
+    """Лист 32: два вида изометрией со стороны входа и с противоположной, подписи и
+    примечание о срезе; лист последний в комплекте, «из 32» на всех листах."""
+    r = generate(build_case("demo-2k-54", "family_2kids_cat"), LlmClient(NO_LLM))
+    by = _pages_by_sheet(r.pdf)
+    assert max(by) == 32
+    page = " ".join(by[32].split())
+    assert "Аксонометрия квартиры" in page
+    assert "Вид со стороны входа" in page and "Вид с противоположной стороны" in page
+    assert "1,5 м" in page and "без масштаба" in page
+    assert not [x for x in r.report["soft"] if x.startswith("Лист 32")]
+    doc = pymupdf.open("pdf", r.pdf)
+    p32 = next(p for p in doc if "Лист 32 из" in p.get_text())
+    assert len(p32.get_drawings()) > 200  # грани видов, не пустой лист
+
+
+def test_axonometry_sheet_empty_apartment() -> None:
+    """Квартира без мебели и оборудования (и вовсе без стен) даёт лист без ошибок."""
+    from app.domain.apartment.model import ApartmentModel
+    from app.generator.context import make_context
+    from app.generator.design import empty_design
+    from app.generator.drawing.sheet import SheetMeta, new_document
+    from app.generator.sheets import axonometry
+
+    pkg = build_case("demo-studio-27", "single_studio")
+    design = empty_design("o", 1, 1, "c")
+    ctx = make_context(pkg, design)
+    ctx.model.fixed = []
+    for model in (ctx.model, ApartmentModel()):
+        ctx.model = model
+        doc = new_document()
+        soft = axonometry.render(doc, ctx, SheetMeta(32, 32, axonometry.TITLE, None, "", "", ""))
+        assert doc.page_count == 1
+        if not model.walls:
+            assert soft and soft[0].startswith("Лист 32")

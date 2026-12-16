@@ -37,8 +37,8 @@ def test_finish_and_order_idempotent(client, make_client):
     assert f["concept"]["slug"] == slug and f["order"] is None
     assert f["sheet_format"] == "A3" and f["total_area_m2"] > 0
     numbers = [s["number"] for s in f["sheets"]]
-    assert numbers[0] == "1" and "31" in numbers and "4" not in numbers  # перегородки не разрешены
-    assert f["sheets_total"] == 30  # 31 лист без плана перегородок
+    assert numbers[0] == "1" and "32" in numbers and "4" not in numbers  # перегородки не разрешены
+    assert f["sheets_total"] == 31  # 32 листа без плана перегородок
     assert any(h["title"] == "Кто живёт" for h in f["highlights"])
 
     first = client.post(f"{API}/projects/{pid}/order")
@@ -213,7 +213,7 @@ def test_sheets_with_partitions():
     from app.domain.sheets import sheets_for, sheets_total
 
     yes = sheets_for({"spaces": {"partitions_allowed": "yes"}})
-    assert "4" in [s["number"] for s in yes] and sheets_total(yes) == 31
+    assert "4" in [s["number"] for s in yes] and sheets_total(yes) == 32
     assert "4" not in [
         s["number"] for s in sheets_for({"spaces": {"partitions_allowed": "furniture_only"}})
     ]
