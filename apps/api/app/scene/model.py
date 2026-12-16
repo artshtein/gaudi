@@ -1,0 +1,60 @@
+"""Схема 3D-сцены. Всё в целых мм: x и z по плану (z = y плана), y вверх, пол на y = 0."""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.domain.apartment.model import Point, RoomType
+
+
+class _M(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Point3(_M):
+    x: int
+    y: int
+    z: int
+
+
+class Box(_M):
+    """Прямоугольная коробка: центр основания (x, z), низ y0, длина w вдоль оси, толщина
+    или глубина d, высота h, угол оси от +x к +z в сотых градуса."""
+
+    kind: Literal["wall", "partition", "furniture"]
+    ref: str = Field(description="id стены или перегородки, тип предмета для мебели")
+    x: int
+    z: int
+    y0: int = 0
+    w: int = Field(gt=0)
+    d: int = Field(gt=0)
+    h: int = Field(gt=0)
+    yaw: int = 0
+
+
+class FloorPoly(_M):
+    room_id: str
+    type: RoomType
+    points: list[Point]
+
+
+class Camera(_M):
+    name: Literal["top", "entrance"]
+    pos: Point3
+    target: Point3
+
+
+class Bounds(_M):
+    x0: int
+    z0: int
+    x1: int
+    z1: int
+
+
+class Scene(_M):
+    boxes: list[Box] = []
+    floors: list[FloorPoly] = []
+    cameras: list[Camera] = []
+    bounds: Bounds
+    ceiling_height: int
+    design_version: int | None = None

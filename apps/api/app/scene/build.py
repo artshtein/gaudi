@@ -1,0 +1,212 @@
+"""ApartmentModel и DesignModel в 3D-сцену (план docs/plans/2026-12-16-viewer3d.md).
+
+Стена режется проёмами на коробки: сплошные куски между проёмами, над проёмом перемычка до
+верха, под окном подоконная часть. Проёмы внахлёст (ошибка распознавания) сливаются.
+Мебель ставится по габариту `generator.checks.footprint` с поворотом предмета."""
+
+import math
+from typing import Literal
+
+from shapely.geometry import LineString, Polygon
+from shapely.geometry import Point as SPoint
+from shapely.ops import unary_union
+
+from app.domain.apartment.model import ApartmentModel, Opening
+from app.generator.checks import footprint
+from app.generator.design import DesignModel
+from app.scene.model import Bounds, Box, Camera, FloorPoly, Point3, Scene
+
+EYE_MM = 1600  # высота глаз для камеры от входа
+LOOK_MM = 1200  # высота точки, куда смотрит камера от входа
+STEP_IN_MM = 600  # камера от входа отступает внутрь прихожей
+PROBE_MM = 300  # за гранью стены ищем помещение по обе стороны двери
+TOP_K = 1.2  # высота камеры сверху от большего размера квартиры
+HALLS = ("hallway", "corridor")
+DOORS = ("door", "balcony_door")
+
+
+def _yaw(dx: float, dy: float) -> int:
+    return round(math.degrees(math.atan2(dy, dx)) * 100) % 36000
+
+
+def _along(
+    a: tuple[int, int], u: tuple[float, float], t0: float, t1: float
+) -> tuple[int, int, int]:
+    """Центр и длина куска [t0, t1] оси стены."""
+    m = (t0 + t1) / 2
+    return round(a[0] + u[0] * m), round(a[1] + u[1] * m), round(t1 - t0)
+
+
+def _merge(spans: list[tuple[float, float, int, int]]) -> list[tuple[float, float, int, int]]:
+    """Проёмы внахлёст сливаются: (t0, t1, низ, верх) с самым низким низом и высоким верхом."""
+    out: list[tuple[float, float, int, int]] = []
+    for s in sorted(spans):
+        if out and s[0] < out[-1][1]:
+            p = out[-1]
+            out[-1] = (p[0], max(p[1], s[1]), min(p[2], s[2]), max(p[3], s[3]))
+        else:
+            out.append(s)
+    return out
+
+
+def _wall_boxes(
+    ref: str,
+    a: tuple[int, int],
+    b: tuple[int, int],
+    t: int,
+    h: int,
+    openings: list[Opening],
+    kind: Literal["wall", "partition"] = "wall",
+) -> list[Box]:
+    length = math.dist(a, b)
+    if length < 1:
+        return []
+    u = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+    yaw = _yaw(b[0] - a[0], b[1] - a[1])
+    spans = _merge(
+        [
+            (
+                max(0.0, float(o.offset)),
+                min(length, float(o.offset + o.width)),
+                o.sill_height if o.type == "window" else 0,
+                min(h, o.sill_height + o.height if o.type == "window" else o.height),
+            )
+            for o in openings
+        ]
+    )
+    spans = [s for s in spans if s[1] - s[0] >= 1]
+    out: list[Box] = []
+
+    def add(t0: float, t1: float, y0: int, y1: int) -> None:
+        x, z, w = _along(a, u, t0, t1)
+        if w >= 1 and y1 - y0 >= 1:
+            out.append(Box(kind=kind, ref=ref, x=x, z=z, y0=y0, w=w, d=t, h=y1 - y0, yaw=yaw))
+
+    cur = 0.0
+    for t0, t1, lo, hi in spans:
+        add(cur, t0, 0, h)
+        add(t0, t1, 0, lo)
+        add(t0, t1, hi, h)
+        cur = max(cur, t1)
+    add(cur, length, 0, h)
+    return out
+
+
+def _bounds(apt: ApartmentModel) -> Bounds:
+    rects = [
+        LineString([(w.start.x, w.start.y), (w.end.x, w.end.y)]).buffer(
+            w.thickness / 2, cap_style="flat"
+        )
+        for w in apt.walls
+        if (w.start.x, w.start.y) != (w.end.x, w.end.y)
+    ] + [Polygon([(p.x, p.y) for p in r.polygon]) for r in apt.rooms]
+    if not rects:
+        return Bounds(x0=0, z0=0, x1=0, z1=0)
+    x0, z0, x1, z1 = unary_union(rects).bounds
+    return Bounds(x0=round(x0), z0=round(z0), x1=round(x1), z1=round(z1))
+
+
+def _entrance(apt: ApartmentModel) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """Входная дверь: в стене прихожей или коридора, по другую сторону нет помещения.
+    Возвращает середину двери на оси и нормаль внутрь квартиры."""
+    polys = [(r.type, Polygon([(p.x, p.y) for p in r.polygon])) for r in apt.rooms]
+    walls = {w.id: w for w in apt.walls}
+    for o in apt.openings:
+        w = walls.get(o.wall_id)
+        if o.type not in DOORS or w is None:
+            continue
+        length = math.dist((w.start.x, w.start.y), (w.end.x, w.end.y))
+        if length < 1:
+            continue
+        ux, uy = (w.end.x - w.start.x) / length, (w.end.y - w.start.y) / length
+        m = o.offset + o.width / 2
+        c = (w.start.x + ux * m, w.start.y + uy * m)
+        reach = w.thickness / 2 + PROBE_MM
+        for nx, ny in ((-uy, ux), (uy, -ux)):
+            inner = SPoint(c[0] + nx * reach, c[1] + ny * reach)
+            outer = SPoint(c[0] - nx * reach, c[1] - ny * reach)
+            if any(t in HALLS and p.contains(inner) for t, p in polys) and not any(
+                p.contains(outer) for _, p in polys
+            ):
+                return c, (nx, ny)
+    return None
+
+
+def _cameras(apt: ApartmentModel, bounds: Bounds) -> list[Camera]:
+    cx, cz = (bounds.x0 + bounds.x1) // 2, (bounds.z0 + bounds.z1) // 2
+    size = max(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0)
+    top = Camera(
+        name="top",
+        pos=Point3(x=cx, y=round(TOP_K * size), z=cz),
+        target=Point3(x=cx, y=0, z=cz),
+    )
+    door = _entrance(apt)
+    if door is not None:
+        (x, z), (nx, nz) = door
+        reach = STEP_IN_MM + max(w.thickness for w in apt.walls) / 2
+        pos = Point3(x=round(x + nx * reach), y=EYE_MM, z=round(z + nz * reach))
+        target = Point3(x=cx, y=LOOK_MM, z=cz)
+    else:
+        rooms = sorted(
+            (Polygon([(p.x, p.y) for p in r.polygon]) for r in apt.rooms),
+            key=lambda p: -p.area,
+        )
+        if rooms:
+            c = rooms[0].representative_point()
+            cx, cz = round(c.x), round(c.y)
+        pos = Point3(x=cx, y=EYE_MM, z=cz)
+        target = Point3(x=cx + 1000, y=LOOK_MM, z=cz)
+    return [top, Camera(name="entrance", pos=pos, target=target)]
+
+
+def build_scene(
+    apartment: ApartmentModel, design: DesignModel | None, design_version: int | None = None
+) -> Scene:
+    ceiling = apartment.meta.ceiling_height
+    by_wall: dict[str, list[Opening]] = {}
+    for o in apartment.openings:
+        by_wall.setdefault(o.wall_id, []).append(o)
+    boxes: list[Box] = []
+    for w in apartment.walls:
+        boxes += _wall_boxes(
+            w.id,
+            (w.start.x, w.start.y),
+            (w.end.x, w.end.y),
+            w.thickness,
+            w.height or ceiling,
+            by_wall.get(w.id, []),
+        )
+    if design is not None:
+        for p in design.partitions:
+            boxes += _wall_boxes(
+                p.id,
+                (p.start.x, p.start.y),
+                (p.end.x, p.end.y),
+                p.thickness,
+                ceiling,
+                [],
+                kind="partition",
+            )
+        for f in design.furniture:
+            r = footprint(f)
+            boxes.append(
+                Box(
+                    kind="furniture",
+                    ref=f.type,
+                    x=(r.x0 + r.x1) // 2,
+                    z=(r.y0 + r.y1) // 2,
+                    w=f.size.w,
+                    d=f.size.d,
+                    h=f.size.h,
+                    yaw=f.rotation * 100,
+                )
+            )
+    bounds = _bounds(apartment)
+    return Scene(
+        boxes=boxes,
+        floors=[FloorPoly(room_id=r.id, type=r.type, points=r.polygon) for r in apartment.rooms],
+        cameras=_cameras(apartment, bounds),
+        bounds=bounds,
+        ceiling_height=ceiling,
+        design_version=design_version if design is not None else None,
+    )
