@@ -5,6 +5,7 @@ import pytest
 from app.recognition.assemble import Run, _extend
 from app.recognition.metrics import match_rooms
 from app.recognition.openings import _edge, _gap_around, _Line, detect_openings
+from app.recognition.pipeline import recognize_pdf
 from app.recognition.rooms import declared_area
 from app.recognition.scale import MM_PER_PT_1, Scale
 from app.recognition.types import Arc, Poly, Prims, Seg, Text
@@ -15,6 +16,7 @@ from app.recognition.walls import (
     _close_boxes,
     _union,
     detect_walls,
+    oblique_share,
     wall_polys,
 )
 from tests.recognition.synth import synth_pdf
@@ -441,3 +443,56 @@ def test_jamb_at_partition_end_is_node():
         WallCand((2700, 0), (2700, 6000), 72, "hatch", 1.0),
     ]
     assert _close_boxes(cands)[1] == cands[1]
+
+
+def _curved_facade_pdf(segments: int = 20) -> bytes:
+    """demo-2k-54 и кривой фасад снаружи правой стены: полуэллипс из коротких залитых отрезков,
+    вынос 1500 мм, толщина 300, концы касаются наружных углов (как эркер на обмере)."""
+    import math
+
+    import pymupdf
+
+    data, _, scale = synth_pdf("demo-2k-54")
+    k = MM_PER_PT_1 * scale
+    doc = pymupdf.open("pdf", data)
+    page = doc[0]
+    x0, y0, y1, bulge, t = 13075, 2850, 9750, 1500, 300
+    inner, outer = [], []
+    for i in range(segments + 1):
+        a = math.pi * i / segments
+        x, y = x0 + bulge * math.sin(a), y0 + (y1 - y0) * (1 - math.cos(a)) / 2
+        nx, ny = (y1 - y0) / 2 * math.sin(a), -bulge * math.cos(a)  # нормаль наружу
+        n = math.hypot(nx, ny)
+        inner.append((x, y))
+        outer.append((x + nx / n * t, y + ny / n * t))
+    for i in range(segments):  # отрезки без зазоров: соседние делят ребро, как в CAD
+        quad = [inner[i], inner[i + 1], outer[i + 1], outer[i], inner[i]]
+        page.draw_polyline([(x / k, y / k) for x, y in quad], fill=(0.42, 0.42, 0.42), width=0)
+    return doc.tobytes()
+
+
+@pytest.mark.parametrize("segments", [20, 80])
+def test_curved_facade_low_confidence(segments):
+    """Кривой фасад не распознан: уверенность ≤ 0.5 и issue `oblique_walls`. При 80 отрезках
+    других ошибок нет, и потолок держит именно этот признак."""
+    r = recognize_pdf(_curved_facade_pdf(segments), 0)
+    assert r.model is not None
+    assert r.confidence <= 0.5
+    assert "oblique_walls" in [i["code"] for i in r.issues]
+
+
+def test_straight_plan_no_oblique_issue():
+    r = recognize_pdf(synth_pdf("demo-2k-54")[0], 0)
+    assert "oblique_walls" not in [i["code"] for i in r.issues] and r.confidence > 0.9
+
+
+def test_oblique_share_counts_slanted_fill_edges():
+    """Косые рёбра заливки, которой касается стена, считаются; прямоугольник и отдельный
+    косой знак (условные обозначения) нет."""
+    wall = [(0.0, 0.0), (4000.0, 0.0), (4000.0, 200.0), (0.0, 200.0)]
+    cand = WallCand((0, 100), (4000, 100), 200, "fill", 1.0)
+    slanted = [(4000.0, 0.0), (4200.0, 0.0), (4600.0, 3000.0), (4400.0, 3000.0)]
+    legend = [(9000.0, 0.0), (9800.0, 600.0), (9800.0, 720.0), (9000.0, 120.0)]
+    assert oblique_share([wall, legend], [cand]) == 0
+    got = oblique_share([wall, slanted, legend], [cand])
+    assert got == pytest.approx(2 * 3027 / (2 * 4000), abs=0.02)

@@ -7,10 +7,14 @@
 концы стен до осей соседних достраивает сборка. Разрывы в куске это проёмы (задача 4).
 """
 
+import itertools
 import math
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Literal
+
+from shapely.geometry import LineString, Polygon
+from shapely.ops import unary_union
 
 from app.recognition.hatch import hatch_grid
 from app.recognition.scale import Scale
@@ -672,3 +676,39 @@ def _close_boxes(
                 ends[n] = (p[0], p[1])
         out.append(WallCand(ends[0], ends[1], c.thickness, c.source, c.confidence))
     return out
+
+
+COVER_MM = 20  # допуск касания заливки и куска: округление граней сетки
+OBLIQUE_DEG = 2  # ребро заливки отклоняется от осей больше: косое
+SIMPLIFY_MM = 5  # вершины сетки и округления на прямом ребре склеиваются
+
+
+def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
+    """Косые и кривые стены на листе (план R1.1, задача 5): длина рёбер заливки стен,
+    отклонённых от осей больше OBLIQUE_DEG, в долях удвоенной длины найденных кусков.
+    Считаются только группы заливки, которых касается хотя бы один кусок: условные
+    обозначения и отдельные знаки не в счёт. Признак не зависит от того, как сетка по осям
+    обошлась с косой стеной (пропустила или взяла лесенкой). На прямых обмерах набора
+    0-1.4%, лист с одной косой стеной 12%, кривой фасад 12-16% при 8-160 отрезках."""
+    shapes = [Polygon(p).buffer(TOUCH_GAP, join_style="mitre") for p in polys if len(p) >= 3]
+    if not shapes or not cands:
+        return 0.0
+    near = unary_union(
+        [
+            LineString([c.a, c.b]).buffer(c.thickness / 2 + COVER_MM, cap_style="square")
+            for c in cands
+        ]
+    )
+    fill = unary_union(shapes)
+    slanted = 0.0
+    for g in getattr(fill, "geoms", [fill]):
+        if not g.intersects(near):
+            continue
+        for ring in (g.exterior, *g.interiors):
+            pts = list(ring.simplify(SIMPLIFY_MM).coords)
+            for (ax, ay), (bx, by) in itertools.pairwise(pts):
+                deg = math.degrees(math.atan2(abs(by - ay), abs(bx - ax)))
+                if min(deg, 90 - deg) > OBLIQUE_DEG:
+                    slanted += math.hypot(bx - ax, by - ay)
+    length = unary_union([LineString([c.a, c.b]) for c in cands]).length
+    return slanted / (2 * length) if length else 0.0

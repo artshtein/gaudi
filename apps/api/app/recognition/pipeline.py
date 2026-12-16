@@ -15,7 +15,7 @@ from app.recognition.extract import extract
 from app.recognition.openings import detect_openings
 from app.recognition.rooms import declared_area, label_rooms
 from app.recognition.scale import find_scale
-from app.recognition.walls import detect_walls
+from app.recognition.walls import detect_walls, oblique_share, wall_polys
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +47,7 @@ def recognize_pdf(pdf: bytes, page: int) -> Result:
         if scale.source == "none":
             return Result(None, 0.0, [dict(SCALE_UNKNOWN)], timings)
         walls = detect_walls(prims, scale)
+        oblique = oblique_share(wall_polys(prims, scale), walls)
         tick("walls")
         openings = detect_openings(prims, walls, scale)
         tick("openings")
@@ -56,7 +57,7 @@ def recognize_pdf(pdf: bytes, page: int) -> Result:
         declared = declared_area(prims)
         model.meta.declared_area_m2 = declared
         tick("rooms")
-        conf, issues = score(model, scale, declared)
+        conf, issues = score(model, scale, declared, oblique)
         tick("confidence")
         frame = (max(1, round(prims.page_w * scale.mm_per_pt)), -shift[0], -shift[1])
         return Result(model, conf, issues, timings, frame)
