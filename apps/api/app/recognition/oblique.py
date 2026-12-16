@@ -205,8 +205,9 @@ def drop_staircase(
         ]
     )
     fill = _fill(polys) if polys else None
-    # покрытие заливкой проверяем только у косых стен: вдали законные дотягивания
-    # (_close_boxes через короб, _bridge у утолщения) заливкой покрыты не целиком
+    # покрытие заливкой проверяем только у косых стен и не у дотянутых кусков
+    # (_close_boxes через короб, _bridge у утолщения, флаг extended): они заливкой
+    # покрыты не целиком по построению
     near = unary_union(
         [
             LineString([o.a, o.b]).buffer(o.thickness * 1.5 + STAIR_NEAR_MM, cap_style="flat")
@@ -215,6 +216,9 @@ def drop_staircase(
     )
     out = []
     for c in cands:
+        if c.tag:  # откос остекления у косой стены не лесенка
+            out.append(c)
+            continue
         r = _rect(c)
         if r.area == 0:
             out.append(c)
@@ -224,6 +228,7 @@ def drop_staircase(
         if (
             fill is not None
             and c.source == "fill"
+            and not c.extended
             and r.intersects(near)
             and r.intersection(fill).area / r.area < STAIR_SHARE
         ):

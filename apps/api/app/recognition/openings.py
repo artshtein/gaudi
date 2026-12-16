@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from app.domain.apartment.model import OpeningType
 from app.recognition.scale import Scale
 from app.recognition.types import Prims
-from app.recognition.walls import AXIS_MM, WallCand, _inside, wall_polys
+from app.recognition.walls import AXIS_MM, BOX_LEN, WallCand, _inside, wall_polys
 
 DOOR_R = (500, 1300)  # входные и балконные двери шире межкомнатных
 GAP = (500, 2500)
@@ -53,6 +53,7 @@ class _Line:
     axis: float
     thickness: int
     pieces: list[tuple[int, int, int]]  # (lo, hi, индекс в walls)
+    glazing: bool = False  # все куски откосы остекления (walls._glazing)
 
     def covered(self, t: float) -> bool:
         return any(lo < t < hi for lo, hi, _ in self.pieces)
@@ -79,6 +80,7 @@ def _lines(walls: list[WallCand]) -> list[_Line]:
             out.append(_Line(hor, ax, w.thickness, [(lo, hi, i)]))
     for line in out:
         line.pieces.sort()
+        line.glazing = all(walls[i].tag == "glazing" for _, _, i in line.pieces)
     return out
 
 
@@ -102,7 +104,11 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
             (c[0] + r * math.cos(math.radians(d)), c[1] + r * math.sin(math.radians(d)))
             for d in (arc.start_deg, arc.end_deg)
         ]
-        best = None
+        # дуга принадлежит стене, у которой центр ближе к грани снаружи или внутри неё
+        # (с точностью SAME_MM, среди равных та, где проём прошёл проверки). Не прошла,
+        # двери нет: на дальнюю стену дуга не уходит (балконная дверь у торца боковой
+        # стены на vector-04, R1.2)
+        cands = []
         for line in lines:
             ca, cn = _split(c, line.hor)
             face = abs(cn - line.axis) - line.thickness / 2
@@ -117,20 +123,22 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
                 continue
             lo, hi = min(ca, along[0][0]), max(ca, along[0][0])
             # дверь у куска своей стены, а не на продолжении чужой оси
-            if not any(
+            ok = any(
                 abs(p_hi - lo) <= FRAME_INSET or abs(p_lo - hi) <= FRAME_INSET
                 for p_lo, p_hi, _ in line.pieces
-            ):
-                continue
-            lo, hi = _gap_around(line, lo, hi, lines, door=True)
-            if line.covered((lo + hi) / 2):
-                continue
-            if best is None or abs(face) < best[0]:
-                hinge = "start" if ca < along[0][0] else "end"
-                side = "+" if across[0][1] > line.axis else "-"
-                best = (abs(face), line, lo, hi, hinge + side)
-        if best is not None:
-            found.append(best[1:])
+            )
+            if ok:
+                lo, hi = _gap_around(line, lo, hi, lines, door=True)
+                ok = not line.covered((lo + hi) / 2)
+            hinge = "start" if ca < along[0][0] else "end"
+            side = "+" if across[0][1] > line.axis else "-"
+            # центр внутри своей стены (петля в коробке посередине) лучший кандидат
+            cands.append((max(face, 0.0), line, lo, hi, hinge + side, ok))
+        if cands:
+            near = min(x[0] for x in cands) + SAME_MM
+            best = min((x for x in cands if x[0] <= near), key=lambda x: (not x[5], x[0]))
+            if best[5]:
+                found.append(best[1:5])
     return found
 
 
@@ -200,7 +208,8 @@ def _edge(cl: list[tuple[float, float, set[int], int]], end: int, tie: Callable)
 def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, float, float, int]]:
     found: list[tuple[_Line, float, float, int]] = []
     for line in lines:
-        ends = [e for p_lo, p_hi, _ in line.pieces for e in (p_lo, p_hi)]
+        his = [p_hi for _, p_hi, _ in line.pieces]
+        los = [p_lo for p_lo, _, _ in line.pieces]
         items: list[tuple[float, float, float]] = []
         for s in prims.segs:
             a = _split((s.a[0] * k, s.a[1] * k), line.hor)
@@ -211,10 +220,15 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
             off = abs(a[1] - line.axis)
             if off > line.thickness / 2 + FACE_GAP:
                 continue
-            # линия по грани: окно, только если ровно закрывает разрыв между кусками
-            if off > line.thickness / 2 - FACE_GAP and not (
-                any(abs(lo - e) <= SAME_MM for e in ends)
-                and any(abs(hi - e) <= SAME_MM for e in ends)
+            # линия по грани: окно, только если ровно закрывает разрыв между кусками.
+            # У остекления по граням идут и рамы створок, и сами грани полосы во всю длину:
+            # годится всё, что не заходит на откосы
+            if line.glazing:
+                if any(min(hi, p_hi) - max(lo, p_lo) > SAME_MM for p_lo, p_hi, _ in line.pieces):
+                    continue
+            elif off > line.thickness / 2 - FACE_GAP and not (
+                any(abs(lo - e) <= SAME_MM for e in his + los)
+                and any(abs(hi - e) <= SAME_MM for e in los + his)
             ):
                 continue
             if hi - lo < WINDOW_MIN or line.covered((lo + hi) / 2):
@@ -228,6 +242,20 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
                 for o in lines
             ):
                 continue
+            # рама ближе к оси соседней параллельной линии и в её пролёте: её окно
+            # (остекление балкона рядом с толстой наружной стеной, vector-04)
+            if any(
+                o is not line
+                and o.hor == line.hor
+                and abs(a[1] - o.axis) < off
+                and abs(a[1] - o.axis) <= o.thickness / 2 + FACE_GAP
+                and min(p[0] for p in o.pieces) - SAME_MM <= lo
+                and hi <= max(p[1] for p in o.pieces) + SAME_MM
+                for o in lines
+            ):
+                continue
+            if _beyond_cross(line, lo, hi, lines):
+                continue  # за поперечной стеной окно чужой линии
             if lo < line.pieces[0][0] - GAP[1] or hi > line.pieces[-1][1] + GAP[1]:
                 continue  # таблица или штамп на той же высоте, что стена
             items.append((lo, hi, a[1]))
@@ -270,6 +298,27 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
     return found
 
 
+def _beyond_cross(line: _Line, lo: float, hi: float, lines: list[_Line]) -> bool:
+    """Рама вне пролёта линии, и между концом линии и рамой её пересекает поперечная стена
+    (рамы окна наружной стены за боковой стеной балкона, vector-04)."""
+    s0: float = min(p[0] for p in line.pieces)
+    s1: float = max(p[1] for p in line.pieces)
+    gap: tuple[float, float]
+    if hi <= s0 + SAME_MM:
+        gap = (hi, s0)
+    elif lo >= s1 - SAME_MM:
+        gap = (s1, lo)
+    else:
+        return False
+    reach = line.thickness / 2
+    return any(
+        o.hor != line.hor
+        and gap[0] < o.axis < gap[1]
+        and any(p_lo - reach <= line.axis <= p_hi + reach for p_lo, p_hi, _ in o.pieces)
+        for o in lines
+    )
+
+
 def _overlaps(a: tuple[float, float], b: tuple[float, float]) -> bool:
     return min(a[1], b[1]) - max(a[0], b[0]) > 0
 
@@ -310,14 +359,24 @@ def _caps(line: _Line, lo: float, hi: float, prims: Prims, k: float) -> tuple[fl
     return (new_lo, new_hi) if new_hi - new_lo >= GAP[0] else (lo, hi)
 
 
-def _corner_gaps(lines: list[_Line]) -> list[tuple[_Line, float, float]]:
+def _corner_gaps(
+    lines: list[_Line], in_fill: Callable[[tuple[float, float]], bool]
+) -> list[tuple[_Line, float, float]]:
     """Разрывы от торца куска до грани поперечной стены, которая пересекает ось куска:
     проём у угла, второй стороной служит сама поперечная стена. Берётся ближайшая
-    поперечная стена за торцом: ближе GAP[0] это узел, дальше ARCH_MAX свободный торец."""
-    out: list[tuple[_Line, float, float]] = []
+    поперечная стена за торцом: ближе GAP[0] это узел, дальше ARCH_MAX свободный торец.
+
+    Торец не свободный (R1.2, vector-04), если:
+    - сбоку от него заливка, и кусок не длиннее BOX_LEN: стенка короба шахты, торец в
+      углу короба;
+    - в него упирается арка у угла поперечной перегородки: торец служит ей откосом."""
+    found: list[tuple[_Line, float, int, _Line, float, float]] = []
     for line in lines:
         reach = line.thickness / 2 + SAME_MM
-        for e, sign in ((line.pieces[0][0], -1), (line.pieces[-1][1], 1)):
+        for piece, e, sign in (
+            (line.pieces[0], line.pieces[0][0], -1),
+            (line.pieces[-1], line.pieces[-1][1], 1),
+        ):
             faces = []
             for cross in lines:
                 if cross.hor == line.hor:
@@ -336,8 +395,24 @@ def _corner_gaps(lines: list[_Line]) -> list[tuple[_Line, float, float]]:
             lo, hi = sorted((e, face))
             if _band_covered(line, lo, hi, lines):
                 continue
-            out.append((line, lo, hi))
-    return out
+            inner = e - sign * SAME_MM  # чуть внутри куска от торца
+            side = line.thickness / 2 + SAME_MM
+            # заливка сбоку гасит арку только у короткой стенки короба (D-066, BOX_LEN):
+            # у длинной перегородки рядом бывает колонна или короб стояков
+            if piece[1] - piece[0] <= BOX_LEN and any(
+                in_fill((inner, line.axis + d) if line.hor else (line.axis + d, inner))
+                for d in (-side, side)
+            ):
+                continue
+            found.append((line, e, sign, cross, lo, hi))
+    return [
+        (line, lo, hi)
+        for line, e, _, _, lo, hi in found
+        if not any(
+            cross is line and abs(other.axis - e) <= other.thickness / 2 + CAP_MM
+            for other, _, _, cross, _, _ in found
+        )
+    ]
 
 
 def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[OpeningCand]:
@@ -359,14 +434,18 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
 
     polys: list[list[tuple[float, float]]] | None = None
 
-    def filled(line: _Line, lo: float, hi: float) -> bool:
-        """Разрыв закрыт заливкой (блок шахты в стене): не проём. Контуры считаются один
-        раз и только когда есть кандидат в арки."""
+    def in_fill(p: tuple[float, float]) -> bool:
+        """Точка в заливке стены. Контуры считаются один раз и только когда есть
+        кандидат в арки."""
         nonlocal polys
         if polys is None:
             polys = wall_polys(prims, scale)
+        return any(_inside(p, q) for q in polys)
+
+    def filled(line: _Line, lo: float, hi: float) -> bool:
+        """Разрыв закрыт заливкой (блок шахты в стене): не проём."""
         mid = _point(line, (lo + hi) / 2)
-        return any(_inside(mid, p) for p in polys)
+        return in_fill((mid[0], mid[1]))
 
     windows = _windows(prims, lines, k)
     for line, lo, hi, hint in _doors(prims, lines, k):
@@ -402,7 +481,7 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
             ):
                 continue
             add("arch", line, *_caps(line, a_hi, b_lo, prims, k), "")
-    for line, lo, hi in _corner_gaps(lines):
+    for line, lo, hi in _corner_gaps(lines, in_fill):
         if not any(_overlaps((lo, hi), t) for t in taken[id(line)]) and not filled(line, lo, hi):
             add("arch", line, *_caps(line, lo, hi, prims, k), "")
     return out

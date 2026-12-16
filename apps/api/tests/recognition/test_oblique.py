@@ -1,5 +1,6 @@
 """Распознавание R1.1, задача 6: прямые косые стены (D-069)."""
 
+import itertools
 import math
 
 import pytest
@@ -173,3 +174,129 @@ def test_far_box_partition_kept():
     fill = [[(1700.0, 2950.0), (2700.0, 2950.0), (2700.0, 3050.0), (1700.0, 3050.0)]]
     obl = WallCand((5000, 3000), (7800, 200), 200, "fill", 1.0)
     assert drop_staircase([part], [obl], fill) == [part]
+
+
+def test_extended_partition_near_oblique_kept():
+    """Перегородка, дотянутая через короб шахты (`_close_boxes`, extended), у косой стены
+    ближе STAIR_NEAR_MM остаётся: заливкой она покрыта не целиком по построению."""
+    part = WallCand((200, 3000), (2700, 3000), 100, "fill", 1.0, extended=True)
+    fill = [[(1700.0, 2950.0), (2700.0, 2950.0), (2700.0, 3050.0), (1700.0, 3050.0)]]
+    obl = WallCand((3000, 3600), (5800, 800), 200, "fill", 1.0)
+    assert drop_staircase([part], [obl], fill) == [part]
+    plain = WallCand((200, 3000), (2700, 3000), 100, "fill", 1.0)
+    assert drop_staircase([plain], [obl], fill) == []
+
+
+def test_bridge_and_close_boxes_mark_extended():
+    from app.recognition.walls import _bridge, _close_boxes
+
+    a = WallCand((0, 100), (2000, 100), 200, "fill", 1.0)
+    b = WallCand((2500, 100), (5000, 100), 200, "fill", 1.0)
+    filled = [[(0.0, 0.0), (5000.0, 0.0), (5000.0, 200.0), (0.0, 200.0)]]
+    (joined,) = _bridge([a, b], filled)
+    assert joined.extended and joined.b == (5000, 100)
+    # торец перегородки, короб из двух стенок у пролёта, поперечная стена: дотягивается
+    part = WallCand((0, 1000), (2000, 1000), 100, "fill", 1.0)
+    cross = WallCand((3100, 0), (3100, 3000), 200, "fill", 1.0)
+    box = [WallCand((2300, 1050), (2300, 1600), 60, "fill", 1.0)]
+    box += [WallCand((2700, 1050), (2700, 1600), 60, "fill", 1.0)]
+    out = _close_boxes([part, cross, *box])
+    assert out[0].b == (3000, 1000) and out[0].extended
+    assert not out[1].extended
+
+
+def _hatch_strip(pts_out, pts_in, pen: float = 0.35) -> list:
+    """Стена белой штриховкой: контур из двух ломаных и штрихи под 45° между ними."""
+    from app.recognition.types import Seg
+
+    def seg(a, b, w=0.18):
+        return Seg((a[0] / K, a[1] / K), (b[0] / K, b[1] / K), w, (0.0, 0.0, 0.0))
+
+    segs = [seg(a, b, pen) for a, b in itertools.pairwise(pts_out)]
+    segs += [seg(a, b, pen) for a, b in itertools.pairwise(pts_in)]
+    segs += [seg(pts_out[0], pts_in[0], pen), seg(pts_out[-1], pts_in[-1], pen)]
+    return segs
+
+
+def _hatch_fill(x0, y0, x1, y1) -> list:
+    """Штрихи под 45° по сетке x + y = 180·n внутри прямоугольника."""
+    from app.recognition.types import Seg
+
+    out = []
+    for n in range(int((x0 + y0) // 180), int((x1 + y1) // 180) + 2):
+        c = 180 * n
+        xa, xb = max(x0, c - y1), min(x1, c - y0)
+        if xb - xa > 10:
+            out.append(Seg((xa / K, (c - xa) / K), (xb / K, (c - xb) / K), 0.18, (0.0, 0.0, 0.0)))
+    return out
+
+
+def _hatch_plan(curved: bool, bulge_mm: float = 600, pen: float = 0.35) -> Prims:
+    """Квадрат 6000 из штриховки без заливки, стены 200. С curved правая стена дугой
+    (выпуклость 600, 12 отрезков контура), штрихи по ней под 45° между гранями."""
+    from app.recognition.types import Seg
+
+    segs: list[Seg] = []
+    rects = [(0, 0, 6000, 200), (0, 200, 200, 5800), (0, 5800, 6000, 6000)]
+    if not curved:
+        rects.append((5800, 200, 6000, 5800))
+    for x0, y0, x1, y1 in rects:
+        segs += _hatch_strip([(x0, y0), (x1, y0), (x1, y1)], [(x0, y0), (x0, y1), (x1, y1)], pen)
+        segs += _hatch_fill(x0, y0, x1, y1)
+    if curved:
+        n = 12
+        out_pts, in_pts = [], []
+        for i in range(n + 1):
+            y = 200 + 5600 * i / n
+            bulge = bulge_mm * math.sin(math.pi * i / n)
+            out_pts.append((6000 + bulge, y))
+            in_pts.append((5800 + bulge, y))
+        segs += _hatch_strip(out_pts, in_pts, pen)
+        # штрихи общей сетки x + y = 180·n, срезанные полосой дуги, как у ArchiCAD
+        from shapely.geometry import LineString, Polygon
+
+        band = Polygon(out_pts + in_pts[::-1])
+        x_max = 6000 + bulge_mm + 10
+        for m in range(5800 // 180, int((x_max + 5800) // 180) + 2):
+            c = 180 * m
+            cut = band.intersection(LineString([(c - 6000, 6000), (c, 0)]))
+            for part in getattr(cut, "geoms", [cut]):
+                if part.length > 10:
+                    (ax, ay), (bx, by) = part.coords[0], part.coords[-1]
+                    segs.append(Seg((ax / K, ay / K), (bx / K, by / K), 0.18, (0.0, 0.0, 0.0)))
+    return Prims(segs=segs, page_w=842, page_h=595)
+
+
+@pytest.mark.parametrize(("bulge", "pen"), [(600, 0.35), (1500, 0.35), (1500, 0.18)])
+def test_hatch_only_curved_wall_counted(bulge, pen):
+    """Кривая стена из одной штриховки, без заливки: признак oblique_walls горит. С пером
+    штриха (0.18, как у автора vector-04) концы дуги под 30-60° попадают в группу штрихов:
+    они только связывают цепочку, но не рвут её."""
+    from app.recognition.confidence import OBLIQUE_TOL
+    from app.recognition.hatch import hatch_outline
+
+    prims = _hatch_plan(curved=True, bulge_mm=bulge, pen=pen)
+    cands = detect_walls(prims, SCALE)
+    share = oblique_share(wall_polys(prims, SCALE), cands, hatch_outline(prims, SCALE))
+    assert share > OBLIQUE_TOL
+
+
+def test_straight_hatch_not_oblique():
+    """Прямая стена со штриховкой 45°: штрихи внутри полосы признак не зажигают."""
+    from app.recognition.hatch import hatch_outline
+
+    prims = _hatch_plan(curved=False)
+    cands = detect_walls(prims, SCALE)
+    assert oblique_share(wall_polys(prims, SCALE), cands, hatch_outline(prims, SCALE)) < 0.01
+
+
+def test_stroke_style_outline_links_chain():
+    """Отрезок контура пером штриха связывает цепочку, но в длину не идёт: дуга, чей
+    конец у прямой стены нарисован тем же пером, что штрих, признак не теряет."""
+    wall = WallCand((0, 100), (6000, 100), 200, "fill", 1.0)
+    link = ((6000.0, 200.0), (6300.0, 500.0), False)  # перо штриха у примыкания
+    pts = [(6300.0 + 100 * i, 500.0 + 400 * i) for i in range(6)]
+    arc = [(a, b, True) for a, b in itertools.pairwise(pts)]
+    share = oblique_share([], [wall], [link, *arc])
+    assert share == pytest.approx(5 * math.hypot(100, 400) / (2 * 6000), rel=0.01)
+    assert oblique_share([], [wall], arc) == 0  # без связки цепочка не касается стены

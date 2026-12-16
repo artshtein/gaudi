@@ -10,7 +10,8 @@
 import itertools
 import math
 from collections import defaultdict
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from shapely.geometry import LineString, Point, Polygon
@@ -51,6 +52,10 @@ class WallCand:
     thickness: int
     source: Literal["fill", "hatch"]
     confidence: float
+    tag: str = ""  # "glazing": откос остекления (R1.2); такие куски не лесенка
+    # дотянут через короб или узел (_close_boxes, _bridge): заливкой покрыт не целиком
+    # по построению, drop_staircase правило покрытия к нему не применяет (R1.2)
+    extended: bool = False
 
 
 def _brightness(c: tuple[float, float, float]) -> float:
@@ -282,12 +287,257 @@ def detect_walls(prims: Prims, scale: Scale) -> list[WallCand]:
     if polys:
         xs = _snap([x for p in polys for x, _ in p])
         ys = _snap([y for p in polys for _, y in p])
-        out = _strips(xs, ys, _cells_inside(xs, ys, polys), "fill")
+        out = _split_mixed(_strips(xs, ys, _cells_inside(xs, ys, polys), "fill"), polys)
     if (hatch := hatch_grid(prims, scale)) is not None:
         out += [c for c in _strips(*hatch, "hatch") if not _covered(c, out)]
     k = scale.mm_per_pt
     arcs = [((a.center[0] * k, a.center[1] * k), a.radius * k) for a in prims.arcs]
-    return _close_boxes(_grow(_bridge(_merge(_drop_symbols(out, polys)), polys), polys), arcs)
+    out = _close_boxes(_grow(_bridge(_merge(_drop_symbols(out, polys)), polys), polys), arcs)
+    return out + _glazing(prims, k, out)
+
+
+def _owner(pt: Pt, polys: list[list[Pt]]) -> int:
+    return next((k for k, p in enumerate(polys) if _inside(pt, p)), -1)
+
+
+def _split_mixed(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
+    """Полоса из двух заливок вплотную (перегородка 90 и стена 300 на vector-04) сетка видит
+    одной толщиной 390. Если одна заливка уходит за торец полосы, а другая нет, это разные
+    стены: полоса делится по их границе. Стена с облицовкой одной длины не делится."""
+    out: list[WallCand] = []
+    for c in cands:
+        parts = _split_one(c, polys)
+        out += parts if parts else [c]
+    return out
+
+
+CUT_PROBE = 5  # владелец заливки по обе стороны среза смотрим так близко к нему
+
+
+def _split_one(c: WallCand, polys: list[list[Pt]]) -> list[WallCand]:
+    hor = c.a[1] == c.b[1]
+    ax = 1 if hor else 0  # поперёк полосы
+    lo, hi = sorted((c.a[1 - ax], c.b[1 - ax]))
+    c0, c1 = c.a[ax] - c.thickness / 2, c.a[ax] + c.thickness / 2
+    mid = (lo + hi) / 2
+    tail = T_MAX + TOUCH_MM  # заливка за торцом дальше: самостоятельная стена, а не слой
+
+    def at(across: float, along: float) -> Pt:
+        return (along, across) if hor else (across, along)
+
+    # срез только по вершинам заливок, которые сами лежат на полосе
+    near = [
+        p
+        for p in polys
+        if min(q[ax] for q in p) < c1
+        and max(q[ax] for q in p) > c0
+        and min(q[1 - ax] for q in p) < hi
+        and max(q[1 - ax] for q in p) > lo
+    ]
+    cuts = sorted({q[ax] for p in near for q in p if c0 + T_MIN <= q[ax] <= c1 - T_MIN})
+    for cut in cuts:
+        k0, k1 = _owner(at((c0 + cut) / 2, mid), near), _owner(at((cut + c1) / 2, mid), near)
+        if k0 < 0 or k1 < 0 or k0 == k1:
+            continue
+        if (
+            _owner(at(cut - CUT_PROBE, mid), near) != k0
+            or _owner(at(cut + CUT_PROBE, mid), near) != k1
+        ):
+            continue  # вершина не на границе двух заливок
+        # заливка продолжается по оси своей части за торец: перегородка 90 на vector-04
+        # идёт дальше на 3390 мм. Утеплитель, огибающий угол, дальше толщины стены не уходит
+        tails = []
+        for k, (a0, a1) in ((k0, (c0, cut)), (k1, (cut, c1))):
+            axis = (a0 + a1) / 2
+            tails.append(
+                (
+                    _inside(at(axis, lo - tail), near[k]),
+                    _inside(at(axis, hi + tail), near[k]),
+                )
+            )
+        if tails[0] == tails[1]:
+            continue
+        out = []
+        for a0, a1 in ((c0, cut), (cut, c1)):
+            axis = (a0 + a1) / 2
+            pa, pb = at(axis, lo), at(axis, hi)
+            out.append(
+                WallCand(
+                    (round(pa[0]), round(pa[1])),
+                    (round(pb[0]), round(pb[1])),
+                    round(a1 - a0),
+                    c.source,
+                    c.confidence,
+                )
+            )
+        return out
+    return []
+
+
+SAME_GAP = 30  # совпадение концов линий
+GLAZING_T = (60, 300)  # остекление балкона: полоса без заливки такой толщины
+GLAZING_MIN = 1000  # и такой длины
+JAMB_REACH = 300  # крайняя рама остекления от поперечной стены не дальше
+
+
+def _glazing(prims: Prims, k: float, walls: list[WallCand]) -> list[WallCand]:
+    """Остекление балкона рисуют полосой без заливки: две грани, внутри стекло и рамы
+    (vector-04: грани y 1993 и 2093, стекло 2043, три створки). Полоса между двумя
+    поперечными стенами, не покрытая стеной, продолжающая наружную стену вровень по
+    грани и открытая наружу с одной стороны, становится стеной: два откоса от поперечных
+    стен до крайних рам, разрыв между ними найдёт поиск окон."""
+    segs = [((s.a[0] * k, s.a[1] * k), (s.b[0] * k, s.b[1] * k)) for s in prims.segs]
+    hor = [
+        (a[1], min(a[0], b[0]), max(a[0], b[0]))
+        for a, b in segs
+        if abs(a[1] - b[1]) <= 1 and abs(a[0] - b[0]) >= GLAZING_MIN
+    ]
+    ver = [
+        (a[0], min(a[1], b[1]), max(a[1], b[1]))
+        for a, b in segs
+        if abs(a[0] - b[0]) <= 1 and abs(a[1] - b[1]) >= GLAZING_MIN
+    ]
+    short = [  # всё, что поперёк и вдоль внутри полосы: стекло и рамы
+        (abs(a[1] - b[1]) <= 1, a, b) for a, b in segs
+    ]
+    out: list[WallCand] = []
+    for is_hor, group in ((True, hor), (False, ver)):
+        group = sorted(group)
+        for i, (y0, a0, a1) in enumerate(group):
+            for y1, b0, b1 in group[i + 1 :]:
+                t = y1 - y0
+                if t > GLAZING_T[1]:
+                    break
+                lo, hi = max(a0, b0), min(a1, b1)
+                if t < GLAZING_T[0] or hi - lo < GLAZING_MIN:
+                    continue
+                band = _glazing_band(is_hor, (y0 + y1) / 2, t, lo, hi, short, walls)
+                if band and not any(_same(band[0], o) for o in out):
+                    out += band
+    return out
+
+
+def glazing_points(walls: list[WallCand]) -> list[tuple[float, float]]:
+    """Середины откосов остекления, мм листа: по ним rooms.label_rooms узнаёт балкон
+    без подписи."""
+    return [((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2) for w in walls if w.tag == "glazing"]
+
+
+def _same(a: WallCand, b: WallCand) -> bool:
+    return a.a == b.a and a.b == b.b
+
+
+def _glazing_band(
+    hor: bool,
+    axis: float,
+    t: float,
+    lo: float,
+    hi: float,
+    segs: list[tuple[bool, Pt, Pt]],
+    walls: list[WallCand],
+) -> list[WallCand]:
+    def along(p: Pt) -> float:
+        return p[0] if hor else p[1]
+
+    def across(p: Pt) -> float:
+        return p[1] if hor else p[0]
+
+    # стекло: линия вдоль внутри полосы
+    if not any(
+        h == hor
+        and abs(across(a) - axis) < t / 2 - 5
+        and min(along(a), along(b)) >= lo - SAME_GAP
+        and max(along(a), along(b)) <= hi + SAME_GAP
+        and abs(along(a) - along(b)) >= 300
+        for h, a, b in segs
+    ):
+        return []
+
+    def cross_at(x: float) -> float | None:
+        """Ось поперечной стены у конца полосы (None: стены нет). По пролёту допуск в
+        полтолщины стены: у штриховки ячейка угла не входит ни в одну полосу, и
+        поперечная стена начинается от грани соседней, а не от угла (ревью ветки)."""
+        reach = T_MAX / 2 + TOUCH_MM
+        for w in walls:
+            if (w.a[1] == w.b[1]) == hor:
+                continue
+            c = w.a[0] if hor else w.a[1]
+            s0, s1 = sorted((w.a[1], w.b[1]) if hor else (w.a[0], w.b[0]))
+            if (
+                c - w.thickness / 2 - TOUCH_MM <= x <= c + w.thickness / 2 + TOUCH_MM
+                and s0 - reach <= axis <= s1 + reach
+            ):
+                return c
+        return None
+
+    def covered() -> bool:
+        """Полоса перекрывается по длине с параллельной стеной: это грани самой стены
+        (с проёмом посередине), а не отдельное остекление."""
+        for w in walls:
+            if (w.a[1] == w.b[1]) != hor:
+                continue
+            c = w.a[1] if hor else w.a[0]
+            s0, s1 = sorted((w.a[0], w.b[0]) if hor else (w.a[1], w.b[1]))
+            if abs(c - axis) < (w.thickness + t) / 2 and min(s1, hi) - max(s0, lo) > SAME_GAP:
+                return True
+        return False
+
+    def flush() -> bool:
+        """Остекление продолжает наружную стену: у конца полосы кончается параллельная
+        стена, и одна её грань вровень с гранью полосы. Мебель у стен комнаты так не стоит."""
+        edges = (axis - t / 2, axis + t / 2)
+        for w in walls:
+            if (w.a[1] == w.b[1]) != hor:
+                continue
+            c = w.a[1] if hor else w.a[0]
+            ends = (w.a[0], w.b[0]) if hor else (w.a[1], w.b[1])
+            faces = (c - w.thickness / 2, c + w.thickness / 2)
+            s0, s1 = sorted(ends)
+            if (
+                any(abs(f - e) <= SAME_GAP for f in faces for e in edges)
+                and any(abs(e - x) <= T_MAX / 2 + TOUCH_MM for e in ends for x in (lo, hi))
+                and min(s1, hi) - max(s0, lo) <= SAME_GAP  # продолжает, а не идёт рядом
+            ):
+                return True
+        return False
+
+    def open_side() -> bool:
+        """С одной стороны полосы снаружи: по нормали из середины нет стены. У балкона
+        и лоджии так, у ниши со шкафом в перегородке стены с обеих сторон."""
+        m = (lo + hi) / 2
+        hit = [False, False]
+        for w in walls:
+            if (w.a[1] == w.b[1]) != hor:
+                continue
+            c = w.a[1] if hor else w.a[0]
+            s0, s1 = sorted((w.a[0], w.b[0]) if hor else (w.a[1], w.b[1]))
+            if s0 <= m <= s1 and abs(c - axis) > (w.thickness + t) / 2:
+                hit[c > axis] = True
+        return not all(hit)
+
+    x_lo, x_hi = cross_at(lo), cross_at(hi)
+    if x_lo is None or x_hi is None or covered() or not flush() or not open_side():
+        return []
+    # крайние рамы: поперечные линии во всю толщину полосы ближе JAMB_REACH к концам
+    jambs = sorted(
+        along(a)
+        for h, a, b in segs
+        if h != hor
+        and abs(along(a) - along(b)) <= 1
+        and min(across(a), across(b)) <= axis - t / 2 + 5
+        and max(across(a), across(b)) >= axis + t / 2 - 5
+    )
+    left = min((j for j in jambs if lo + SAME_GAP < j <= lo + JAMB_REACH), default=None)
+    right = max((j for j in jambs if hi - JAMB_REACH <= j < hi - SAME_GAP), default=None)
+    if left is None or right is None or right - left < GLAZING_MIN / 2:
+        return []
+
+    def cand(p: float, q: float) -> WallCand:
+        a = (round(p), round(axis)) if hor else (round(axis), round(p))
+        b = (round(q), round(axis)) if hor else (round(axis), round(q))
+        return WallCand(a, b, round(t), "fill", 0.8, "glazing")
+
+    return [cand(lo, left), cand(right, hi)]
 
 
 def _covered(c: WallCand, others: list[WallCand]) -> bool:
@@ -517,7 +767,7 @@ def _grow(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
                     break
                 step += GROW_STEP
             ends.append((x + sign * step, y) if hor else (x, y + sign * step))
-        out.append(WallCand(ends[0], ends[1], c.thickness, c.source, c.confidence))
+        out.append(replace(c, a=ends[0], b=ends[1]))
     return out
 
 
@@ -544,7 +794,7 @@ def _bridge(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
                     any(_inside((t, c.a[1]) if hor else (c.a[0], t), p) for p in polys) for t in pts
                 )
                 if full or _band_closed(prev, c, cands):
-                    out[-1] = WallCand(prev.a, c.b, prev.thickness, prev.source, prev.confidence)
+                    out[-1] = replace(prev, b=c.b, extended=True)
                     continue
         out.append(c)
     return out
@@ -592,8 +842,11 @@ def _merge(cands: list[WallCand]) -> list[WallCand]:
                 or (c.a[0] == c.b[0] and prev.a[0] == c.a[0] and abs(prev.b[1] - c.a[1]) <= SNAP_MM)
             )
         ):
-            out[-1] = WallCand(
-                prev.a, c.b, c.thickness, c.source, min(prev.confidence, c.confidence)
+            out[-1] = replace(
+                c,
+                a=prev.a,
+                confidence=min(prev.confidence, c.confidence),
+                extended=prev.extended or c.extended,
             )
         else:
             out.append(c)
@@ -619,6 +872,7 @@ def _close_boxes(
         axis = c.a[cross_ax]
         reach = c.thickness / 2
         ends = list(sorted((c.a, c.b)))
+        grown = False
         for n, sign in ((0, -1), (1, 1)):
             e = ends[n][along]
             perp = [o for o in cands if (o.a[1] == o.b[1]) != hor]
@@ -674,7 +928,8 @@ def _close_boxes(
                 p = list(ends[n])
                 p[along] = round(face)
                 ends[n] = (p[0], p[1])
-        out.append(WallCand(ends[0], ends[1], c.thickness, c.source, c.confidence))
+                grown = True
+        out.append(replace(c, a=ends[0], b=ends[1], extended=c.extended or grown))
     return out
 
 
@@ -713,22 +968,27 @@ def _round_symbol(p: list[Pt]) -> bool:
     return slanted >= 0.75 * len(edges)
 
 
-def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
+def oblique_share(
+    polys: list[list[Pt]],
+    cands: list[WallCand],
+    outline: Sequence[tuple[Pt, Pt, bool]] = (),
+) -> float:
     """Косые и кривые стены на листе (план R1.1, задача 5): длина рёбер заливки стен,
     отклонённых от осей больше OBLIQUE_DEG, в долях удвоенной длины найденных кусков.
     Считаются только группы заливки, которых касается хотя бы один кусок: условные
     обозначения и отдельные знаки не в счёт. Признак не зависит от того, как сетка по осям
     обошлась с косой стеной (пропустила или взяла лесенкой). Круглые колонны и стояки
-    меньше COLUMN_MM не считаются. Стены из одной штриховки без заливки признак не видит
-    (D-068). На прямых обмерах набора
-    0-1.4%, лист с одной косой стеной 12%, кривой фасад 12-16% при 8-160 отрезках."""
+    меньше COLUMN_MM не считаются. `outline`: косые линии контура стен из штриховки
+    (hatch.hatch_outline) с флагом «в счёт», считаются цепочки, которых касается кусок
+    (R1.2; до того стены из одной штриховки признак не видел, D-068). На прямых обмерах
+    набора 0-1.4%, лист с одной косой стеной 12%, кривой фасад 12-16% при 8-160 отрезках."""
     # round, а не mitre: у узких треугольников сплошной штриховки mitre оставляет иглы
     shapes = [
         Polygon(p).buffer(TOUCH_GAP, join_style="round")
         for p in polys
         if len(p) >= 3 and not _round_symbol(p)
     ]
-    if not shapes or not cands:
+    if not (shapes or outline) or not cands:
         return 0.0
     near = unary_union(
         [
@@ -736,7 +996,7 @@ def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
             for c in cands
         ]
     )
-    fill = unary_union(shapes)
+    fill = unary_union(shapes) if shapes else Polygon()
     # рёбра, которые объясняет найденная косая стена (задача 6), в счёт не идут
     found = [
         (
@@ -747,9 +1007,28 @@ def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
         for c in cands
         if c.a[0] != c.b[0] and c.a[1] != c.b[1]
     ]
+
+    def explained(ax: float, ay: float, bx: float, by: float) -> bool:
+        mid = Point((ax + bx) / 2, (ay + by) / 2)
+        ang = math.atan2(by - ay, bx - ax)
+        return any(
+            line.distance(mid) <= reach and abs(math.sin(ang - a)) < math.sin(math.radians(1))
+            for line, reach, a in found
+        )
+
     slanted = 0.0
+    for chain in _chains(outline):
+        # кресты и косые засечки значков короткие; кривая или косая стена длиннее.
+        # Линии пером штриха только связывают цепочку, в длину не идут
+        counted = [(a, b) for a, b, ok in chain if ok]
+        if sum(math.dist(a, b) for a, b in counted) < CHAIN_MIN_MM:
+            continue
+        if any(near.intersects(LineString([a, b])) for a, b, _ in chain):
+            slanted += sum(
+                math.dist(a, b) for a, b in counted if not explained(a[0], a[1], b[0], b[1])
+            )
     for g in getattr(fill, "geoms", [fill]):
-        if not g.intersects(near):
+        if g.is_empty or not g.intersects(near):
             continue
         for ring in (g.exterior, *g.interiors):
             pts = list(ring.simplify(SIMPLIFY_MM).coords)
@@ -757,14 +1036,36 @@ def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
                 deg = math.degrees(math.atan2(abs(by - ay), abs(bx - ax)))
                 if min(deg, 90 - deg) <= OBLIQUE_DEG:
                     continue
-                mid = Point((ax + bx) / 2, (ay + by) / 2)
-                ang = math.atan2(by - ay, bx - ax)
-                if any(
-                    line.distance(mid) <= reach
-                    and abs(math.sin(ang - a)) < math.sin(math.radians(1))
-                    for line, reach, a in found
-                ):
+                if explained(ax, ay, bx, by):
                     continue
                 slanted += math.hypot(bx - ax, by - ay)
     length = unary_union([LineString([c.a, c.b]) for c in cands]).length
     return slanted / (2 * length) if length else 0.0
+
+
+CHAIN_MM = 10  # концы косых линий контура ближе: одна цепочка
+CHAIN_MIN_MM = 600  # цепочка косого контура штриховки короче: значок, а не стена
+
+
+def _chains(segs: Sequence[tuple[Pt, Pt, bool]]) -> list[list[tuple[Pt, Pt, bool]]]:
+    """Связные цепочки отрезков по общим концам (с точностью CHAIN_MM)."""
+    parent = list(range(len(segs)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    at: dict[tuple[int, int], int] = {}
+    for i, sg in enumerate(segs):
+        for p in (sg[0], sg[1]):
+            key = (round(p[0] / CHAIN_MM), round(p[1] / CHAIN_MM))
+            if key in at:
+                parent[find(i)] = find(at[key])
+            else:
+                at[key] = i
+    groups: dict[int, list[tuple[Pt, Pt, bool]]] = defaultdict(list)
+    for i, sg in enumerate(segs):
+        groups[find(i)].append(sg)
+    return list(groups.values())

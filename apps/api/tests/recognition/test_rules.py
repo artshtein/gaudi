@@ -1,5 +1,7 @@
 """Правила тюнинга R1 (D-064) на маленьких синтетических случаях, по одному на правило."""
 
+import math
+
 import pytest
 
 from app.recognition.assemble import Run, _extend
@@ -17,6 +19,7 @@ from app.recognition.walls import (
     _close_boxes,
     _union,
     detect_walls,
+    glazing_points,
     oblique_share,
     wall_polys,
 )
@@ -449,7 +452,6 @@ def test_jamb_at_partition_end_is_node():
 def _curved_facade_pdf(segments: int = 20) -> bytes:
     """demo-2k-54 и кривой фасад снаружи правой стены: полуэллипс из коротких залитых отрезков,
     вынос 1500 мм, толщина 300, концы касаются наружных углов (как эркер на обмере)."""
-    import math
 
     import pymupdf
 
@@ -527,7 +529,6 @@ def test_round_columns_at_wall_ignored():
 
 
 def test_round_polyline_column_ignored():
-    import math
 
     wall = [(0.0, 0.0), (6000.0, 0.0), (6000.0, 200.0), (0.0, 200.0)]
     cols = [
@@ -539,3 +540,373 @@ def test_round_polyline_column_ignored():
     ]
     cand = WallCand((0, 100), (6000, 100), 200, "fill", 1.0)
     assert oblique_share([wall, *cols], [cand]) < 0.01
+
+
+# стены: короткая толстая стена из соседних заливок (R1.2, задача 1)
+
+
+def _balcony_side() -> list[Poly]:
+    """vector-04: перегородка 90 и боковая стена балкона 300 вплотную, у торца наружной."""
+    return [
+        _rect(5000, 1993, 10585, 2393),  # наружная стена 400
+        _rect(10585, 2393, 10675, 7133),  # перегородка 90 вниз
+        _rect(10675, 1993, 10975, 3743),  # боковая стена балкона 300
+        _rect(5000, 7133, 10675, 7333),  # нижняя стена, чтобы был план
+    ]
+
+
+def test_short_wall_of_two_fills_kept():
+    walls = detect_walls(Prims(polys=_balcony_side(), page_w=842, page_h=595), SCALE)
+    side = [
+        w
+        for w in walls
+        if w.a[0] == w.b[0] and abs(w.a[0] - 10825) <= 20 and abs(w.thickness - 300) <= 20
+    ]
+    assert side and max(abs(w.b[1] - w.a[1]) for w in side) >= 1600
+    part = [w for w in walls if w.a[0] == w.b[0] and abs(w.a[0] - 10630) <= 20]
+    assert part and all(abs(w.thickness - 90) <= 20 for w in part)
+    assert max(max(w.a[1], w.b[1]) for w in part) >= 7100
+
+
+def test_fill_symbol_at_wall_still_dropped():
+    """Щит 300 × 600 гранью у стены и торцом в неё: значок, а не стена."""
+    polys = [
+        _rect(0, 0, 6000, 200),
+        _rect(0, 200, 200, 5000),
+        _rect(0, 4800, 6000, 5000),
+        _rect(2000, 200, 2600, 500),
+    ]
+    walls = detect_walls(Prims(polys=polys, page_w=842, page_h=595), SCALE)
+    assert not any(
+        min(w.a[0], w.b[0]) >= 1900 and max(w.a[0], w.b[0]) <= 2700 and max(w.a[1], w.b[1]) <= 600
+        for w in walls
+    )
+
+
+def test_arc_does_not_move_to_side_wall_end():
+    """vector-04: дуга балконной двери у торца боковой стены 300. Горизонтальная стена 170
+    ближе к центру дуги, но откоса своей стены у двери нет: двери нет, а не дверь на
+    продолжении боковой стены вниз."""
+    walls = [
+        WallCand((10825, 1993), (10825, 3743), 300, "fill", 1.0),
+        WallCand((12530, 3658), (13946, 3658), 170, "fill", 1.0),
+    ]
+    arc = Arc((11076 / K, 3713 / K), 627 / K, 0, 90)
+    ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
+    assert not [o for o in ops if o.type in ("door", "balcony_door")]
+
+
+def test_arc_prefers_wall_with_gap_on_tie():
+    """Входная дверь: центр дуги на грани и тонкой стены, и толстой соседней. Дверь идёт
+    на ту, где у дуги есть откос, а не на ту, что выше по списку."""
+    walls = [
+        WallCand((3987, 9224), (7177, 9224), 600, "fill", 1.0),
+        WallCand((5427, 9460), (8189, 9460), 128, "fill", 1.0),
+        WallCand((9155, 9460), (13545, 9460), 128, "fill", 1.0),
+    ]
+    arc = Arc((9123 / K, 9525 / K), 902 / K, 90, 180)
+    ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
+    doors = [o for o in ops if o.type == "door"]
+    assert len(doors) == 1 and doors[0].center[1] == 9460
+
+
+def _vert_near(walls: list[WallCand], x0: float, x1: float) -> list[WallCand]:
+    return [
+        w for w in walls if w.a[0] == w.b[0] and x0 <= w.a[0] <= x1 and min(w.a[1], w.b[1]) < 3700
+    ]
+
+
+def test_split_ignores_foreign_vertex():
+    """Посторонний контур с вершиной по x внутри ширины полосы не режет её не там."""
+    polys = [*_balcony_side(), _rect(10650, 20000, 12650, 20300)]
+    walls = detect_walls(Prims(polys=polys, page_w=842, page_h=842), SCALE)
+    near = _vert_near(walls, 10550, 10950)
+    assert sorted({round(w.thickness / 10) * 10 for w in near}) == [90, 300]
+    assert len({w.a[0] for w in near}) == 2
+
+
+def test_composite_corner_not_split():
+    """Утеплитель 100 огибает угол, ядро 300 упирается в ядро поперечной стены: верхняя
+    стена остаётся одной толщиной 400, как и левая."""
+    polys = [
+        _rect(0, 0, 6000, 100),  # утеплитель верхней
+        _rect(400, 100, 6000, 400),  # ядро верхней
+        _rect(0, 100, 100, 5000),  # утеплитель левой
+        _rect(100, 100, 400, 5000),  # ядро левой
+    ]
+    walls = detect_walls(Prims(polys=polys, page_w=842, page_h=595), SCALE)
+    top = [w for w in walls if w.a[1] == w.b[1] and max(w.a[0], w.b[0]) > 3000]
+    assert top and all(abs(w.thickness - 400) <= 20 for w in top)
+
+
+def test_door_centre_inside_wall_with_partition_near():
+    """Петля в коробке посередине стены 250: центр дуги на оси у откоса. Перегородка рядом
+    гранью в 50 мм от центра не отнимает дверь."""
+    walls = [
+        WallCand((0, 1125), (3000, 1125), 250, "fill", 1.0),
+        WallCand((3900, 1125), (7000, 1125), 250, "fill", 1.0),
+        WallCand((2900, 1250), (2900, 4000), 100, "fill", 1.0),
+    ]
+    arc = Arc((3000 / K, 1125 / K), 900 / K, 0, 90)
+    ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.width) for o in ops if o.type != "arch"] == [("door", 900)]
+
+
+# окна: остекление балкона за поперечной стеной (R1.2, задача 2)
+
+
+def _glazing_prims(with_cross: bool = True) -> Prims:
+    """vector-04: наружная стена 400 до боковой стены балкона 300, дальше остекление полосой
+    без заливки (грани y 1993 и 2093, стекло 2043), три створки с импостами 50 мм."""
+    polys = [_rect(5000, 1993, 10975, 2393), _rect(5000, 2393, 5200, 6000)]
+    if with_cross:
+        polys += [_rect(10675, 2393, 10975, 3743), _rect(13748, 1993, 13968, 4573)]
+    segs = [_seg(10975, 1993, 13854, 1993), _seg(10975, 2093, 13854, 2093)]
+    for x0, x1 in ((11075, 11935), (11985, 12844), (12894, 13754)):
+        segs += [_seg(x0, y, x1, y) for y in (1993, 2043, 2093)]  # рама, стекло, рама
+        segs += [_seg(x0, 1993, x0, 2093), _seg(x1, 1993, x1, 2093)]
+    segs += [_seg(10975, 1993, 10975, 2093), _seg(13854, 1993, 13854, 2093)]
+    return Prims(polys=polys, segs=segs, page_w=1190, page_h=842)
+
+
+def test_glazing_beyond_cross_wall_not_extending():
+    prims = _glazing_prims()
+    walls = detect_walls(prims, SCALE)
+    glazing = [w for w in walls if w.a[1] == w.b[1] and abs(w.a[1] - 2043) <= 20]
+    assert glazing and all(abs(w.thickness - 100) <= 20 for w in glazing)
+    ops = detect_openings(prims, walls, SCALE)
+    wins = [o for o in ops if o.type == "window" and o.center[0] > 10975]
+    assert len(wins) == 1 and abs(wins[0].center[1] - 2043) <= 20
+    assert abs(wins[0].width - 2679) <= 60
+    top = [w for w in walls if w.a[1] == w.b[1] and abs(w.a[1] - 2193) <= 20]
+    assert max(max(w.a[0], w.b[0]) for w in top) <= 10975 + 20
+
+
+def test_glazing_without_cross_walls_is_not_wall():
+    """Две параллельные линии без поперечных стен на концах (размерная цепочка, мебель)
+    стеной не становятся."""
+    walls = detect_walls(_glazing_prims(with_cross=False), SCALE)
+    assert not [w for w in walls if w.a[1] == w.b[1] and abs(w.a[1] - 2043) <= 20]
+
+
+def test_corner_window_kept():
+    """Окно у угла между концом линии и поперечной стеной остаётся окном этой линии:
+    поперечная стена за окном, а не между линией и окном."""
+    walls = [
+        WallCand((0, 100), (3000, 100), 200, "fill", 1.0),
+        WallCand((4600, 0), (4600, 3000), 200, "fill", 1.0),
+    ]
+    segs = [_seg(3100, y, 4400, y) for y in (30, 100, 170)]
+    ops = detect_openings(Prims(segs=segs, page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.center[1]) for o in ops] == [("window", 100)]
+
+
+def _glazed_balcony() -> Prims:
+    """Комната 4000 × 4000 и справа балкон без подписи: фасад сверху продолжает
+    остекление полосой 100 вровень по наружной грани, две створки с рамами."""
+    polys = [
+        _rect(0, 0, 3700, 300),
+        _rect(0, 300, 300, 3700),
+        _rect(0, 3700, 3700, 4000),
+        _rect(3700, 0, 4000, 4000),  # между комнатой и балконом
+        _rect(4000, 3700, 5500, 4000),
+        _rect(5500, 0, 5800, 4000),
+    ]
+    segs = [_seg(4000, y, 5500, y) for y in (0, 100)]
+    for x0, x1 in ((4100, 4725), (4775, 5400)):
+        segs += [_seg(x0, y, x1, y) for y in (0, 50, 100)]
+        segs += [_seg(x0, 0, x0, 100), _seg(x1, 0, x1, 100)]
+    return Prims(polys=polys, segs=segs, page_w=842, page_h=595)
+
+
+def test_glazed_unlabeled_room_is_balcony():
+    """Помещение без подписи за остеклением балкон: стена между ним и комнатой
+    наружная, окно на ней не ошибка валидатора."""
+    from app.domain.apartment.validate import validate
+    from app.recognition.assemble import assemble
+    from app.recognition.rooms import label_rooms
+
+    prims = _glazed_balcony()
+    walls = detect_walls(prims, SCALE)
+    model, shift = assemble(walls, detect_openings(prims, walls, SCALE))
+    model = label_rooms(model, prims, SCALE, shift, glazing_points(walls))
+    kinds = sorted(r.type for r in model.rooms)
+    assert kinds == ["balcony", "other"]
+    between = [w for w in model.walls if w.start.x == w.end.x and w.thickness == 300]
+    mid = sorted(between, key=lambda w: w.start.x)[1]
+    assert mid.kind == "exterior"
+    assert any(o.type == "window" for o in model.openings)
+    assert not [i for i in validate(model) if "наружную" in i.message]
+
+
+def test_glazing_in_niche_is_not_wall():
+    """Ниша 1500 × 300 со шкафом в перегородке: с обеих сторон полосы стены, это не
+    остекление."""
+    polys = [
+        _rect(0, 0, 4000, 200),  # стена сверху
+        _rect(0, 3000, 2000, 3300),  # перегородка до ниши
+        _rect(3500, 3000, 6000, 3300),  # после ниши
+        _rect(1750, 3000, 2000, 3600),  # торцы ниши
+        _rect(3500, 3000, 3750, 3600),
+        _rect(0, 6000, 6000, 6200),  # стена снизу
+    ]
+    segs = [_seg(2000, y, 3500, y) for y in (3000, 3300)]
+    segs += [_seg(2250, 3150, 3250, 3150), _seg(2250, 3000, 2250, 3300)]
+    segs += [_seg(3250, 3000, 3250, 3300)]
+    walls = detect_walls(Prims(polys=polys, segs=segs, page_w=842, page_h=595), SCALE)
+    assert not [w for w in walls if w.tag == "glazing"]
+
+
+# разрывы перегородок без дуг (R1.2, задача 3)
+
+
+def test_jamb_end_not_second_corner_arch():
+    """vector-04: в торец полустенки упирается арка поперечной перегородки. Торец занят
+    откосом, второй арки от него до стены напротив нет. Известное поведение (D-071):
+    настоящий угловой проход с двумя арками у одного торца теряет вторую арку."""
+    walls = [
+        WallCand((0, 100), (6000, 100), 200, "fill", 1.0),  # стена сверху, грань 200
+        WallCand((3000, 1400), (3000, 5000), 100, "fill", 1.0),  # полустенка, торец 1400
+        WallCand((0, 1445), (2150, 1445), 90, "fill", 1.0),  # арка 2150..2950 у полустенки
+    ]
+    ops = detect_openings(Prims(page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.width, o.center) for o in ops] == [("arch", 800, (2550, 1445))]
+
+
+def test_box_side_end_not_corner_arch():
+    """Стенка короба шахты: торец в заливке короба, это угол, а не свободный торец."""
+    walls = [
+        WallCand((7000, 6952), (11000, 6952), 100, "fill", 1.0),
+        WallCand((10181, 8511), (10181, 9519), 62, "hatch", 1.0),
+    ]
+    prims = Prims(polys=[_rect(10150, 8495, 10675, 9395)], page_w=842, page_h=595)
+    assert detect_openings(prims, walls, SCALE) == []
+
+
+def _hatched(
+    x0: float, y0: float, x1: float, y1: float, margin: float, far: float | None = None
+) -> list[Seg]:
+    """Белая штриховка: контур и штрихи под 45° по общей сетке листа x + y = 360·n, как
+    у ArchiCAD. У ближнего торца без штрихов полоса `margin`, у дальнего `far`."""
+    segs = [_seg(x0, y0, x1, y0), _seg(x1, y0, x1, y1), _seg(x1, y1, x0, y1), _seg(x0, y1, x0, y0)]
+    hor = x1 - x0 >= y1 - y0
+    end = margin if far is None else far
+    lo, hi = (x0 + margin, x1 - end) if hor else (y0 + margin, y1 - end)
+    for n in range(int((x0 + y0) // 360), int((x1 + y1) // 360) + 2):
+        c = 360 * n
+        # отрезок прямой x + y = c внутри прямоугольника
+        xa, xb = max(x0, c - y1), min(x1, c - y0)
+        if xb - xa < 20:
+            continue
+        if (hor and (xa < lo or xb > hi)) or (not hor and (c - xb < lo or c - xa > hi)):
+            continue
+        segs.append(_seg(xa, c - xa, xb, c - xb))
+    return segs
+
+
+def test_hatch_partition_gap_is_arch():
+    """Перегородка 100 белой штриховкой с разрывом 900 без дуги, последний штрих в 300 мм
+    от торца: кусок у разрыва не теряется, в разрыве арка 900."""
+    segs = _hatched(0, 0, 300, 8000, 20) + _hatched(8700, 0, 9000, 8000, 20)
+    segs += _hatched(300, 0, 8700, 300, 20) + _hatched(300, 7700, 8700, 8000, 20)
+    segs += _hatched(300, 3000, 4000, 3100, 20, 300) + _hatched(4900, 3000, 8700, 3100, 300, 20)
+    prims = Prims(segs=segs, page_w=842, page_h=595)
+    walls = detect_walls(prims, SCALE)
+    part = [w for w in walls if w.a[1] == w.b[1] and abs(w.a[1] - 3050) <= 20]
+    assert part and min(min(w.a[0], w.b[0]) for w in part) <= 320
+    assert any(abs(max(w.a[0], w.b[0]) - 4000) <= 20 for w in part)
+    assert any(abs(min(w.a[0], w.b[0]) - 4900) <= 20 for w in part)
+    arches = [o for o in detect_openings(prims, walls, SCALE) if o.type == "arch"]
+    assert [(abs(o.width - 900) <= 20, abs(o.center[1] - 3050) <= 20) for o in arches] == [
+        (True, True)
+    ]
+
+
+def test_wide_gap_not_arch():
+    """Разрыв 3200 в штрихованной перегородке остаётся двумя стенами без арки."""
+    segs = _hatched(0, 0, 300, 8000, 20) + _hatched(8700, 0, 9000, 8000, 20)
+    segs += _hatched(300, 0, 8700, 300, 20) + _hatched(300, 7700, 8700, 8000, 20)
+    segs += _hatched(300, 3000, 2500, 3100, 20, 300) + _hatched(5700, 3000, 8700, 3100, 300, 20)
+    prims = Prims(segs=segs, page_w=842, page_h=595)
+    walls = detect_walls(prims, SCALE)
+    assert not [o for o in detect_openings(prims, walls, SCALE) if o.type == "arch"]
+
+
+def test_hatch_stub_with_one_stroke_kept():
+    """Огрызок 90 × 190 у стены с одним штрихом (vector-04, откос арки) остаётся куском
+    перегородки, между ним и перегородкой арка 810."""
+    segs = _hatched(0, 0, 300, 8000, 20) + _hatched(8700, 0, 9000, 8000, 20)
+    segs += _hatched(300, 0, 8700, 300, 20) + _hatched(300, 7700, 8700, 8000, 20)
+    segs += _hatched(300, 3000, 8700, 3200, 20)
+    segs += [
+        _seg(3000, 3200, 3000, 3390),
+        _seg(3090, 3200, 3090, 3390),
+        _seg(3000, 3390, 3090, 3390),
+    ]
+    segs += [_seg(3000, 3360, 3090, 3270)]  # единственный штрих
+    segs += _hatched(3000, 4200, 3090, 7700, 300, 20)
+    prims = Prims(segs=segs, page_w=842, page_h=595)
+    walls = detect_walls(prims, SCALE)
+    stub = [w for w in walls if w.a[0] == w.b[0] and abs(w.a[0] - 3045) <= 20 and w.b[1] < 3500]
+    assert stub
+    arches = [o for o in detect_openings(prims, walls, SCALE) if o.type == "arch"]
+    assert [(abs(o.width - 810) <= 20, abs(o.center[0] - 3045) <= 20) for o in arches] == [
+        (True, True)
+    ]
+
+
+def _hatched_plan() -> list[Seg]:
+    segs = _hatched(0, 0, 300, 8000, 20) + _hatched(8700, 0, 9000, 8000, 20)
+    segs += _hatched(300, 0, 8700, 300, 20) + _hatched(300, 7700, 8700, 8000, 20)
+    return segs + _hatched(300, 3000, 4000, 3100, 20, 300) + _hatched(4900, 3000, 8700, 3100, 300)
+
+
+def test_many_small_rects_do_not_slow_hatch_grid():
+    """Торцы прямоугольников без штрихов (мебель, таблицы, текст кривыми) в сетку не идут.
+    1000 пустых прямоугольников на поле листа: без отбора 3 с, с отбором 0.1 с."""
+    import time
+
+    rects: list[Seg] = []
+    for n in range(1000):
+        x, y = 9500 + (n * 4.937) % 4800, 100 + (n * 9.811) % 9900
+        rects += [_seg(x, y, x + 120, y), _seg(x + 120, y, x + 120, y + 100)]
+        rects += [_seg(x + 120, y + 100, x, y + 100), _seg(x, y + 100, x, y)]
+    t0 = time.perf_counter()
+    detect_walls(Prims(segs=_hatched_plan() + rects, page_w=842, page_h=595), SCALE)
+    assert time.perf_counter() - t0 < 1.0
+
+
+def test_long_partition_with_column_at_end_is_arch():
+    """Длинная перегородка со свободным торцом в 900 мм от стены, сбоку у торца залитая
+    колонна: арка остаётся (правило заливки только для стенки короба, BOX_LEN)."""
+    walls = [
+        WallCand((0, 1000), (3900, 1000), 100, "fill", 1.0),
+        WallCand((5000, 0), (5000, 3000), 200, "fill", 1.0),
+    ]
+    prims = Prims(polys=[_rect(3600, 1050, 3900, 1350)], page_w=842, page_h=595)
+    ops = detect_openings(prims, walls, SCALE)
+    assert [(o.type, o.width) for o in ops] == [("arch", 1000)]
+
+
+def test_glazing_on_hatch_walls():
+    """Тот же балкон, но стены только белой штриховкой, без заливки: поперечные стены
+    начинаются от грани верхней, а не от угла, остекление и окно всё равно находятся."""
+    from tests.recognition.test_oblique import _hatch_fill, _hatch_strip
+
+    glazed = _glazed_balcony()
+    segs = list(glazed.segs)
+    for x0, y0, x1, y1 in [
+        (0, 0, 3700, 300),
+        (0, 300, 300, 3700),
+        (0, 3700, 3700, 4000),
+        (3700, 0, 4000, 4000),
+        (4000, 3700, 5500, 4000),
+        (5500, 0, 5800, 4000),
+    ]:
+        segs += _hatch_strip([(x0, y0), (x1, y0), (x1, y1)], [(x0, y0), (x0, y1), (x1, y1)])
+        segs += _hatch_fill(x0, y0, x1, y1)
+    prims = Prims(segs=segs, page_w=842, page_h=595)
+    walls = detect_walls(prims, SCALE)
+    assert [w for w in walls if w.tag == "glazing"]
+    wins = [o for o in detect_openings(prims, walls, SCALE) if o.type == "window"]
+    assert len(wins) == 1 and abs(wins[0].width - 1300) <= 60

@@ -7,6 +7,7 @@
 
 import math
 import re
+from collections.abc import Sequence
 
 from shapely.geometry import Point as SPoint
 from shapely.geometry import Polygon
@@ -41,6 +42,7 @@ _WITH_AREA = re.compile(r"^\s*\d{1,3}\s{2,}\d{1,3}[.,]\d{1,2}\s*м")
 _AREA = re.compile(r"^\s*(\d{1,3})[.,](\d{1,2})\s*(?:м²|м2|кв\.?\s*м)?\s*$")
 _TOTAL = re.compile(r"общая площадь|итого|всего", re.I)
 UNLABELED_CONF = 0.5
+GLAZING_NEAR = 60  # мм: откос остекления на контуре помещения
 COLUMN_TOL = 0.005  # итог столбца экспликации равен сумме строк с точностью округления
 SIDE_MM = 100  # точка проверки стороны стены за гранью
 PARTITION_MAX = 150  # тоньше или равно: перегородка
@@ -143,11 +145,18 @@ def _column_total(prims: Prims) -> float | None:
 
 
 def label_rooms(
-    model: ApartmentModel, prims: Prims, scale: Scale, shift: tuple[int, int]
+    model: ApartmentModel,
+    prims: Prims,
+    scale: Scale,
+    shift: tuple[int, int],
+    glazing: Sequence[tuple[float, float]] = (),
 ) -> ApartmentModel:
-    """Добавляет помещения с типом, названием и номером, пересчитывает площади."""
+    """Добавляет помещения с типом, названием и номером, пересчитывает площади.
+    `glazing`: середины откосов остекления, мм листа (walls.glazing_points). Помещение
+    без подписи у остекления считается балконом (R1.2, D-071)."""
     k = scale.mm_per_pt
     texts = [(t, SPoint(_center(t, k, shift))) for t in prims.texts]
+    glass = [SPoint(x - shift[0], y - shift[1]) for x, y in glazing]
     rooms: list[Room] = []
     for n, poly_pts in enumerate(detect_rooms(model), 1):
         poly = Polygon([(p.x, p.y) for p in poly_pts])
@@ -158,7 +167,11 @@ def label_rooms(
         inside.sort(key=lambda t: (round(t.bbox[1]), t.bbox[0]))
         # подпись бывает в две строки («Кухня-» / «гостиная»): тип по всему тексту
         kind = room_type(" ".join(t.text for t in inside))
-        if kind is not None:
+        guessed = kind is None and any(poly.exterior.distance(g) <= GLAZING_NEAR for g in glass)
+        if guessed:
+            kind = "balcony"
+            name = ROOM_LABELS[kind]
+        elif kind is not None:
             line = next((t.text.strip() for t in inside if room_type(t.text) == kind), None)
             name = line or ROOM_LABELS[kind]
         # номер: «03   24,80 м²» надёжнее всего, иначе число в рамке; размер в тесной
@@ -177,7 +190,7 @@ def label_rooms(
                 name=name or ROOM_LABELS[kind or "other"],
                 type=kind or "other",
                 polygon=poly_pts,
-                confidence=1.0 if kind else UNLABELED_CONF,
+                confidence=1.0 if kind and not guessed else UNLABELED_CONF,
             )
         )
     model.rooms = rooms
