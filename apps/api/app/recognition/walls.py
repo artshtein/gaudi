@@ -454,7 +454,10 @@ def _glazing_band(
         return []
 
     def cross_at(x: float) -> float | None:
-        """Ось поперечной стены у конца полосы (None: стены нет)."""
+        """Ось поперечной стены у конца полосы (None: стены нет). По пролёту допуск в
+        полтолщины стены: у штриховки ячейка угла не входит ни в одну полосу, и
+        поперечная стена начинается от грани соседней, а не от угла (ревью ветки)."""
+        reach = T_MAX / 2 + TOUCH_MM
         for w in walls:
             if (w.a[1] == w.b[1]) == hor:
                 continue
@@ -462,7 +465,7 @@ def _glazing_band(
             s0, s1 = sorted((w.a[1], w.b[1]) if hor else (w.a[0], w.b[0]))
             if (
                 c - w.thickness / 2 - TOUCH_MM <= x <= c + w.thickness / 2 + TOUCH_MM
-                and s0 - TOUCH_MM <= axis <= s1 + TOUCH_MM
+                and s0 - reach <= axis <= s1 + reach
             ):
                 return c
         return None

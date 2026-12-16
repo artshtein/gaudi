@@ -886,3 +886,27 @@ def test_long_partition_with_column_at_end_is_arch():
     prims = Prims(polys=[_rect(3600, 1050, 3900, 1350)], page_w=842, page_h=595)
     ops = detect_openings(prims, walls, SCALE)
     assert [(o.type, o.width) for o in ops] == [("arch", 1000)]
+
+
+def test_glazing_on_hatch_walls():
+    """Тот же балкон, но стены только белой штриховкой, без заливки: поперечные стены
+    начинаются от грани верхней, а не от угла, остекление и окно всё равно находятся."""
+    from tests.recognition.test_oblique import _hatch_fill, _hatch_strip
+
+    glazed = _glazed_balcony()
+    segs = list(glazed.segs)
+    for x0, y0, x1, y1 in [
+        (0, 0, 3700, 300),
+        (0, 300, 300, 3700),
+        (0, 3700, 3700, 4000),
+        (3700, 0, 4000, 4000),
+        (4000, 3700, 5500, 4000),
+        (5500, 0, 5800, 4000),
+    ]:
+        segs += _hatch_strip([(x0, y0), (x1, y0), (x1, y1)], [(x0, y0), (x0, y1), (x1, y1)])
+        segs += _hatch_fill(x0, y0, x1, y1)
+    prims = Prims(segs=segs, page_w=842, page_h=595)
+    walls = detect_walls(prims, SCALE)
+    assert [w for w in walls if w.tag == "glazing"]
+    wins = [o for o in detect_openings(prims, walls, SCALE) if o.type == "window"]
+    assert len(wins) == 1 and abs(wins[0].width - 1300) <= 60
