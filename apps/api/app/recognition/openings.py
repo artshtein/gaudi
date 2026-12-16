@@ -4,7 +4,8 @@
 - дверь: дуга радиусом 500-1100 мм с центром у грани стены, один конец дуги лежит
   вдоль стены (второй край проёма), другой поперёк (полотно);
 - окно: 2-4 параллельных стене отрезка одной длины внутри полосы стены, в разрыве;
-- арка: разрыв 500-2500 мм между кусками одной линии без знаков, уверенность низкая.
+- арка: разрыв 500-1800 мм без знаков между кусками одной линии или от торца куска до
+  грани поперечной стены (проём у угла), уверенность низкая.
 Координаты в мм листа, как у `WallCand`.
 """
 
@@ -16,7 +17,7 @@ from dataclasses import dataclass
 from app.domain.apartment.model import OpeningType
 from app.recognition.scale import Scale
 from app.recognition.types import Prims
-from app.recognition.walls import AXIS_MM, WallCand
+from app.recognition.walls import AXIS_MM, WallCand, _inside, wall_polys
 
 DOOR_R = (500, 1300)  # входные и балконные двери шире межкомнатных
 GAP = (500, 2500)
@@ -30,6 +31,8 @@ SAME_MM = 30
 FACE_GAP = 15
 BLOCK_GAP = 100  # дверь и окно балконного блока: между полотном и рамой окна не больше
 SASH_GAP = 200  # створки одного окна идут через импост не шире
+CAP_MM = 250  # торцевая линия стены внутри разрыва от его края не дальше
+CAP_SHARE = 0.8  # торцевая линия не короче такой доли толщины
 FRAME_INSET = 200  # рама окна внутри проёма отступает от откосов не больше
 CONF = {"door": 0.9, "window": 0.9, "balcony_door": 0.85, "arch": 0.4}
 
@@ -271,6 +274,72 @@ def _overlaps(a: tuple[float, float], b: tuple[float, float]) -> bool:
     return min(a[1], b[1]) - max(a[0], b[0]) > 0
 
 
+def _band_covered(line: _Line, lo: float, hi: float, lines: list[_Line]) -> bool:
+    """Стена другой толщины в той же полосе (общая грань, утолщение у шахты) закрывает разрыв."""
+    return any(
+        other is not line
+        and other.hor == line.hor
+        and abs(other.axis - line.axis) < (line.thickness + other.thickness) / 2
+        and any(min(hi, ohi) - max(lo, olo) > SAME_MM for olo, ohi, _ in other.pieces)
+        for other in lines
+    )
+
+
+def _caps(line: _Line, lo: float, hi: float, prims: Prims, k: float) -> tuple[float, float]:
+    """Края арки по торцевым линиям: отрезок поперёк полосы стены длиной в её толщину,
+    внутри разрыва у края. Штриховка у торца рваная, и кусок стены кончается раньше линии."""
+    new_lo, new_hi = lo, hi
+    for sg in prims.segs:
+        a, b = (
+            _split((sg.a[0] * k, sg.a[1] * k), line.hor),
+            _split((sg.b[0] * k, sg.b[1] * k), line.hor),
+        )
+        if abs(a[0] - b[0]) > SAME_MM:
+            continue  # не поперёк стены
+        length = abs(a[1] - b[1])
+        if not CAP_SHARE * line.thickness <= length <= line.thickness + 2 * SAME_MM:
+            continue
+        if max(abs(a[1] - line.axis), abs(b[1] - line.axis)) > line.thickness / 2 + SAME_MM:
+            continue
+        t = (a[0] + b[0]) / 2
+        # ближайшая к торцу куска: дальше в проёме бывают линии раскладки пола
+        if lo < t <= lo + CAP_MM:
+            new_lo = t if new_lo == lo else min(new_lo, t)
+        elif hi - CAP_MM <= t < hi:
+            new_hi = t if new_hi == hi else max(new_hi, t)
+    return (new_lo, new_hi) if new_hi - new_lo >= GAP[0] else (lo, hi)
+
+
+def _corner_gaps(lines: list[_Line]) -> list[tuple[_Line, float, float]]:
+    """Разрывы от торца куска до грани поперечной стены, которая пересекает ось куска:
+    проём у угла, второй стороной служит сама поперечная стена. Берётся ближайшая
+    поперечная стена за торцом: ближе GAP[0] это узел, дальше ARCH_MAX свободный торец."""
+    out: list[tuple[_Line, float, float]] = []
+    for line in lines:
+        reach = line.thickness / 2 + SAME_MM
+        for e, sign in ((line.pieces[0][0], -1), (line.pieces[-1][1], 1)):
+            faces = []
+            for cross in lines:
+                if cross.hor == line.hor:
+                    continue
+                if not any(lo - reach <= line.axis <= hi + reach for lo, hi, _ in cross.pieces):
+                    continue
+                if sign * (cross.axis + sign * cross.thickness / 2 - e) <= 0:
+                    continue  # поперечная стена целиком позади торца
+                faces.append((sign * (cross.axis - sign * cross.thickness / 2 - e), cross))
+            if not faces:
+                continue
+            d, cross = min(faces, key=lambda f: f[0])
+            if not GAP[0] <= d <= ARCH_MAX:
+                continue
+            face = cross.axis - sign * cross.thickness / 2
+            lo, hi = sorted((e, face))
+            if _band_covered(line, lo, hi, lines):
+                continue
+            out.append((line, lo, hi))
+    return out
+
+
 def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[OpeningCand]:
     if scale.mm_per_pt <= 0 or not walls:
         return []
@@ -287,6 +356,17 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
             )
         )
         taken[id(line)].append((lo, hi))
+
+    polys: list[list[tuple[float, float]]] | None = None
+
+    def filled(line: _Line, lo: float, hi: float) -> bool:
+        """Разрыв закрыт заливкой (блок шахты в стене): не проём. Контуры считаются один
+        раз и только когда есть кандидат в арки."""
+        nonlocal polys
+        if polys is None:
+            polys = wall_polys(prims, scale)
+        mid = _point(line, (lo + hi) / 2)
+        return any(_inside(mid, p) for p in polys)
 
     windows = _windows(prims, lines, k)
     for line, lo, hi, hint in _doors(prims, lines, k):
@@ -315,7 +395,14 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
             gap = (a_hi, b_lo)
             if not GAP[0] <= b_lo - a_hi <= ARCH_MAX:
                 continue
-            if any(_overlaps(gap, t) for t in taken[id(line)]):
+            if (
+                any(_overlaps(gap, t) for t in taken[id(line)])
+                or filled(line, *gap)
+                or _band_covered(line, *gap, lines)
+            ):
                 continue
-            add("arch", line, a_hi, b_lo, "")
+            add("arch", line, *_caps(line, a_hi, b_lo, prims, k), "")
+    for line, lo, hi in _corner_gaps(lines):
+        if not any(_overlaps((lo, hi), t) for t in taken[id(line)]) and not filled(line, lo, hi):
+            add("arch", line, *_caps(line, lo, hi, prims, k), "")
     return out

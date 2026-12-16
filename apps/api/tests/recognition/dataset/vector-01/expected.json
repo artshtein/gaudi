@@ -151,16 +151,33 @@
   {
    "id": "w9",
    "start": {
-    "x": 725,
+    "x": 950,
     "y": 5041
    },
    "end": {
-    "x": 725,
+    "x": 950,
     "y": 6035
    },
-   "thickness": 530,
+   "thickness": 80,
    "height": null,
-   "kind": "interior",
+   "kind": "exterior",
+   "load_bearing": "unknown",
+   "material": "unknown",
+   "confidence": null
+  },
+  {
+   "id": "w10",
+   "start": {
+    "x": 358,
+    "y": 5995
+   },
+   "end": {
+    "x": 950,
+    "y": 5995
+   },
+   "thickness": 80,
+   "height": null,
+   "kind": "exterior",
    "load_bearing": "unknown",
    "material": "unknown",
    "confidence": null
@@ -272,7 +289,7 @@
      "y": 5041
     },
     {
-     "x": 725,
+     "x": 950,
      "y": 5041
     },
     {
@@ -335,7 +352,7 @@
    "polygon": [
     {
      "x": 358,
-     "y": 5041
+     "y": 5995
     },
     {
      "x": 358,
@@ -350,11 +367,15 @@
      "y": 5041
     },
     {
-     "x": 725,
+     "x": 950,
      "y": 5041
+    },
+    {
+     "x": 950,
+     "y": 5995
     }
    ],
-   "area_m2": 4.48,
+   "area_m2": 3.97,
    "wet": true,
    "confidence": null
   }
