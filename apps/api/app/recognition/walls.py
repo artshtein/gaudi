@@ -7,6 +7,7 @@
 концы стен до осей соседних достраивает сборка. Разрывы в куске это проёмы (задача 4).
 """
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Literal
@@ -126,6 +127,7 @@ def _big_groups(polys: list[list[Pt]]) -> list[list[Pt]]:
                         and b[0] - TOUCH_GAP <= a[2]
                         and a[1] - TOUCH_GAP <= b[3]
                         and b[1] - TOUCH_GAP <= a[3]
+                        and _touch(polys[i], polys[j])
                     ):
                         parent[root(i)] = root(j)
                 cells[(cx, cy)].append(i)
@@ -133,6 +135,23 @@ def _big_groups(polys: list[list[Pt]]) -> list[list[Pt]]:
     for i, p in enumerate(polys):
         area[root(i)] += _area(p)
     return [p for i, p in enumerate(polys) if area[root(i)] >= MIN_AREA_MM2]
+
+
+def _seg_dist(p: Pt, a: Pt, b: Pt) -> float:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = dx * dx + dy * dy
+    t = 0.0 if n == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / n))
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+
+
+def _touch(p: list[Pt], q: list[Pt]) -> bool:
+    """Контуры касаются: вершина одного ближе TOUCH_GAP к ребру другого. Габариты Г-образного
+    контура накрывают стояк внутри, а касания нет."""
+    for u, v in ((p, q), (q, p)):
+        edges = list(zip(v, v[1:] + v[:1], strict=True))
+        if any(_seg_dist(pt, a, b) <= TOUCH_GAP for pt in u for a, b in edges):
+            return True
+    return False
 
 
 def _wall_like(poly: list[Pt]) -> bool:
@@ -262,7 +281,9 @@ def detect_walls(prims: Prims, scale: Scale) -> list[WallCand]:
         out = _strips(xs, ys, _cells_inside(xs, ys, polys), "fill")
     if (hatch := hatch_grid(prims, scale)) is not None:
         out += [c for c in _strips(*hatch, "hatch") if not _covered(c, out)]
-    return _close_boxes(_grow(_bridge(_merge(_drop_symbols(out, polys)), polys), polys))
+    k = scale.mm_per_pt
+    arcs = [((a.center[0] * k, a.center[1] * k), a.radius * k) for a in prims.arcs]
+    return _close_boxes(_grow(_bridge(_merge(_drop_symbols(out, polys)), polys), polys), arcs)
 
 
 def _covered(c: WallCand, others: list[WallCand]) -> bool:
@@ -575,10 +596,13 @@ def _merge(cands: list[WallCand]) -> list[WallCand]:
     return out
 
 
-def _close_boxes(cands: list[WallCand]) -> list[WallCand]:
+def _close_boxes(
+    cands: list[WallCand], arcs: list[tuple[Pt, float]] | None = None
+) -> list[WallCand]:
     """Короб шахты у стены: торец перегородки смотрит на поперечную стену, а между ними
-    в пролёт упираются торцы стенок короба. Это сторона короба без заливки, перегородка
-    доходит до грани поперечной стены, проёма там нет."""
+    в пролёт с одной стороны упираются торцы двух коротких стенок короба. Это сторона короба
+    без заливки, перегородка доходит до грани поперечной стены, проёма там нет. Пролёт
+    с дугой двери не закрывается. `arcs`: центр и радиус дуг в мм."""
 
     def span(o: WallCand, ax: int) -> tuple[int, int]:
         lo, hi = sorted((o.a[ax], o.b[ax]))
@@ -617,13 +641,21 @@ def _close_boxes(cands: list[WallCand]) -> list[WallCand]:
                 for o in cands
             ):
                 continue  # за торцом та же стена продолжается: разрыв решают bridge и openings
-            box = any(
-                g0 + SNAP_MM < o.a[along] < g1 - SNAP_MM
-                and span(o, cross_ax)[1] - span(o, cross_ax)[0] <= BOX_LEN
-                and min(abs(v - axis) for v in span(o, cross_ax)) <= reach + BOX_MM
-                for o in perp
+            # короб замкнут: две короткие стенки упираются в пролёт с одной стороны.
+            # Одна стенка (шкаф, ниша у прохода) короб не делает
+            sides: dict[int, int] = defaultdict(int)
+            for o in perp:
+                lo, hi = span(o, cross_ax)
+                if not g0 + SNAP_MM < o.a[along] < g1 - SNAP_MM or hi - lo > BOX_LEN:
+                    continue
+                near_end = lo if abs(lo - axis) <= abs(hi - axis) else hi
+                if abs(near_end - axis) <= reach + BOX_MM:
+                    sides[1 if (lo + hi) / 2 > axis else -1] += 1
+            door = any(
+                g0 <= (x if hor else y) <= g1 and abs((y if hor else x) - axis) <= r + reach
+                for (x, y), r in arcs or []
             )
-            if box:
+            if max(sides.values(), default=0) >= 2 and not door:
                 p = list(ends[n])
                 p[along] = round(face)
                 ends[n] = (p[0], p[1])

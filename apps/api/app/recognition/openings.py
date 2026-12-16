@@ -302,10 +302,11 @@ def _caps(line: _Line, lo: float, hi: float, prims: Prims, k: float) -> tuple[fl
         if max(abs(a[1] - line.axis), abs(b[1] - line.axis)) > line.thickness / 2 + SAME_MM:
             continue
         t = (a[0] + b[0]) / 2
+        # ближайшая к торцу куска: дальше в проёме бывают линии раскладки пола
         if lo < t <= lo + CAP_MM:
-            new_lo = max(new_lo, t)
+            new_lo = t if new_lo == lo else min(new_lo, t)
         elif hi - CAP_MM <= t < hi:
-            new_hi = min(new_hi, t)
+            new_hi = t if new_hi == hi else max(new_hi, t)
     return (new_lo, new_hi) if new_hi - new_lo >= GAP[0] else (lo, hi)
 
 
@@ -356,10 +357,14 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
         )
         taken[id(line)].append((lo, hi))
 
-    polys = wall_polys(prims, scale)
+    polys: list[list[tuple[float, float]]] | None = None
 
     def filled(line: _Line, lo: float, hi: float) -> bool:
-        """Разрыв закрыт заливкой (блок шахты в стене): не проём."""
+        """Разрыв закрыт заливкой (блок шахты в стене): не проём. Контуры считаются один
+        раз и только когда есть кандидат в арки."""
+        nonlocal polys
+        if polys is None:
+            polys = wall_polys(prims, scale)
         mid = _point(line, (lo + hi) / 2)
         return any(_inside(mid, p) for p in polys)
 

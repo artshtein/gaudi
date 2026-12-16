@@ -52,11 +52,17 @@ PAD = 1.5  # пункты вокруг строки
 
 def _cp1251(text: str) -> str | None:
     """Текст в cp1251 под латинским шрифтом PyMuPDF отдаёт как latin-1 (кракозябры
-    «Çàêàç÷èê»). Если таких букв больше половины, возвращает перекодированный текст."""
-    letters = [c for c in text if c.isalpha()]
-    if not letters or sum("\u00c0" <= c <= "\u00ff" for c in letters) * 2 <= len(letters):
-        return None
-    return text.encode("latin-1", "ignore").decode("cp1251", "ignore")
+    «Çàêàç÷èê»). Перекодирует слова, в которых таких букв больше половины; None, если
+    таких слов нет. По словам, а не по строке: короткое ФИО в длинной латинской строке."""
+    changed = False
+    out = []
+    for w in text.split(" "):
+        letters = [c for c in w if c.isalpha()]
+        if letters and sum("\u00c0" <= c <= "\u00ff" for c in letters) * 2 > len(letters):
+            w = w.encode("latin-1", "ignore").decode("cp1251", "ignore")
+            changed = True
+        out.append(w)
+    return " ".join(out) if changed else None
 
 
 def is_personal(text: str) -> bool:

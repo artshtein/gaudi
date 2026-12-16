@@ -241,17 +241,39 @@ def test_parallel_band_closes_gap():
     assert not _band_closed(cands[0], cands[1], cands[:2])
 
 
-def test_shaft_box_side_closed():
-    """Перегородка смотрит на наружную стену, в пролёт упираются стенки короба: перегородка
-    доходит до наружной стены."""
-    cands = [
-        WallCand((0, 0), (0, 6000), 200, "hatch", 1.0),  # наружная
-        WallCand((630, 2000), (3000, 2000), 70, "hatch", 1.0),  # перегородка, торец у 630
-        WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),  # стенка короба
+def _box(*sides: WallCand) -> list[WallCand]:
+    """Наружная стена x=0, перегородка по y=2000 с торцом у x=630 и стенки в пролёте."""
+    return [
+        WallCand((0, 0), (0, 6000), 200, "hatch", 1.0),
+        WallCand((630, 2000), (3000, 2000), 70, "hatch", 1.0),
+        *sides,
     ]
+
+
+def test_shaft_box_side_closed():
+    """В пролёт упираются две стенки короба: перегородка доходит до наружной стены."""
+    cands = _box(
+        WallCand((300, 2120), (300, 2900), 135, "fill", 1.0),
+        WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),
+    )
     got = _close_boxes(cands)
     assert got[1].a == (100, 2000)
-    assert got[0] == cands[0] and got[2] == cands[2]
+    assert got[0] == cands[0] and got[2:] == cands[2:]
+
+
+def test_closet_side_keeps_passage():
+    """Одна короткая стенка шкафа у прохода короба не делает: проход остаётся."""
+    cands = _box(WallCand((500, 2150), (500, 3450), 80, "hatch", 1.0))
+    assert _close_boxes(cands)[1] == cands[1]
+
+
+def test_door_in_box_span_kept():
+    """В пролёте нарисована дуга двери: это проход, а не сторона короба."""
+    cands = _box(
+        WallCand((300, 2120), (300, 2900), 135, "fill", 1.0),
+        WallCand((500, 2120), (500, 2900), 80, "hatch", 1.0),
+    )
+    assert _close_boxes(cands, [((120, 2000), 500)])[1] == cands[1]
 
 
 def test_tee_partition_is_not_box():
@@ -273,3 +295,75 @@ def test_arch_edge_on_end_cap():
     cap = _seg(958, 2180, 1042, 2180)
     ops = detect_openings(Prims(segs=[cap], page_w=842, page_h=595), walls, SCALE)
     assert [(o.type, o.width) for o in ops] == [("arch", 820)]
+
+
+def test_arch_cap_rejects_far_short_and_outside():
+    """Торцевая линия дальше 250 мм, короче 0.8 толщины или вне полосы края не двигает."""
+    walls = [
+        WallCand((1000, 0), (1000, 2000), 84, "hatch", 1.0),
+        WallCand((1000, 3000), (1000, 5000), 84, "hatch", 1.0),
+    ]
+    for cap in (
+        _seg(958, 2300, 1042, 2300),  # дальше 250 мм
+        _seg(980, 2100, 1020, 2100),  # короче
+        _seg(1100, 2100, 1184, 2100),  # вне полосы
+    ):
+        ops = detect_openings(Prims(segs=[cap], page_w=842, page_h=595), walls, SCALE)
+        assert [(o.type, o.width) for o in ops] == [("arch", 1000)]
+
+
+def test_arch_cap_nearest_to_piece_end():
+    """Две линии поперёк у края: берём ближайшую к торцу куска, дальше раскладка пола."""
+    walls = [
+        WallCand((1000, 0), (1000, 2000), 84, "hatch", 1.0),
+        WallCand((1000, 3000), (1000, 5000), 84, "hatch", 1.0),
+    ]
+    caps = [_seg(958, 2100, 1042, 2100), _seg(958, 2200, 1042, 2200)]
+    ops = detect_openings(Prims(segs=caps, page_w=842, page_h=595), walls, SCALE)
+    assert [(o.type, o.width) for o in ops] == [("arch", 900)]
+
+
+def test_corner_gap_door_not_doubled():
+    """Дверь в разрыве у угла: одна дверь, арки поверх нет."""
+    walls = _corner_walls(800)
+    # петля у торца перегородки (x=2100), полотно поперёк стены
+    arc = Arc((2100 / K, 1050 / K), 760 / K, 0, 90)
+    ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
+    assert "arch" not in [o.type for o in ops]
+
+
+def test_corner_gap_filled_or_covered():
+    """Разрыв у угла залит (блок) или закрыт стеной другой толщины в той же полосе: не арка."""
+    block = _rect(2100, 950, 2900, 1050)
+    assert (
+        detect_openings(Prims(polys=[block], page_w=842, page_h=595), _corner_walls(800), SCALE)
+        == []
+    )
+    covered = [*_corner_walls(800), WallCand((2000, 1020), (2950, 1020), 160, "fill", 1.0)]
+    assert detect_openings(Prims(page_w=842, page_h=595), covered, SCALE) == []
+
+
+@pytest.mark.parametrize(("gap", "arch"), [(1800, True), (1850, False)])
+def test_corner_gap_arch_max(gap, arch):
+    ops = detect_openings(Prims(page_w=842, page_h=595), _corner_walls(gap), SCALE)
+    assert bool(ops) is arch
+
+
+def test_free_end_partition_is_arch_known():
+    """Известное поведение (D-066): полустенка в 500-1800 мм от поперечной стены даёт арку
+    с низкой уверенностью, план уходит оператору."""
+    ops = detect_openings(Prims(page_w=842, page_h=595), _corner_walls(1500), SCALE)
+    assert [o.type for o in ops] == ["arch"] and ops[0].confidence < 0.5
+
+
+def test_riser_inside_l_contour_not_grouped():
+    """Стояк внутри габарита Г-образного контура стен, но без касания, в группу не входит."""
+    ell = Poly(
+        [
+            (p[0] / K, p[1] / K)
+            for p in [(0, 0), (4000, 0), (4000, 100), (100, 100), (100, 4000), (0, 4000)]
+        ],
+        GREY,
+    )
+    riser = _rect(2000, 2000, 2100, 2100)
+    assert len(wall_polys(Prims(polys=[ell, riser]), SCALE)) == 1
