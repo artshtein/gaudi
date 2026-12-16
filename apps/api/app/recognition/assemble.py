@@ -6,10 +6,13 @@
    кусок кончается у грани, в модели стены сходятся по осям.
 3. Близкие координаты склеиваются, начало координат в самой левой и верхней оси.
 4. Проёму задаётся стена и отступ от её начала, распашке петля и сторона полотна.
-Наклонные стены R1 не распознаёт: их нет среди кусков, и уверенность это покажет.
+5. Косые стены (D-069) сходятся с осевыми по пересечению осей: конец косой идёт до оси
+   осевой стены, конец осевой до оси косой, если пересечение в полосе стены и END_TOL.
+   Косая стена режется в узлах, лежащих на ней, проёмов на ней нет.
 """
 
 import itertools
+import math
 from dataclasses import dataclass
 
 from app.domain.apartment.model import ApartmentModel, Meta, Opening, Point, Swing, Wall
@@ -89,6 +92,60 @@ def _extend(runs: list[Run]) -> None:
                 setattr(r, end, min(near, key=lambda a: abs(a - e)))
 
 
+@dataclass
+class _Obl:
+    p: list[float]  # начало, мм листа
+    q: list[float]  # конец
+    thickness: int
+    confidence: float
+
+    def unit(self) -> tuple[float, float, float]:
+        length = math.dist(self.p, self.q) or 1.0  # концы могли сойтись при стыковке
+        return (self.q[0] - self.p[0]) / length, (self.q[1] - self.p[1]) / length, length
+
+
+def _join_oblique(runs: list[Run], obl: list[_Obl], orig: list[tuple[float, float]]) -> None:
+    """Концы косых до осей осевых прогонов и концы прогонов до осей косых (на месте)."""
+    for o in obl:
+        ux, uy, _ = o.unit()
+        for end in (o.p, o.q):
+            best: tuple[float, float, float] | None = None
+            for r in runs:
+                sin = abs(uy) if r.hor else abs(ux)
+                if sin < 1e-6:
+                    continue
+                t = (r.axis - end[1]) / uy if r.hor else (r.axis - end[0]) / ux
+                along = end[0] + ux * t if r.hor else end[1] + uy * t
+                reach = o.thickness / sin
+                if abs(t) > r.thickness / 2 / sin + END_TOL:
+                    continue
+                if not r.lo - reach - END_TOL <= along <= r.hi + reach + END_TOL:
+                    continue
+                if best is None or abs(t) < abs(best[0]):
+                    best = (t, end[0] + ux * t, end[1] + uy * t)
+            if best is not None:
+                end[0], end[1] = best[1], best[2]
+    for r, (lo0, hi0) in zip(runs, orig, strict=True):
+        for name, e0 in (("lo", lo0), ("hi", hi0)):
+            cur = getattr(r, name)
+            best_q: float | None = None
+            for o in obl:
+                ux, uy, length = o.unit()
+                sin = abs(uy) if r.hor else abs(ux)
+                if sin < 1e-6:
+                    continue
+                t = (r.axis - o.p[1]) / uy if r.hor else (r.axis - o.p[0]) / ux
+                if not -END_TOL <= t <= length + END_TOL:
+                    continue
+                q = o.p[0] + ux * t if r.hor else o.p[1] + uy * t
+                if abs(q - e0) > o.thickness / 2 / sin + END_TOL:
+                    continue
+                if best_q is None or abs(q - e0) < abs(best_q - e0):
+                    best_q = q
+            if best_q is not None and (cur == e0 or abs(best_q - e0) < abs(cur - e0)):
+                setattr(r, name, best_q)
+
+
 def _clusters(vals: list[float], prefer: set[float]) -> dict[float, float]:
     """Значение → целое представителя группы; оси стен важнее концов."""
     out: dict[float, float] = {}
@@ -123,15 +180,23 @@ def _swing(hint: str, hor: bool) -> Swing:
 
 
 def assemble(
-    walls: list[WallCand], openings: list[OpeningCand]
+    walls: list[WallCand], openings: list[OpeningCand], oblique: list[WallCand] | None = None
 ) -> tuple[ApartmentModel, tuple[int, int]]:
-    """Модель со стенами и проёмами (без комнат) и сдвиг: мм листа = мм модели + сдвиг."""
-    if not walls:
+    """Модель со стенами и проёмами (без комнат) и сдвиг: мм листа = мм модели + сдвиг.
+    `oblique`: косые стены (oblique.py), без проёмов."""
+    if not walls and not oblique:
         return ApartmentModel(meta=Meta(source="upload")), (0, 0)
-    runs = _runs(walls, openings)
+    runs = _runs(walls, openings) if walls else []
+    orig = [(r.lo, r.hi) for r in runs]
     _extend(runs)
+    obl = [
+        _Obl(list(o.a), list(o.b), o.thickness, o.confidence) for o in oblique or [] if o.a != o.b
+    ]
+    _join_oblique(runs, obl, orig)
     xs = [r.axis for r in runs if not r.hor] + [v for r in runs if r.hor for v in (r.lo, r.hi)]
     ys = [r.axis for r in runs if r.hor] + [v for r in runs if not r.hor for v in (r.lo, r.hi)]
+    xs += [e[0] for o in obl for e in (o.p, o.q)]
+    ys += [e[1] for o in obl for e in (o.p, o.q)]
     cx = _clusters(xs, {r.axis for r in runs if not r.hor})
     cy = _clusters(ys, {r.axis for r in runs if r.hor})
     fx, fy = min(cx.values()), min(cy.values())
@@ -167,6 +232,7 @@ def assemble(
     # стены режутся в Т-узлах, как у builder, но не внутри проёма
     nodes = {(lo, axis) if hor else (axis, lo) for hor, axis, lo, _, _, _ in segs}
     nodes |= {(hi, axis) if hor else (axis, hi) for hor, axis, _, hi, _, _ in segs}
+    nodes |= {(mx(e[0]), my(e[1])) for o in obl for e in (o.p, o.q)}
     model_walls: list[Wall] = []
     pieces: list[tuple[int, int, int, Wall]] = []  # (прогон, от, до, стена)
     for k, (hor, axis, lo, hi, t, conf) in sorted(
@@ -193,6 +259,37 @@ def assemble(
             )
             model_walls.append(w)
             pieces.append((k, a, b, w))
+
+    # косые стены: от узла до узла, режутся в узлах на себе
+    for ob in obl:
+        p = (mx(ob.p[0]), my(ob.p[1]))
+        q = (mx(ob.q[0]), my(ob.q[1]))
+        if p == q:
+            continue
+        line_len = math.dist(p, q)
+        ux, uy = (q[0] - p[0]) / line_len, (q[1] - p[1]) / line_len
+        inner = sorted(
+            (
+                (n[0] - p[0]) * ux + (n[1] - p[1]) * uy,
+                n,
+            )
+            for n in nodes
+            if n not in (p, q)
+            and abs((n[0] - p[0]) * -uy + (n[1] - p[1]) * ux) <= NODE_MM
+            and 0 < (n[0] - p[0]) * ux + (n[1] - p[1]) * uy < line_len
+        )
+        chain = [p, *(n for _, n in inner), q]
+        tt = max(T_ROUND, round(ob.thickness / T_ROUND) * T_ROUND)
+        for s0, s1 in itertools.pairwise(chain):
+            model_walls.append(
+                Wall(
+                    id=f"w{len(model_walls) + 1}",
+                    start=Point(x=s0[0], y=s0[1]),
+                    end=Point(x=s1[0], y=s1[1]),
+                    thickness=tt,
+                    confidence=round(ob.confidence, 2),
+                )
+            )
 
     model_openings: list[Opening] = []
     for k, c, o in sorted(placed, key=lambda p: (p[2].center[1], p[2].center[0])):

@@ -5,6 +5,7 @@
 Площадь экспликации ищем в строке «Общая площадь» / «Итого» / «Всего».
 """
 
+import math
 import re
 
 from shapely.geometry import Point as SPoint
@@ -195,8 +196,10 @@ def set_wall_kinds(model: ApartmentModel) -> None:
     for w in model.walls:
         mx, my = (w.start.x + w.end.x) / 2, (w.start.y + w.end.y) / 2
         d = w.thickness / 2 + SIDE_MM
-        hor = w.start.y == w.end.y
-        sides = [(mx, my - d), (mx, my + d)] if hor else [(mx - d, my), (mx + d, my)]
+        length = math.dist((w.start.x, w.start.y), (w.end.x, w.end.y)) or 1
+        # нормаль к стене: у косых тоже (D-069)
+        nx, ny = -(w.end.y - w.start.y) / length, (w.end.x - w.start.x) / length
+        sides = [(mx - nx * d, my - ny * d), (mx + nx * d, my + ny * d)]
         if any(not any(p.contains(SPoint(sx, sy)) for p in indoor) for sx, sy in sides):
             w.kind = "exterior"
         elif w.thickness > PARTITION_MAX:

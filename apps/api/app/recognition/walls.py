@@ -13,7 +13,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Literal
 
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 from app.recognition.hatch import hatch_grid
@@ -737,6 +737,16 @@ def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
         ]
     )
     fill = unary_union(shapes)
+    # рёбра, которые объясняет найденная косая стена (задача 6), в счёт не идут
+    found = [
+        (
+            LineString([c.a, c.b]),
+            c.thickness / 2 + COVER_MM,
+            math.atan2(c.b[1] - c.a[1], c.b[0] - c.a[0]),
+        )
+        for c in cands
+        if c.a[0] != c.b[0] and c.a[1] != c.b[1]
+    ]
     slanted = 0.0
     for g in getattr(fill, "geoms", [fill]):
         if not g.intersects(near):
@@ -745,7 +755,16 @@ def oblique_share(polys: list[list[Pt]], cands: list[WallCand]) -> float:
             pts = list(ring.simplify(SIMPLIFY_MM).coords)
             for (ax, ay), (bx, by) in itertools.pairwise(pts):
                 deg = math.degrees(math.atan2(abs(by - ay), abs(bx - ax)))
-                if min(deg, 90 - deg) > OBLIQUE_DEG:
-                    slanted += math.hypot(bx - ax, by - ay)
+                if min(deg, 90 - deg) <= OBLIQUE_DEG:
+                    continue
+                mid = Point((ax + bx) / 2, (ay + by) / 2)
+                ang = math.atan2(by - ay, bx - ax)
+                if any(
+                    line.distance(mid) <= reach
+                    and abs(math.sin(ang - a)) < math.sin(math.radians(1))
+                    for line, reach, a in found
+                ):
+                    continue
+                slanted += math.hypot(bx - ax, by - ay)
     length = unary_union([LineString([c.a, c.b]) for c in cands]).length
     return slanted / (2 * length) if length else 0.0

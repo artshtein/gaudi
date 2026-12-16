@@ -12,6 +12,7 @@ from app.domain.apartment.model import ApartmentModel
 from app.recognition.assemble import assemble
 from app.recognition.confidence import SCALE_UNKNOWN, score
 from app.recognition.extract import extract
+from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_walls
 from app.recognition.openings import detect_openings
 from app.recognition.rooms import declared_area, label_rooms
 from app.recognition.scale import find_scale
@@ -48,17 +49,21 @@ def recognize_pdf(pdf: bytes, page: int) -> Result:
             return Result(None, 0.0, [dict(SCALE_UNKNOWN)], timings)
         walls = detect_walls(prims, scale)
         tick("walls")
-        oblique = oblique_share(wall_polys(prims, scale), walls)
+        fills = wall_polys(prims, scale)
+        slanted = oblique_walls(fills, walls)
+        walls = drop_staircase(walls, slanted)
+        oblique = oblique_share(fills, walls + slanted)
+        skipped = any(o.confidence == OBLIQUE_GAP_CONF for o in slanted)
         tick("oblique")
         openings = detect_openings(prims, walls, scale)
         tick("openings")
-        model, shift = assemble(walls, openings)
+        model, shift = assemble(walls, openings, slanted)
         tick("assemble")
         model = label_rooms(model, prims, scale, shift)
         declared = declared_area(prims)
         model.meta.declared_area_m2 = declared
         tick("rooms")
-        conf, issues = score(model, scale, declared, oblique)
+        conf, issues = score(model, scale, declared, oblique, skipped)
         tick("confidence")
         frame = (max(1, round(prims.page_w * scale.mm_per_pt)), -shift[0], -shift[1])
         return Result(model, conf, issues, timings, frame)

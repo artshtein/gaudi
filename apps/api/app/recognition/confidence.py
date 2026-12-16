@@ -32,13 +32,24 @@ SCALE_DISAGREE = _issue(
 
 
 def score(
-    model: ApartmentModel, scale: Scale, declared_m2: float | None, oblique: float = 0.0
+    model: ApartmentModel,
+    scale: Scale,
+    declared_m2: float | None,
+    oblique: float = 0.0,
+    oblique_gaps: bool = False,
 ) -> tuple[float, list[dict]]:
     issues: list[dict] = []
     if scale.source == "none":
         issues.append(dict(SCALE_UNKNOWN))
     if scale.disagree:
         issues.append(dict(SCALE_DISAGREE))
+    if oblique_gaps:
+        issues.append(
+            _issue(
+                "oblique_openings_skipped",
+                "На косой стене есть окно или проём, мы его не распознали. Добавьте его вручную.",
+            )
+        )
     walls = model.walls
     share = (
         sum((w.confidence or 0) > WALL_OK for w in walls) / len(walls)
