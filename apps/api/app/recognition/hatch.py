@@ -210,8 +210,30 @@ def _caps(prims: Prims, k: float, axis: int) -> list[tuple[float, float, float, 
 Cap = tuple[float, float, float, float]  # торец: (c, lo, hi, far), пункты
 
 
+def _box(axis: int, cap: Cap) -> tuple[float, float, float, float]:
+    """Прямоугольник полосы торца (x0, y0, x1, y1), пункты."""
+    c, lo, hi, far = cap
+    a0, a1 = sorted((c, far))
+    return (a0, lo, a1, hi) if axis == 0 else (lo, a0, hi, a1)
+
+
+def _hatched_caps(caps: tuple[list[Cap], list[Cap]], strokes: list[Seg]) -> tuple[list[Cap], ...]:
+    """Только торцы штрихованных кусков: в полосе от торца есть штрих, координаты на листе.
+    Торец любого прямоугольника (мебель, ячейки таблиц, текст кривыми) иначе даёт границу
+    сетки через весь лист, и число ячеек растёт квадратично; отрицательная координата
+    читала бы маску с другого края."""
+    mids = [((s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2) for s in strokes]
+    out: list[list[Cap]] = [[], []]
+    for axis in (0, 1):
+        for cap in caps[axis]:
+            x0, y0, x1, y1 = _box(axis, cap)
+            if min(x0, y0) >= 0 and any(x0 < mx < x1 and y0 < my < y1 for mx, my in mids):
+                out[axis].append(cap)
+    return out[0], out[1]
+
+
 def _cap_bands(
-    caps: tuple[list[Cap], list[Cap]], strokes: list[Seg], k: float
+    caps: tuple[list[Cap], ...], strokes: list[Seg], k: float
 ) -> list[tuple[float, float, float, float]]:
     """Полосы контура от торца до конца боковых линий, по всей длине со штрихами: внутри
     стены (x0, y0, x1, y1 в пунктах). Огрызок у арки (откос 90 × 190 мм) несёт один штрих,
@@ -221,9 +243,9 @@ def _cap_bands(
     gap_pt = FILL_GAP_MM / k
     out = []
     for axis in (0, 1):
-        for c, lo, hi, far in caps[axis]:
-            a0, a1 = sorted((c, far))
-            x0, y0, x1, y1 = (a0, lo, a1, hi) if axis == 0 else (lo, a0, hi, a1)
+        for cap in caps[axis]:
+            x0, y0, x1, y1 = _box(axis, cap)
+            a0, a1 = (x0, x1) if axis == 0 else (y0, y1)
             spans = sorted(
                 (min(s.a[axis], s.b[axis]), max(s.a[axis], s.b[axis]))
                 for mx, my, s in mids
@@ -260,7 +282,9 @@ def hatch_grid(
     if not strokes:
         return None
     mask = _mask(strokes, prims.page_w, prims.page_h, _spacing(strokes))
-    caps = (_caps(prims, scale.mm_per_pt, 0), _caps(prims, scale.mm_per_pt, 1))
+    caps = _hatched_caps(
+        (_caps(prims, scale.mm_per_pt, 0), _caps(prims, scale.mm_per_pt, 1)), strokes
+    )
     bands = _cap_bands(caps, strokes, scale.mm_per_pt)
     min_px = int(EDGE_MM / scale.mm_per_pt / PX_PT)
     vx = [s.a[0] for s in prims.segs if abs(s.a[0] - s.b[0]) < 0.3 and abs(s.a[1] - s.b[1]) > 3]

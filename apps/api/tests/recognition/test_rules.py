@@ -1,5 +1,7 @@
 """Правила тюнинга R1 (D-064) на маленьких синтетических случаях, по одному на правило."""
 
+import math
+
 import pytest
 
 from app.recognition.assemble import Run, _extend
@@ -450,7 +452,6 @@ def test_jamb_at_partition_end_is_node():
 def _curved_facade_pdf(segments: int = 20) -> bytes:
     """demo-2k-54 и кривой фасад снаружи правой стены: полуэллипс из коротких залитых отрезков,
     вынос 1500 мм, толщина 300, концы касаются наружных углов (как эркер на обмере)."""
-    import math
 
     import pymupdf
 
@@ -528,7 +529,6 @@ def test_round_columns_at_wall_ignored():
 
 
 def test_round_polyline_column_ignored():
-    import math
 
     wall = [(0.0, 0.0), (6000.0, 0.0), (6000.0, 200.0), (0.0, 200.0)]
     cols = [
@@ -762,7 +762,8 @@ def test_glazing_in_niche_is_not_wall():
 
 def test_jamb_end_not_second_corner_arch():
     """vector-04: в торец полустенки упирается арка поперечной перегородки. Торец занят
-    откосом, второй арки от него до стены напротив нет."""
+    откосом, второй арки от него до стены напротив нет. Известное поведение (D-071):
+    настоящий угловой проход с двумя арками у одного торца теряет вторую арку."""
     walls = [
         WallCand((0, 100), (6000, 100), 200, "fill", 1.0),  # стена сверху, грань 200
         WallCand((3000, 1400), (3000, 5000), 100, "fill", 1.0),  # полустенка, торец 1400
@@ -852,3 +853,36 @@ def test_hatch_stub_with_one_stroke_kept():
     assert [(abs(o.width - 810) <= 20, abs(o.center[0] - 3045) <= 20) for o in arches] == [
         (True, True)
     ]
+
+
+def _hatched_plan() -> list[Seg]:
+    segs = _hatched(0, 0, 300, 8000, 20) + _hatched(8700, 0, 9000, 8000, 20)
+    segs += _hatched(300, 0, 8700, 300, 20) + _hatched(300, 7700, 8700, 8000, 20)
+    return segs + _hatched(300, 3000, 4000, 3100, 20, 300) + _hatched(4900, 3000, 8700, 3100, 300)
+
+
+def test_many_small_rects_do_not_slow_hatch_grid():
+    """Торцы прямоугольников без штрихов (мебель, таблицы, текст кривыми) в сетку не идут.
+    1000 пустых прямоугольников на поле листа: без отбора 3 с, с отбором 0.1 с."""
+    import time
+
+    rects: list[Seg] = []
+    for n in range(1000):
+        x, y = 9500 + (n * 4.937) % 4800, 100 + (n * 9.811) % 9900
+        rects += [_seg(x, y, x + 120, y), _seg(x + 120, y, x + 120, y + 100)]
+        rects += [_seg(x + 120, y + 100, x, y + 100), _seg(x, y + 100, x, y)]
+    t0 = time.perf_counter()
+    detect_walls(Prims(segs=_hatched_plan() + rects, page_w=842, page_h=595), SCALE)
+    assert time.perf_counter() - t0 < 1.0
+
+
+def test_long_partition_with_column_at_end_is_arch():
+    """Длинная перегородка со свободным торцом в 900 мм от стены, сбоку у торца залитая
+    колонна: арка остаётся (правило заливки только для стенки короба, BOX_LEN)."""
+    walls = [
+        WallCand((0, 1000), (3900, 1000), 100, "fill", 1.0),
+        WallCand((5000, 0), (5000, 3000), 200, "fill", 1.0),
+    ]
+    prims = Prims(polys=[_rect(3600, 1050, 3900, 1350)], page_w=842, page_h=595)
+    ops = detect_openings(prims, walls, SCALE)
+    assert [(o.type, o.width) for o in ops] == [("arch", 1000)]

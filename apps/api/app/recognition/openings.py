@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from app.domain.apartment.model import OpeningType
 from app.recognition.scale import Scale
 from app.recognition.types import Prims
-from app.recognition.walls import AXIS_MM, WallCand, _inside, wall_polys
+from app.recognition.walls import AXIS_MM, BOX_LEN, WallCand, _inside, wall_polys
 
 DOOR_R = (500, 1300)  # входные и балконные двери шире межкомнатных
 GAP = (500, 2500)
@@ -367,12 +367,16 @@ def _corner_gaps(
     поперечная стена за торцом: ближе GAP[0] это узел, дальше ARCH_MAX свободный торец.
 
     Торец не свободный (R1.2, vector-04), если:
-    - сбоку от него заливка: кусок это стенка короба шахты, торец в углу короба;
+    - сбоку от него заливка, и кусок не длиннее BOX_LEN: стенка короба шахты, торец в
+      углу короба;
     - в него упирается арка у угла поперечной перегородки: торец служит ей откосом."""
     found: list[tuple[_Line, float, int, _Line, float, float]] = []
     for line in lines:
         reach = line.thickness / 2 + SAME_MM
-        for e, sign in ((line.pieces[0][0], -1), (line.pieces[-1][1], 1)):
+        for piece, e, sign in (
+            (line.pieces[0], line.pieces[0][0], -1),
+            (line.pieces[-1], line.pieces[-1][1], 1),
+        ):
             faces = []
             for cross in lines:
                 if cross.hor == line.hor:
@@ -393,7 +397,9 @@ def _corner_gaps(
                 continue
             inner = e - sign * SAME_MM  # чуть внутри куска от торца
             side = line.thickness / 2 + SAME_MM
-            if any(
+            # заливка сбоку гасит арку только у короткой стенки короба (D-066, BOX_LEN):
+            # у длинной перегородки рядом бывает колонна или короб стояков
+            if piece[1] - piece[0] <= BOX_LEN and any(
                 in_fill((inner, line.axis + d) if line.hor else (line.axis + d, inner))
                 for d in (-side, side)
             ):
