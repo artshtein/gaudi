@@ -53,7 +53,7 @@ LINE_DARK = 200  # тонкая линия темнее (серые линии �
 LINE_MIN_PX = 12  # линия длиннее (окно 300 мм в 1:100 при 150 dpi около 18 px)
 LINE_MAX_W = 4  # и тоньше поперёк оси
 ARC_MIN_PX, ARC_MAX_PX = 15, 400  # радиус дуги двери (500-1300 мм при 1:50-1:100)
-ARC_TRIES = 1500  # троек точек на кусок при подборе окружности
+ARC_TRIES = 4000  # троек точек на кусок при подборе окружности
 ARC_WORK = 1_500_000
 ARC_TOP = (
     300  # окружностей с наибольшим числом точек, проверяемых как дуга (вдоль полотна их десятки)
@@ -505,7 +505,6 @@ def _arcs(ink: np.ndarray, r_px: tuple[float, float], prefer: Callable[[Arc], bo
     short[1:] = [max(b[0].stop - b[0].start, b[1].stop - b[1].start) <= ARC_DASH_LEN for b in boxes]
     dash = ink & short[lab]
     dlab, _ = ndi.label(ndi.binary_dilation(dash, iterations=ARC_DASH_PX), structure=full)
-    rng = np.random.default_rng(0)
     out: list[Arc] = []
     for lb in (lab, np.where(dash, dlab, 0)):
         for i, b in enumerate(ndi.find_objects(lb), 1):
@@ -518,6 +517,9 @@ def _arcs(ink: np.ndarray, r_px: tuple[float, float], prefer: Callable[[Arc], bo
             ys, xs = np.nonzero(lb[b] == i)
             pts = np.column_stack([xs + b[1].start, ys + b[0].start]).astype(float)
             if ARC_MIN_PX <= len(pts) <= ARC_MAX_POINTS:
+                # генератор свой у куска, от его положения и размера: дверь зависит только
+                # от своего куска, правка в другом углу листа не перетасует тройки (ревью)
+                rng = np.random.default_rng((b[0].start, b[1].start, len(pts)))
                 out += _piece_arcs(pts, rng, r_px, prefer)
     return out
 
