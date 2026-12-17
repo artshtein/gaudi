@@ -239,3 +239,32 @@ def test_wall_strokes_skip_shared_edge_of_collinear_walls():
     )
     total = sum(ln.length for ln in drawn)
     assert total > 2 * 4000 * 0.7  # верх и низ фасада по всей длине остались
+
+
+def test_wall_joints_from_face_and_thickness_step_match_ray_trace():
+    """Перегородка от грани стены (не от оси) и смена толщины на одной прямой: грань стены
+    и уступ фасада видны везде, кроме места, где за ними вплотную соседка (ревью ветки:
+    проба по середине куска гасила грань целиком)."""
+    from app.scene.build import build_scene
+    from tests.scene.test_build import _apt
+
+    cases = [
+        [((0, 0), (4000, 0), 200, {}), ((2000, 100), (2000, 3000), 100, {})],
+        [((0, 0), (2000, 0), 300, {}), ((2000, 0), (4000, 0), 100, {})],
+    ]
+    for walls in cases:
+        scene = build_scene(_apt(walls), None)
+        for corner in ("ne", "nw", "se", "sw"):
+            ok, total = _traced(scene, corner, 1500)
+            assert total > 1000 and ok == total, (walls[1], corner, total - ok)
+
+
+def test_end_face_pressed_into_neighbour_not_drawn():
+    """Торец стены, целиком упёртый в соседнюю той же толщины, не рисуется: из se у
+    одиночной стены верх и две боковые, у стены со стеной встык только верх и фасад."""
+    alone = axo(_scene(_box(kind="wall", ref="w0", x=1000, w=2000, d=200, h=1500)), "se")
+    a = _box(kind="wall", ref="w0", x=1000, w=2000, d=200, h=1500)
+    b = _box(kind="wall", ref="w1", x=3000, w=2000, d=200, h=1500)
+    pair = axo(_scene(a, b), "se")
+    assert len([f for f in alone if f.ref == "w0"]) == 3
+    assert len([f for f in pair if f.ref == "w0"]) == 2

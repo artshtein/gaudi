@@ -16,7 +16,8 @@ import math
 from dataclasses import dataclass
 from typing import Literal
 
-from shapely.geometry import LineString, Point, Polygon
+from shapely.affinity import translate
+from shapely.geometry import LineString, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -133,35 +134,29 @@ def _faces(p: _Prism, d: Vec, r: Vec, u: Vec, hide: "Hide | None" = None) -> lis
 
 def _visible(
     edge: tuple[tuple[float, float], tuple[float, float]],
-    hide: "Hide | None",
+    hide: Hide | None,
     normal: tuple[float, float] = (0.0, 0.0),
 ) -> list[tuple[tuple[float, float], tuple[float, float]]]:
     """Куски нижнего ребра боковой грани вне соседних стен, короче EPS_MM отбрасываются.
-    Внутри соседки (глубже HIDE_IN_MM) кусок не виден. На её границе он виден, если смотрит
-    наружу (наружные грани узла и стены в одной плоскости), и не виден, если сразу за ним
+    Внутри соседки (глубже HIDE_IN_MM) ребро не видно. На её границе видно, если смотрит
+    наружу (наружные грани узла и стены в одной плоскости), и не видно там, где сразу за ним
     по нормали соседка: торец стены, упёртый в соседнюю. Такой торец закрыт гранью соседки,
-    но при растеризации его тёмный край просвечивал волоском на стыке (ревью)."""
+    но при растеризации его тёмный край просвечивал волоском на стыке. Прячется только та
+    часть, за которой соседка, а не кусок целиком по пробе в середине: перегородка от грани
+    стены иначе гасила всю грань стены (ревью)."""
     if hide is None:
         return [edge]
     full, inner = hide
     line = LineString(edge)
     if not full.intersects(line):
         return [edge]
-    rest = line.difference(inner)
-    parts = getattr(rest, "geoms", [rest])
+    back = translate(full, -normal[0] * PROBE_OUT_MM, -normal[1] * PROBE_OUT_MM)
+    rest = line.difference(inner).difference(back)
     out = []
-    for g in parts:
-        if not isinstance(g, LineString) or g.length < EPS_MM:
-            continue
-        c = list(g.coords)
-        a, b = (c[0][0], c[0][1]), (c[-1][0], c[-1][1])
-        m = (
-            (a[0] + b[0]) / 2 + normal[0] * PROBE_OUT_MM,
-            (a[1] + b[1]) / 2 + normal[1] * PROBE_OUT_MM,
-        )
-        if full.contains(Point(m)):
-            continue
-        out.append((a, b))
+    for g in getattr(rest, "geoms", [rest]):
+        if isinstance(g, LineString) and g.length >= EPS_MM:
+            c = list(g.coords)
+            out.append(((c[0][0], c[0][1]), (c[-1][0], c[-1][1])))
     return out
 
 
