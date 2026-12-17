@@ -374,6 +374,9 @@ def _finish_boxes(
         shape = shape.difference(hidden[key])
         color = wf.color.hex.lower() if wf.color is not None else ZONE_GREY[wf.zone]
         for t0, t1, v0, v1 in _rects(shape):
+            t1 -= (t1 - t0) % 2  # чётная длина: центр коробки целый, без сдвига на 0,5 мм
+            if t1 <= t0:
+                continue
             r = local_to_world(plan.rect, side, t0, t1, 0, FINISH_MM)
             out.append(
                 Box(

@@ -580,9 +580,5 @@ def test_generated_finish_panels_inside_rooms():
                 continue
             cut = _footprints([p]).intersection(_footprints([b]))
             height = min(p.y0 + p.h, b.y0 + b.h) - max(p.y0, b.y0)
-            # центр коробки целый: при нечётной длине сдвиг до 0,5 мм, это касание (EPS_MM)
-            thin = (
-                cut.is_empty
-                or min(cut.bounds[2] - cut.bounds[0], cut.bounds[3] - cut.bounds[1]) <= 1
-            )
-            assert thin or height <= 0, (p, b)
+            # длина панели чётная, центр целый: даже касания внахлёст на 0,5 мм нет
+            assert cut.area < 1e-6 or height <= 0, (p, b)

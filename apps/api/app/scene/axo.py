@@ -234,16 +234,15 @@ def _front(a: _Prism, b: _Prism, d: Vec) -> int:
         return 1  # b выше, зритель сверху
     if b.y1 <= a.y0 + EPS_MM:
         return -1
-    eps = EPS_MM
     for ax in a.axes + b.axes:
         toward = ax[0] * d[0] + ax[1] * d[2]
         if abs(toward) < 1e-9:
             continue  # плоскость смотрит ребром на зрителя, порядка не даёт
         lo_a, hi_a = _span(a.base, ax)
         lo_b, hi_b = _span(b.base, ax)
-        if hi_a <= lo_b + eps:
+        if hi_a <= lo_b + EPS_MM:
             return 1 if toward > 0 else -1
-        if hi_b <= lo_a + eps:
+        if hi_b <= lo_a + EPS_MM:
             return -1 if toward > 0 else 1
     return 0
 
