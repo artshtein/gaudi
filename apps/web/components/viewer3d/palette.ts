@@ -1,4 +1,5 @@
-/** Цвета сцены: стены светлые, пол по типу помещения, мебель по группе предмета. */
+/** Цвета сцены: стены светлые, пол по типу помещения, мебель по группе предмета,
+ * оборудование (стояки, щиты, радиаторы) холодным серо-синим, верхние шкафы как кухня. */
 export const WALL = "#e7e3dd"
 export const PARTITION = "#d9d3ca"
 
@@ -23,4 +24,16 @@ const GROUPS: [RegExp, string][] = [
 
 export function furnitureColor(type: string): string {
   return GROUPS.find(([re]) => re.test(type))?.[1] ?? "#b5aea4"
+}
+
+export const FIXED = "#7d8a96"
+export const RISER = "#5f6b78"
+export const KITCHEN_UPPER = "#b9bfb9"
+
+export function boxColor(kind: string, ref: string): string {
+  if (kind === "wall") return WALL
+  if (kind === "partition") return PARTITION
+  if (kind === "fixed") return /riser|gas_pipe/.test(ref) ? RISER : FIXED
+  if (kind === "kitchen_upper") return KITCHEN_UPPER
+  return furnitureColor(ref)
 }

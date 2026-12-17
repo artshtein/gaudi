@@ -2,7 +2,9 @@
 
 Стена режется проёмами на коробки: сплошные куски между проёмами, над проёмом перемычка до
 верха, под окном подоконная часть. Проёмы внахлёст (ошибка распознавания) сливаются.
-Мебель ставится по габариту `generator.checks.footprint` с поворотом предмета."""
+Мебель ставится по габариту `generator.checks.footprint` с поворотом предмета. Оборудование
+(`apartment.fixed`) коробками с высотой по типу, над модулями кухни ниже столешницы верхние
+шкафы у стены за спинкой модуля (план docs/plans/2026-12-16-viewer3d-2.md)."""
 
 import math
 from typing import Any, Literal
@@ -11,9 +13,12 @@ from shapely.geometry import LineString, Polygon
 from shapely.geometry import Point as SPoint
 from shapely.ops import unary_union
 
-from app.domain.apartment.model import ApartmentModel, Opening
-from app.generator.checks import footprint
-from app.generator.design import DesignModel
+from app.domain.apartment.model import ApartmentModel, Fixed, Opening
+from app.generator.checks import footprint, local
+from app.generator.design import DesignModel, Furniture
+from app.generator.finish import COUNTER_MAX_H
+from app.generator.geom import Rect
+from app.generator.rules import rule
 from app.scene.model import Bounds, Box, Camera, FloorPoly, Point3, Scene
 
 EYE_MM = 1600  # высота глаз для камеры от входа
@@ -23,6 +28,18 @@ PROBE_MM = 300  # за гранью стены ищем помещение по 
 TOP_K = 1.2  # высота камеры сверху от большего размера квартиры
 TOP_MIN_MM = 3000  # не ниже: пустая сцена не даёт камеру в точке цели
 HALLS = ("hallway", "corridor")
+NODE_COS = math.sin(math.radians(1))  # узел только у стен под 90° ± 1°
+UPPER_D_MM = 350  # глубина верхних шкафов кухни
+BACKSPLASH_MM = int(rule("finish", "walls.backsplash_h"))
+# высота оборудования по типу: (низ, высота); None: от пола до потолка
+FULL_HEIGHT = ("riser_sewer", "riser_water", "vent_shaft", "column", "gas_pipe")
+FIXED_SPAN: dict[str, tuple[int, int]] = {
+    "electric_panel": (1500, 400),
+    "lowvoltage_panel": (1500, 400),
+    "radiator": (150, 500),
+    "convector": (150, 500),
+}
+OTHER_SPAN = (1200, 300)  # прочее (счётчик, вентотверстие, вывод кондиционера): верх на 1500
 
 
 def _yaw(dx: float, dy: float) -> int:
@@ -92,6 +109,136 @@ def _wall_boxes(
     return out
 
 
+def _corner_nodes(apt: ApartmentModel, ceiling: int) -> list[Box]:
+    """Коробки стен идут от оси до оси, и снаружи угла двух перпендикулярных стен остаётся
+    пустой квадрат t_B/2 вдоль A на t_A/2 вдоль B. В узле, где сходятся концы таких стен,
+    ставим коробку ровно на этот квадрат, на высоту большей стены: грани узла продолжают
+    грани стен встык, без нахлёста, и на листе 32 нет шва посреди грани (ревью). Свободные
+    торцы, продолжение по прямой, Т-узел и перекрёсток (в точке больше двух концов или
+    торец на середине стены) узла не дают: там пустоты нет, а лишний узел внутри сквозной
+    стены лёг бы швом посреди её грани. Косые
+    углы не закрываем (граница D-072)."""
+    ends: dict[tuple[int, int], list[int]] = {}
+    for i, w in enumerate(apt.walls):
+        if (w.start.x, w.start.y) != (w.end.x, w.end.y):
+            ends.setdefault((w.start.x, w.start.y), []).append(i)
+            ends.setdefault((w.end.x, w.end.y), []).append(i)
+
+    def away(i: int, at: tuple[int, int]) -> tuple[float, float]:
+        """Единичное направление стены от узла."""
+        w = apt.walls[i]
+        far = (w.end.x, w.end.y) if (w.start.x, w.start.y) == at else (w.start.x, w.start.y)
+        dx, dy = far[0] - at[0], far[1] - at[1]
+        n = math.hypot(dx, dy)
+        return dx / n, dy / n
+
+    out: list[Box] = []
+    seen: set[tuple[int, int]] = set()
+    for (x, y), ids in ends.items():
+        if len(ids) != 2:
+            continue  # Т-узел или перекрёсток из концов: пустоты нет, узел лёг бы швом
+        for k, i in enumerate(ids):
+            for j in ids[k + 1 :]:
+                ua, ub = away(i, (x, y)), away(j, (x, y))
+                if abs(ua[0] * ub[0] + ua[1] * ub[1]) > NODE_COS:
+                    continue
+                a, b = apt.walls[i], apt.walls[j]
+                cx = x - ua[0] * b.thickness / 4 - ub[0] * a.thickness / 4
+                cy = y - ua[1] * b.thickness / 4 - ub[1] * a.thickness / 4
+                key = (round(cx), round(cy))
+                if key in seen:
+                    continue
+                seen.add(key)
+                out.append(
+                    Box(
+                        kind="wall",
+                        ref=f"node-{a.id}-{b.id}",
+                        x=round(cx),
+                        z=round(cy),
+                        w=max(1, round(b.thickness / 2)),
+                        d=max(1, round(a.thickness / 2)),
+                        h=max(a.height or ceiling, b.height or ceiling),
+                        yaw=_yaw(*ua),
+                    )
+                )
+    return out
+
+
+def _fixed_box(f: Fixed, ceiling: int) -> Box | None:
+    y0, h = (0, ceiling) if f.type in FULL_HEIGHT else FIXED_SPAN.get(f.type, OTHER_SPAN)
+    h = min(h, ceiling - y0)
+    if h < 1:
+        return None
+    return Box(
+        kind="fixed",
+        ref=f.type,
+        x=f.position.x,
+        z=f.position.y,
+        y0=y0,
+        w=f.size.w,
+        d=f.size.d,
+        h=h,
+        yaw=f.rotation % 360 * 100,
+    )
+
+
+def _corner_end(f: Furniture, room: Polygon | None) -> int:
+    """Отступ вдоль модуля, с которого начинается полоса второй стены углового модуля: тот
+    конец, которым габарит касается стены помещения (без помещения дальний конец). Мерим от
+    угла торца у фасада: у стены до контура по осям полтолщины стены, у открытого конца
+    глубина модуля плюс полтолщины стены за спинкой, ничьих нет при любых толщинах (ревью)."""
+    far = f.size.w - UPPER_D_MM
+    if room is None:
+        return far
+    ring = room.exterior
+
+    def gap(t: int) -> float:
+        r = local(f, t, f.size.d - 1, 1, 1)
+        return float(ring.distance(SPoint((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)))
+
+    return 0 if gap(0) < gap(f.size.w - 1) else far
+
+
+def _upper_boxes(apt: ApartmentModel, design: DesignModel, ceiling: int) -> list[Box]:
+    """Верхние шкафы над модулями кухни ниже столешницы, как на развёртке: той же длины,
+    у стены за спинкой модуля, низ на столешнице плюс фартук, верх не выше потолка. Над
+    угловым модулем ещё шкаф вдоль второй стены (развёртка даёт углу участок на обеих)."""
+    k = design.kitchen
+    if k is None:
+        return []
+    y0 = k.counter_h + BACKSPLASH_MM
+    h = min(k.upper_h, ceiling - y0)
+    if h < 1:
+        return []
+    rooms = {r.id: Polygon([(p.x, p.y) for p in r.polygon]) for r in apt.rooms}
+    out = []
+
+    def add(r: Rect, w: int, rotation: int, ref: str) -> None:
+        out.append(
+            Box(
+                kind="kitchen_upper",
+                ref=ref,
+                x=(r.x0 + r.x1) // 2,
+                z=(r.y0 + r.y1) // 2,
+                y0=y0,
+                w=w,
+                d=UPPER_D_MM,
+                h=h,
+                yaw=rotation % 360 * 100,
+            )
+        )
+
+    for f in design.furniture:
+        if not f.type.startswith("kitchen_") or f.size.h > COUNTER_MAX_H:
+            continue
+        add(local(f, 0, 0, f.size.w, UPPER_D_MM), f.size.w, f.rotation, f.type)
+        side = f.size.d - UPPER_D_MM
+        if f.type == "kitchen_corner" and side >= 1:
+            t = _corner_end(f, rooms.get(f.room_id))
+            add(local(f, t, UPPER_D_MM, UPPER_D_MM, side), side, f.rotation + 90, f.type)
+    return out
+
+
 def _bounds(apt: ApartmentModel) -> Bounds:
     rects = [
         LineString([(w.start.x, w.start.y), (w.end.x, w.end.y)]).buffer(
@@ -106,7 +253,7 @@ def _bounds(apt: ApartmentModel) -> Bounds:
     return Bounds(x0=round(x0), z0=round(z0), x1=round(x1), z1=round(z1))
 
 
-def _entrance(apt: ApartmentModel) -> tuple[tuple[float, float], tuple[float, float], int] | None:
+def entrance(apt: ApartmentModel) -> tuple[tuple[float, float], tuple[float, float], int] | None:
     """Входная дверь: `door`, по одну сторону помещение, по другую точка вне контура квартиры
     (помещения и стены). Балконную дверь не берём: балкона часто нет в модели (D-063).
     Сначала дверь из прихожей или коридора, иначе единственная такая дверь в любом помещении
@@ -154,7 +301,7 @@ def _cameras(apt: ApartmentModel, bounds: Bounds) -> list[Camera]:
         pos=Point3(x=cx, y=max(TOP_MIN_MM, round(TOP_K * size)), z=cz),
         target=Point3(x=cx, y=0, z=cz),
     )
-    door = _entrance(apt)
+    door = entrance(apt)
     if door is not None:
         (x, z), (nx, nz), t = door
         reach = STEP_IN_MM + t / 2
@@ -190,6 +337,7 @@ def build_scene(
             w.height or ceiling,
             by_wall.get(w.id, []),
         )
+    boxes += _corner_nodes(apartment, ceiling)
     if design is not None:
         for p in design.partitions:
             boxes += _wall_boxes(
@@ -215,6 +363,8 @@ def build_scene(
                     yaw=f.rotation * 100,
                 )
             )
+        boxes += _upper_boxes(apartment, design, ceiling)
+    boxes += [b for f in apartment.fixed if (b := _fixed_box(f, ceiling)) is not None]
     bounds = _bounds(apartment)
     return Scene(
         boxes=boxes,

@@ -41,7 +41,7 @@ test("сквозной путь: заказ, проверка в админке,
   await expect(page).toHaveURL(new RegExp(`/app/p/${projectId}/finish`))
   await expect(page.getByRole("heading", { name: "Всё готово к созданию проекта" })).toBeVisible()
   await expect(page.getByText(`Концепция «${name}»`)).toBeVisible()
-  await expect(page.getByText("Что будет в проекте: 30 листов A3")).toBeVisible()
+  await expect(page.getByText("Что будет в проекте: 31 лист A3")).toBeVisible()
   await expect(page.locator('[data-stage="tech"]')).toContainText("Развёртки стен по помещениям")
   await expect(page.getByRole("img", { name: "План квартиры" })).toBeVisible()
 

@@ -17,6 +17,7 @@ from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_des
 from app.generator.drawing.sheet import SheetMeta, new_document, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.sheets import (
+    axonometry,
     concept,
     elevation,
     engineering,
@@ -59,6 +60,7 @@ RENDERED = {
     "29",
     "30",
     "31",
+    "32",
 }  # какие листы из SPEC 14 генератор уже умеет
 
 
@@ -209,6 +211,8 @@ def generate(
         soft += walls.render_summary(doc, ctx, meta(30, walls.SUMMARY))
     if "31" in numbers:
         soft += site_checks.render(doc, ctx, meta(31, site_checks.TITLE))
+    if "32" in numbers:
+        soft += axonometry.render(doc, ctx, meta(32, axonometry.TITLE))
     doc.subset_fonts()
     page_count = doc.page_count
     pdf = doc.tobytes(garbage=3, deflate=True)

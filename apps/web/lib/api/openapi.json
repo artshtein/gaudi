@@ -6691,14 +6691,16 @@
             "enum": [
               "wall",
               "partition",
-              "furniture"
+              "furniture",
+              "fixed",
+              "kitchen_upper"
             ],
             "title": "Kind"
           },
           "ref": {
             "type": "string",
             "title": "Ref",
-            "description": "id стены или перегородки, тип предмета для мебели"
+            "description": "id стены или перегородки, тип предмета для мебели и оборудования, тип нижнего модуля для верхнего шкафа"
           },
           "x": {
             "type": "integer",

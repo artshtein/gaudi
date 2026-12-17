@@ -1554,10 +1554,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "wall" | "partition" | "furniture";
+            kind: "wall" | "partition" | "furniture" | "fixed" | "kitchen_upper";
             /**
              * Ref
-             * @description id стены или перегородки, тип предмета для мебели
+             * @description id стены или перегородки, тип предмета для мебели и оборудования, тип нижнего модуля для верхнего шкафа
              */
             ref: string;
             /** X */
