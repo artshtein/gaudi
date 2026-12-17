@@ -26,6 +26,11 @@ def _issue(code: str, text: str, element_id: str | None = None) -> dict:
 
 
 SCALE_UNKNOWN = _issue("scale_unknown", "Не нашли масштаб: на плане нет размеров и подписи «1:N».")
+SCALE_GUESS = _issue(
+    "scale_guess",
+    "Масштаб на картинке не найден, задан примерно. Введите длину одной стены, план "
+    "пересчитается целиком.",
+)
 SCALE_DISAGREE = _issue(
     "scale_disagree", "Размеры на плане не сходятся с подписью масштаба. Проверьте масштаб."
 )
@@ -41,6 +46,8 @@ def score(
     issues: list[dict] = []
     if scale.source == "none":
         issues.append(dict(SCALE_UNKNOWN))
+    if scale.source == "guess":
+        issues.append(dict(SCALE_GUESS))
     if scale.disagree:
         issues.append(dict(SCALE_DISAGREE))
     if oblique_gaps:

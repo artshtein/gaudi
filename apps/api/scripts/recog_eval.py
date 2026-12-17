@@ -6,6 +6,9 @@
 
 Набор: tests/recognition/dataset/<id>/{source.pdf, expected.json, meta.yaml}.
 meta.yaml: subset (synthetic | vector), page (с 0), scale (знаменатель 1:N), note.
+Подмножество raster (R2.0): только meta.yaml с from (исходный случай), dpi и variant;
+картинка рендерится из source.pdf исходного случая (tests/recognition/rasterize.py), эталон
+тот же, масштаб задан (1:N и dpi), scale_err меряет заглушку `guess_scale`.
 Код выхода 1, если метрика любого подмножества или любого случая хуже последней строки
 истории больше чем на 1 п.п. (IoU, точность, полнота ниже; ошибки площади и масштаба выше).
 Строка с регрессом в историю не пишется. Новый случай набора или правка эталона меняют
@@ -33,8 +36,11 @@ from app.recognition.metrics import (
     scale_error,
     wall_iou,
 )
-from app.recognition.pipeline import recognize_pdf
-from app.recognition.scale import MM_PER_PT_1, find_scale
+from app.recognition.pipeline import Result, recognize_image, recognize_pdf
+from app.recognition.raster import load, to_prims
+from app.recognition.scale import MM_PER_PT_1, find_scale, guess_scale
+from tests.recognition.rasterize import render
+from tests.recognition.rasterize import source as raster_source
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "tests" / "recognition" / "dataset"
@@ -54,8 +60,17 @@ LOWER = ("area_err", "scale_err")
 TOL = 0.01
 
 
-def evaluate(case: Path) -> dict:
-    meta = yaml.safe_load((case / "meta.yaml").read_text())
+def _recognize(case: Path, meta: dict) -> tuple[ApartmentModel, Result, float, int]:
+    """(эталон, результат, ошибка масштаба, мс) для векторного или растрового случая."""
+    if meta["subset"] == "raster":
+        src = raster_source(case)
+        expected = ApartmentModel.model_validate_json((src / "expected.json").read_text())
+        data, mm_per_px = render(case)
+        t0 = time.perf_counter()
+        r = recognize_image(data, mm_per_px)
+        ms = round((time.perf_counter() - t0) * 1000)
+        guess = guess_scale(to_prims(load(data)))
+        return expected, r, scale_error(guess.mm_per_pt, mm_per_px), ms
     pdf = (case / "source.pdf").read_bytes()
     expected = ApartmentModel.model_validate_json((case / "expected.json").read_text())
     page = int(meta.get("page", 0))
@@ -64,6 +79,12 @@ def evaluate(case: Path) -> dict:
     ms = round((time.perf_counter() - t0) * 1000)
     scale = find_scale(extract(pdf, page))
     true_scale = float(meta.get("scale", 0)) or 1
+    return expected, r, scale_error(scale.mm_per_pt / MM_PER_PT_1, true_scale), ms
+
+
+def evaluate(case: Path) -> dict:
+    meta = yaml.safe_load((case / "meta.yaml").read_text())
+    expected, r, scale_err, ms = _recognize(case, meta)
     got = r.model or ApartmentModel()
     dp, dr = match_openings(expected, got, ("door", "balcony_door"))
     wp, wr = match_openings(expected, got, ("window",))
@@ -82,7 +103,7 @@ def evaluate(case: Path) -> dict:
         "room_p": round(rp, 4),
         "room_r": round(rr, 4),
         "area_err": round(area_error(expected, got), 4) if got.rooms else 1.0,
-        "scale_err": round(scale_error(scale.mm_per_pt / MM_PER_PT_1, true_scale), 4),
+        "scale_err": round(scale_err, 4),
         "confidence": r.confidence,
         "ms": ms,
         "issues": [i["code"] for i in r.issues],

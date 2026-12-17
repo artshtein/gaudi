@@ -67,3 +67,12 @@ def test_dataset_case_exact(case):
     assert wall_iou(expected, r.model) >= 0.99
     assert match_openings(expected, r.model, ("door", "balcony_door")) == (1.0, 1.0)
     assert match_openings(expected, r.model, ("window",)) == (1.0, 1.0)
+
+
+def test_raster_case_row():
+    """Растровый случай (R2.0): строка с подмножеством raster, эталон исходного случая,
+    масштаб задан; синтетика с залитыми стенами даёт IoU выше 0,8."""
+    row = recog_eval.evaluate(recog_eval.DATASET / "raster-06")
+    assert row["subset"] == "raster"
+    assert row["wall_iou"] > 0.8
+    assert row["scale_err"] < 0.5  # заглушка по толщине стен на синтетике близка

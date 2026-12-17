@@ -1,0 +1,5 @@
+subset: raster
+from: synthetic-01
+dpi: 150
+variant: clean
+note: растр из synthetic-01 (clean), эталон исходного случая, масштаб известен из 1:N и dpi
