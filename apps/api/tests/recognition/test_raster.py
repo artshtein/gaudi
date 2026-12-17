@@ -160,3 +160,54 @@ def test_budget_stops_raster_recognition(monkeypatch):
     data, mm = render(DATASET / "raster-06")
     r = recognize_image(data, mm)
     assert r.model is None and [i["code"] for i in r.issues] == ["too_complex"]
+
+
+def _room_with_noise(d: ImageDraw.ImageDraw) -> None:
+    """Комната и то, что стеной не является: рамка листа 1 мм (6 px), подпись и размерные
+    линии рядом со стеной, штамп-таблица в углу."""
+    _room(d)
+    d.rectangle((10, 10, 789, 589), outline=0, width=6)  # рамка листа
+    d.text((130, 60), "Отв. для вентиляции 2 910 мм", fill=0)
+    d.line((100, 80, 700, 80), fill=0, width=1)  # размерная линия
+    for x in (100, 400, 700):
+        d.line((x, 70, x, 90), fill=0, width=1)
+    for y in range(520, 581, 15):  # таблица штампа
+        d.line((600, y, 780, y), fill=0, width=2)
+
+
+def test_frame_text_and_dimensions_are_not_walls():
+    r = recognize_image(_png(_room_with_noise), MM_PER_PX)
+    assert r.model is not None
+    assert len(r.model.walls) == 4, [(w.start, w.end, w.thickness) for w in r.model.walls]
+    assert all(150 <= w.thickness <= 250 for w in r.model.walls)
+
+
+def test_skewed_scan_straightened():
+    """Скан повёрнут на 1,5°: стены после выравнивания по осям, их четыре."""
+    from app.recognition.raster import skew
+
+    img = Image.open(io.BytesIO(_png(_room))).rotate(1.5, fillcolor=255, expand=True)
+    assert abs(skew(img) + 1.5) <= 0.1
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    r = recognize_image(buf.getvalue(), MM_PER_PX)
+    assert r.model is not None and len(r.model.walls) == 4
+
+
+def test_otsu_in_range():
+    from app.recognition.raster import DARK_RANGE, otsu
+
+    t = otsu(Image.open(io.BytesIO(_png(_room))).convert("L"))
+    assert DARK_RANGE[0] <= t <= DARK_RANGE[1]
+
+
+def test_tight_crop_plan_with_thin_walls_kept():
+    """План снят вплотную, стены тонкие (10 px), как рамка: но комнат три, и это не рамка."""
+
+    def plan(d: ImageDraw.ImageDraw) -> None:
+        d.rectangle((20, 20, 779, 579), outline=0, width=10)
+        d.rectangle((400, 20, 409, 579), fill=0)
+        d.rectangle((20, 300, 409, 309), fill=0)
+
+    r = recognize_image(_png(plan), MM_PER_PX)
+    assert r.model is not None and len(r.model.walls) >= 6

@@ -15,11 +15,17 @@ from shapely.ops import split, unary_union
 from app.recognition.types import Poly, Prims
 
 MAX_PX = 2500  # большая сторона после уменьшения: фото с телефона 4000×3000
-DARK = 170  # порог яркости тёмного (0-255); задача 2 заменит на порог по Оцу
+DARK_RANGE = (140, 180)  # порог тёмного по Оцу в этих пределах: лучший на наборе (0,704)
 CLOSE_PX = 5  # закрыть светлые щели внутри заливки
 OPEN_PX = 5  # убрать тонкие линии (размеры, мебель, текст тоньше этого)
+SKEW_MAX_DEG = 3.0  # наклон скана ищется в этих пределах
+SKEW_MIN_DEG = 0.2  # меньше не поворачиваем: шум поиска
+SKEW_SIDE_PX = 1200  # поиск наклона на уменьшенной копии
 MIN_AREA_PX = 16  # мельче не стена
 SIMPLIFY_PX = 0.8
+FRAME_SPAN = 0.8  # рамка листа охватывает не меньше этой доли ширины и высоты
+FRAME_MAX_PX = 12  # и тоньше этого: линия рамки 1-2 мм
+FRAME_HOLE_SHARE = 0.6  # и пустота внутри не меньше этой доли габарита
 FILL = (0.2, 0.2, 0.2)  # заливка `Poly`: тёмная, как у стен в векторе
 # предохранители: тёмное фото или не план давали маску на всю картинку, и detect_walls
 # считал минутами (ревью). У планов набора доля маски до 0,11 и вершин до 4 тыс.
@@ -45,11 +51,48 @@ def load(data: bytes) -> tuple[Image.Image, float]:
     return small, img.width / small.width
 
 
+def otsu(img: Image.Image) -> int:
+    """Порог Оцу по гистограмме яркости, в пределах DARK_RANGE."""
+    h = np.bincount(np.asarray(img).ravel(), minlength=256).astype(float)
+    p = h / h.sum()
+    w = np.cumsum(p)
+    mu = np.cumsum(p * np.arange(256))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        between = (mu[-1] * w - mu) ** 2 / (w * (1 - w))
+    t = int(np.nanargmax(between)) if np.isfinite(between).any() else DARK_RANGE[1]
+    return min(max(t, DARK_RANGE[0]), DARK_RANGE[1])
+
+
+def skew(img: Image.Image) -> float:
+    """Наклон листа в градусах (поворот, который его выпрямляет): строки и столбцы тёмного
+    у ровного плана собраны в острые пики, сумма квадратов профилей максимальна."""
+    small = img.copy()
+    small.thumbnail((SKEW_SIDE_PX, SKEW_SIDE_PX))
+
+    def sharp(a: float) -> float:
+        m = np.asarray(small.rotate(a, Image.Resampling.BILINEAR, fillcolor=255)) < 200
+        return float((m.sum(1).astype(float) ** 2).sum() + (m.sum(0).astype(float) ** 2).sum())
+
+    steps = round(SKEW_MAX_DEG * 10)
+    best = max((k / 10 for k in range(-steps, steps + 1)), key=sharp)
+    return max((best + k / 20 for k in (-2, -1, 0, 1, 2)), key=sharp)
+
+
+def straighten(img: Image.Image) -> Image.Image:
+    a = skew(img)
+    if abs(a) < SKEW_MIN_DEG:
+        return img
+    return img.rotate(a, Image.Resampling.BICUBIC, expand=True, fillcolor=255)
+
+
 def wall_mask(img: Image.Image) -> np.ndarray:
-    """Маска тёмных заливок: True там, где стена."""
-    g = img.point(lambda v: 0 if v < DARK else 255)
-    g = g.filter(ImageFilter.MinFilter(CLOSE_PX)).filter(ImageFilter.MaxFilter(CLOSE_PX))
+    """Маска тёмных заливок: True там, где стена. Сначала открытие (тонкие линии, текст и
+    штрихи букв уходят), потом закрытие (щели внутри заливки). В обратном порядке закрытие
+    сливало буквы подписи в пятно, оно оставалось ложной стеной (raster-03: 0,16 → 0,92)."""
+    t = otsu(img)
+    g = img.point(lambda v: 0 if v < t else 255)
     g = g.filter(ImageFilter.MaxFilter(OPEN_PX)).filter(ImageFilter.MinFilter(OPEN_PX))
+    g = g.filter(ImageFilter.MinFilter(CLOSE_PX)).filter(ImageFilter.MaxFilter(CLOSE_PX))
     return np.asarray(g) < 128
 
 
@@ -71,6 +114,19 @@ def _no_holes(g: Polygon) -> list[Polygon]:
     return out
 
 
+def _frame(g: Polygon, w: int, h: int) -> bool:
+    """Рамка листа: тонкое кольцо почти во весь лист, внутри одна большая пустота (рамка
+    со штампом даёт ещё дыру поменьше). Стены плана, снятого вплотную, тоже бывают во весь
+    кадр, но комнат внутри несколько, и самая большая меньше FRAME_HOLE_SHARE кадра
+    (толщина полосы ≈ 2·площадь / периметр)."""
+    x0, y0, x1, y1 = g.bounds
+    big = x1 - x0 >= FRAME_SPAN * w and y1 - y0 >= FRAME_SPAN * h
+    if not big or not g.interiors or 2 * g.area / g.length > FRAME_MAX_PX:
+        return False
+    hole = max(Polygon(r).area for r in g.interiors)
+    return hole >= FRAME_HOLE_SHARE * (x1 - x0) * (y1 - y0)
+
+
 def mask_polys(mask: np.ndarray) -> list[list[tuple[float, float]]]:
     """Маска в многоугольники без дыр: отрезки строк объединяются, контур упрощается."""
     boxes = []
@@ -81,9 +137,10 @@ def mask_polys(mask: np.ndarray) -> list[list[tuple[float, float]]]:
     if not boxes:
         return []
     u = unary_union(boxes).simplify(SIMPLIFY_PX)
+    h, w = mask.shape
     out = []
     for g in getattr(u, "geoms", [u]):
-        if isinstance(g, Polygon):
+        if isinstance(g, Polygon) and not _frame(g, w, h):
             for p in _no_holes(g):
                 if p.area >= MIN_AREA_PX:
                     out.append([(float(x), float(y)) for x, y in p.exterior.coords][:-1])
@@ -97,7 +154,7 @@ def dark_share(mask: np.ndarray) -> float:
 
 def to_prims(img: Image.Image) -> Prims:
     """Примитивы в пикселях: стены залитыми `Poly`, отрезков, дуг и текста нет."""
-    mask = wall_mask(img)
+    mask = wall_mask(straighten(img))
     if dark_share(mask) > MAX_DARK_SHARE:
         raise NotAPlan
     polys = [Poly(pts, FILL) for pts in mask_polys(mask)]
