@@ -1,7 +1,8 @@
 """Задача распознавания загруженного плана (SPEC 6.2, 6.5; план R1, задача 6).
 
-Векторный PDF ставится в очередь RQ `recognition`. Воркер распознаёт выбранную страницу
-и выбирает маршрут по уверенности:
+Векторный PDF и растр (картинка, PDF без векторов, R2.0) ставятся в очередь RQ
+`recognition`. Воркер распознаёт выбранную страницу (растр по подложке) и выбирает маршрут
+по уверенности, у растра она не выше 0,5 (D-074):
 - ≥ recog_client_threshold (0,85): план сразу у клиента на проверке, задача done;
 - от recog_operator_threshold (0,6): план у клиента со списком мест для проверки, на пилоте
   его ещё смотрит инженер (задача needs_operator);
@@ -9,10 +10,12 @@
 Если клиент успел сам выбрать или нарисовать план, результат отбрасывается (superseded).
 """
 
+import io
 import logging
 import time
 import uuid
 
+from PIL import Image
 from redis import Redis
 from redis.exceptions import RedisError
 from rq import Queue
@@ -25,7 +28,8 @@ from app.db.base import session_scope
 from app.db.models import Apartment, Event, PlanSource, Project, RecognitionJob
 from app.domain.apartment.model import Point, Underlay
 from app.domain.project_status import ProjectStatus as S
-from app.recognition.pipeline import recognize_pdf
+from app.recognition.pipeline import Result, recognize_image, recognize_pdf
+from app.recognition.raster import rotate
 from app.services.projects import latest_apartment, latest_source
 
 log = logging.getLogger(__name__)
@@ -124,7 +128,8 @@ def run(job_id: str) -> None:
             if src is None or src.file_key is None or src.chosen_page is None:
                 raise RuntimeError("нет выбранной страницы плана")
             key, page, underlay = src.file_key, src.chosen_page, src.underlay_key
-        result = recognize_pdf(storage.get_bytes(key), page)
+            engine = job.engine
+        result, underlay = _recognize(engine, key, page, underlay)
         with session_scope() as db:
             active = _active_job(db, jid)
             if active is None or active[0].status != "running":
@@ -163,8 +168,16 @@ def run(job_id: str) -> None:
                     user_id=p.user_id,
                     project_id=p.id,
                     name="plan_recognized",
-                    props={"confidence": round(conf, 3), "engine": "vector"},
+                    props={"confidence": round(conf, 3), "engine": engine},
                 )
+            )
+            log.info(
+                "recognition %s: %s, %d ms, confidence %.2f, %s",
+                job_id,
+                engine,
+                job.duration_ms,
+                conf,
+                [i.get("code") for i in result.issues],
             )
     except Exception as e:
         log.exception("recognition %s failed", job_id)
@@ -174,6 +187,26 @@ def run(job_id: str) -> None:
                 job, _ = active
                 job.status, job.error = "needs_operator", str(e)[:500]
                 job.duration_ms = int((time.monotonic() - t0) * 1000)
+
+
+def _recognize(engine: str, key: str, page: int, underlay: str | None) -> tuple[Result, str | None]:
+    """Результат и ключ подложки для модели. Растр распознаётся по подложке; если его
+    выпрямили, подложка поворачивается на тот же угол и сохраняется рядом, иначе стены
+    разойдутся с ней (ревью задачи 2 R2.0)."""
+    if engine != "raster":
+        return recognize_pdf(storage.get_bytes(key), page), underlay
+    if underlay is None:
+        raise RuntimeError("нет подложки для растра")
+    data = storage.get_bytes(underlay)
+    result = recognize_image(data)
+    if result.model is None or not result.deskew_deg:
+        return result, underlay
+    img = rotate(Image.open(io.BytesIO(data)).convert("RGB"), result.deskew_deg)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    turned = f"{underlay.removesuffix('.png')}-deskew.png"
+    storage.put_bytes(turned, buf.getvalue(), "image/png")
+    return result, turned
 
 
 def job_issues(job: RecognitionJob | None, a: Apartment | None) -> list[dict]:

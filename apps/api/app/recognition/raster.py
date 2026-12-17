@@ -131,7 +131,8 @@ def rotate(img: Image.Image, deg: float) -> Image.Image:
     с размером картинки, кадр подложки задан в мм)."""
     if deg == 0:
         return img
-    return img.rotate(deg, Image.Resampling.BICUBIC, expand=True, fillcolor=255)
+    fill = 255 if img.mode in ("L", "1") else (255, 255, 255)
+    return img.rotate(deg, Image.Resampling.BICUBIC, expand=True, fillcolor=fill)
 
 
 def straighten(img: Image.Image) -> tuple[Image.Image, float]:
