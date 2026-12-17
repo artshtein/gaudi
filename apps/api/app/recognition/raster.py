@@ -9,7 +9,7 @@ import io
 
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import MultiLineString, Polygon, box
 from shapely.ops import split, unary_union
 
 from app.recognition.types import Poly, Prims
@@ -21,15 +21,25 @@ OPEN_PX = 5  # убрать тонкие линии (размеры, мебел�
 MIN_AREA_PX = 16  # мельче не стена
 SIMPLIFY_PX = 0.8
 FILL = (0.2, 0.2, 0.2)  # заливка `Poly`: тёмная, как у стен в векторе
+# предохранители: тёмное фото или не план давали маску на всю картинку, и detect_walls
+# считал минутами (ревью). У планов набора доля маски до 0,11 и вершин до 4 тыс.
+MAX_DARK_SHARE = 0.4
+MAX_VERTICES = 20000
 
 
-def load(data: bytes) -> Image.Image:
-    """Картинка в оттенках серого, повёрнута по EXIF, не больше MAX_PX по большей стороне."""
+class NotAPlan(Exception):
+    """На картинке не план или снимок слишком тёмный: стены искать бессмысленно."""
+
+
+def load(data: bytes) -> tuple[Image.Image, float]:
+    """Картинка в оттенках серого, повёрнута по EXIF, не больше MAX_PX по большей стороне,
+    и во сколько раз уменьшена (1.0 без уменьшения): масштаб задан для исходных пикселей."""
     img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("L")
-    if max(img.size) > MAX_PX:
-        k = MAX_PX / max(img.size)
-        img = img.resize((round(img.width * k), round(img.height * k)), Image.Resampling.LANCZOS)
-    return img
+    if max(img.size) <= MAX_PX:
+        return img, 1.0
+    k = MAX_PX / max(img.size)
+    small = img.resize((round(img.width * k), round(img.height * k)), Image.Resampling.LANCZOS)
+    return small, img.width / small.width
 
 
 def wall_mask(img: Image.Image) -> np.ndarray:
@@ -41,14 +51,21 @@ def wall_mask(img: Image.Image) -> np.ndarray:
 
 
 def _no_holes(g: Polygon) -> list[Polygon]:
-    """Многоугольник с дырами режется вертикалью через каждую дыру, пока дыр не останется:
-    кольцо стен вокруг комнаты иначе стало бы одной сплошной заливкой."""
-    if not g.interiors:
-        return [g]
-    x = g.interiors[0].centroid.x
-    _, y0, _, y1 = g.bounds
-    parts = split(g, LineString([(x, y0 - 1), (x, y1 + 1)]))
-    return [q for p in parts.geoms if isinstance(p, Polygon) for q in _no_holes(p)]
+    """Многоугольник с дырами режется вертикалями через центры дыр, пока дыр не останется:
+    кольцо стен вокруг комнаты иначе стало бы одной сплошной заливкой. Все дыры куска
+    режутся одним split, цикл вместо рекурсии (тысячи дыр не упираются в глубину)."""
+    out, todo = [], [g]
+    while todo:
+        p = todo.pop()
+        if not p.interiors:
+            out.append(p)
+            continue
+        _, y0, _, y1 = p.bounds
+        cuts = MultiLineString(
+            [[(x, y0 - 1), (x, y1 + 1)] for x in sorted({h.centroid.x for h in p.interiors})]
+        )
+        todo += [q for q in split(p, cuts).geoms if isinstance(q, Polygon)]
+    return out
 
 
 def mask_polys(mask: np.ndarray) -> list[list[tuple[float, float]]]:
@@ -70,7 +87,17 @@ def mask_polys(mask: np.ndarray) -> list[list[tuple[float, float]]]:
     return out
 
 
+def dark_share(mask: np.ndarray) -> float:
+    """Доля площади под маской: у плана стены занимают малую часть листа."""
+    return float(mask.mean()) if mask.size else 0.0
+
+
 def to_prims(img: Image.Image) -> Prims:
     """Примитивы в пикселях: стены залитыми `Poly`, отрезков, дуг и текста нет."""
-    polys = [Poly(pts, FILL) for pts in mask_polys(wall_mask(img))]
+    mask = wall_mask(img)
+    if dark_share(mask) > MAX_DARK_SHARE:
+        raise NotAPlan
+    polys = [Poly(pts, FILL) for pts in mask_polys(mask)]
+    if sum(len(p.points) for p in polys) > MAX_VERTICES:
+        raise NotAPlan
     return Prims(polys=polys, page_w=img.width, page_h=img.height)

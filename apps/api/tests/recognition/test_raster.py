@@ -5,10 +5,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from app.recognition.dataset import DATASET, render, source
 from app.recognition.pipeline import recognize_image
 from app.recognition.raster import MAX_PX, load, to_prims
 from app.recognition.scale import GUESS_CONF, GUESS_WALL_MM, guess_scale
-from tests.recognition.rasterize import DATASET, render, source
 
 MM_PER_PX = 10.0  # синтетика: 1 px = 10 мм
 
@@ -48,7 +48,7 @@ def test_without_scale_guess_and_low_confidence():
     assert r.model is not None and r.model.walls
     assert "scale_guess" in [i["code"] for i in r.issues]
     assert r.confidence <= GUESS_CONF
-    s = guess_scale(to_prims(load(_png(_room))))
+    s = guess_scale(to_prims(load(_png(_room))[0]))
     assert s.source == "guess"
     # толщина 20 px считается GUESS_WALL_MM: стена 200 мм выйдет на 25% толще, это заглушка
     assert abs(s.mm_per_pt - GUESS_WALL_MM / 20) / (GUESS_WALL_MM / 20) < 0.1
@@ -66,8 +66,51 @@ def test_not_an_image_is_error_result():
 
 
 def test_large_photo_downscaled():
-    img = load(_png(_room, size=(4000, 3000)))
-    assert max(img.size) == MAX_PX
+    img, k = load(_png(_room, size=(4000, 3000)))
+    assert max(img.size) == MAX_PX and abs(k - 4000 / MAX_PX) < 0.01
+
+
+def test_given_scale_survives_downscale():
+    """Масштаб задан для исходных пикселей: тот же случай при 150 и 300 dpi (300 dpi
+    уменьшается до MAX_PX) даёт близкие IoU и ширину кадра (ревью: план выходил вдвое
+    меньше)."""
+    from app.domain.apartment.model import ApartmentModel
+    from app.recognition.metrics import wall_iou
+
+    case = DATASET / "raster-04"
+    expected = ApartmentModel.model_validate_json((source(case) / "expected.json").read_text())
+    res = []
+    for dpi in (150, 300):
+        data, mm = render(case, dpi)
+        r = recognize_image(data, mm)
+        assert r.model is not None and r.underlay_frame is not None
+        res.append((wall_iou(expected, r.model), r.underlay_frame[0]))
+    (iou_a, w_a), (iou_b, w_b) = res
+    assert abs(iou_a - iou_b) < 0.1
+    assert abs(w_a - w_b) / w_a < 0.02
+
+
+def test_dark_noisy_photo_quick_not_a_plan():
+    """Фото в полутени: порог даёт маску почти на всю картинку, detect_walls считал
+    минуты. Ранний выход: «не план», быстро (ревью)."""
+    import random
+    import time
+
+    from PIL import ImageFilter
+
+    rnd = random.Random(1)  # noqa: S311 (шум картинки, не криптография)
+    img = Image.new("L", (4000, 3000), 140)
+    d = ImageDraw.Draw(img)
+    for _ in range(400):
+        x, y, rr = rnd.randrange(4000), rnd.randrange(3000), rnd.randrange(20, 200)
+        d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=rnd.randrange(60, 220))
+    img = img.filter(ImageFilter.GaussianBlur(3))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=70)
+    t0 = time.perf_counter()
+    r = recognize_image(buf.getvalue())
+    assert time.perf_counter() - t0 < 15
+    assert r.model is None and [i["code"] for i in r.issues] == ["not_a_plan"]
 
 
 def test_raster_cases_render_from_source():

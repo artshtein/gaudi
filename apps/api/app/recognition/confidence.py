@@ -26,6 +26,10 @@ def _issue(code: str, text: str, element_id: str | None = None) -> dict:
 
 
 SCALE_UNKNOWN = _issue("scale_unknown", "Не нашли масштаб: на плане нет размеров и подписи «1:N».")
+NOT_A_PLAN = _issue(
+    "not_a_plan",
+    "На картинке не нашли план: снимок слишком тёмный или это не план. Его посмотрит инженер.",
+)
 SCALE_GUESS = _issue(
     "scale_guess",
     "Масштаб на картинке не найден, задан примерно. Введите длину одной стены, план "

@@ -11,12 +11,12 @@ from dataclasses import dataclass, field
 
 from app.domain.apartment.model import ApartmentModel
 from app.recognition.assemble import assemble
-from app.recognition.confidence import SCALE_UNKNOWN, score
+from app.recognition.confidence import NOT_A_PLAN, SCALE_UNKNOWN, score
 from app.recognition.extract import extract
 from app.recognition.hatch import hatch_outline
 from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_walls
 from app.recognition.openings import detect_openings
-from app.recognition.raster import load, to_prims
+from app.recognition.raster import NotAPlan, load, to_prims
 from app.recognition.rooms import declared_area, label_rooms
 from app.recognition.scale import Scale, find_scale, guess_scale
 from app.recognition.types import Prims
@@ -80,9 +80,14 @@ def recognize_image(data: bytes, mm_per_px: float | None = None) -> Result:
     заглушка `guess_scale` с issue `scale_guess` и низкой уверенностью."""
     clock = _Clock()
     try:
-        prims = to_prims(load(data))
+        img, k = load(data)
+        try:
+            prims = to_prims(img)
+        except NotAPlan:
+            return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
         clock.tick("raster")
-        scale = Scale(mm_per_px, "given", 1.0) if mm_per_px else guess_scale(prims)
+        # масштаб задан для исходных пикселей, картинка могла уменьшиться в k раз
+        scale = Scale(mm_per_px * k, "given", 1.0) if mm_per_px else guess_scale(prims)
         clock.tick("scale")
         if scale.source == "none":
             return Result(None, 0.0, [dict(SCALE_UNKNOWN)], clock.timings)

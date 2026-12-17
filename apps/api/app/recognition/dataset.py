@@ -1,4 +1,5 @@
 """Растровые случаи набора R2.0 из векторных (план docs/plans/2026-12-17-recognition-r2-0.md).
+Рядом с распознаванием, а не в тестах: им пользуется и scripts/recog_eval.py.
 
 PNG в репозитории нет: страница `source.pdf` исходного случая рендерится при прогоне,
 детерминированно. Вариант `scan`: JPEG q70 и поворот на 0,5°, как кривой скан.
@@ -11,7 +12,7 @@ import pymupdf
 import yaml
 from PIL import Image
 
-DATASET = Path(__file__).resolve().parent / "dataset"
+DATASET = Path(__file__).resolve().parents[2] / "tests" / "recognition" / "dataset"
 MM_PER_INCH = 25.4
 
 
@@ -21,12 +22,14 @@ def source(case: Path) -> Path:
     return DATASET / meta["from"]
 
 
-def render(case: Path) -> tuple[bytes, float]:
-    """PNG или JPEG растрового случая и мм на пиксель (1:N исходного случая и dpi)."""
+def render(case: Path, dpi: int | None = None) -> tuple[bytes, float]:
+    """PNG или JPEG растрового случая и мм на пиксель (1:N исходного случая и dpi).
+    `dpi` вместо значения из meta: проверка, что большая картинка после уменьшения
+    распознаётся так же."""
     meta = yaml.safe_load((case / "meta.yaml").read_text())
     src = DATASET / meta["from"]
     smeta = yaml.safe_load((src / "meta.yaml").read_text())
-    dpi = int(meta.get("dpi", 150))
+    dpi = dpi or int(meta.get("dpi", 150))
     doc = pymupdf.open("pdf", (src / "source.pdf").read_bytes())
     pix = doc[int(smeta.get("page", 0))].get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY)
     img = Image.frombytes("L", (pix.width, pix.height), pix.samples)

@@ -7,7 +7,7 @@
 Набор: tests/recognition/dataset/<id>/{source.pdf, expected.json, meta.yaml}.
 meta.yaml: subset (synthetic | vector), page (с 0), scale (знаменатель 1:N), note.
 Подмножество raster (R2.0): только meta.yaml с from (исходный случай), dpi и variant;
-картинка рендерится из source.pdf исходного случая (tests/recognition/rasterize.py), эталон
+картинка рендерится из source.pdf исходного случая (app/recognition/dataset.py), эталон
 тот же, масштаб задан (1:N и dpi), scale_err меряет заглушку `guess_scale`.
 Код выхода 1, если метрика любого подмножества или любого случая хуже последней строки
 истории больше чем на 1 п.п. (IoU, точность, полнота ниже; ошибки площади и масштаба выше).
@@ -28,6 +28,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.domain.apartment.model import ApartmentModel
+from app.recognition.dataset import render
+from app.recognition.dataset import source as raster_source
 from app.recognition.extract import extract
 from app.recognition.metrics import (
     area_error,
@@ -39,8 +41,6 @@ from app.recognition.metrics import (
 from app.recognition.pipeline import Result, recognize_image, recognize_pdf
 from app.recognition.raster import load, to_prims
 from app.recognition.scale import MM_PER_PT_1, find_scale, guess_scale
-from tests.recognition.rasterize import render
-from tests.recognition.rasterize import source as raster_source
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "tests" / "recognition" / "dataset"
@@ -69,8 +69,9 @@ def _recognize(case: Path, meta: dict) -> tuple[ApartmentModel, Result, float, i
         t0 = time.perf_counter()
         r = recognize_image(data, mm_per_px)
         ms = round((time.perf_counter() - t0) * 1000)
-        guess = guess_scale(to_prims(load(data)))
-        return expected, r, scale_error(guess.mm_per_pt, mm_per_px), ms
+        img, k = load(data)
+        guess = guess_scale(to_prims(img))
+        return expected, r, scale_error(guess.mm_per_pt, mm_per_px * k), ms
     pdf = (case / "source.pdf").read_bytes()
     expected = ApartmentModel.model_validate_json((case / "expected.json").read_text())
     page = int(meta.get("page", 0))
