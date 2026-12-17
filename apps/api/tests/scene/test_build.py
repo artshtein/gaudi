@@ -461,6 +461,20 @@ def test_finish_panel_on_east_side_and_clipped_to_ceiling():
     assert (p.x, p.z, p.w, p.d, p.h) == (3895, 1500, 10, 2780, 2600)
 
 
+def test_finish_up_to_room_ceiling_reaches_wall_top():
+    """Отделка до отметки потолка помещения (от чистого пола, 2590) тянется до верха стены
+    сцены (2700), иначе под потолком полоса голой стены; плитка ниже потолка своей высоты."""
+    from app.generator.design import Ceiling
+
+    apt = _apt(SQUARE, rooms=[ROOM], ceiling=2700)
+    wf = [_wf("tile", 0, 3800, 0, 2000, "#ffffff"), _wf("main", 0, 3800, 2000, 2590, "#eeeeee")]
+    design = _design(
+        walls_finish=wf, ceilings=[Ceiling(room_id="r1", type="stretch", level_mm=2590)]
+    )
+    ps = _finish(build_scene(apt, design))
+    assert [(p.ref, p.y0, p.y0 + p.h) for p in ps] == [("tile", 0, 2000), ("main", 2000, 2700)]
+
+
 def test_finish_panel_cut_by_openings():
     """Окно в середине участка оставляет подоконную часть и перемычку, дверь у края режет
     панель до пола; проёмы стороны те же, что у `finish.openings_on`."""
@@ -539,6 +553,13 @@ def test_floor_color_by_material():
     assert floor_tone("ламинат дуб натуральный") == "#c4a27a"
     assert floor_tone("Керамогранит матовый") == "#cfd8dc"
     assert floor_tone("наливной пол") is None
+    # из концепций: оттенок важнее породы (ревью ветки, первое совпадение давало средний дуб)
+    assert floor_tone("паркет орех") == "#8a6a4f"
+    assert floor_tone("инженерная доска дуб тёмный копчёный") == "#8a6a4f"
+    assert floor_tone("паркет светлый ёлочкой") == "#d8c3a0"
+    assert floor_tone("ламинат беленый дуб") == "#d8c3a0"
+    assert floor_tone("керамогранит под бетон 60×120") == "#b9b8b4"
+    assert floor_tone("мрамор или керамогранит чёрно-белый в шахматку") == "#cfd8dc"
     apt = _apt(SQUARE, rooms=[ROOM])
     floors = [
         Floor(

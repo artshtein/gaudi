@@ -47,15 +47,16 @@ OTHER_SPAN = (1200, 300)  # прочее (счётчик, вентотверст
 FINISH_MM = 10  # панель отделки перед гранью стены
 # цвет зоны отделки, если в ведомости его нет (плитка, фартук): видно, где плитка
 ZONE_GREY = {"tile": "#d9dcdf", "backsplash": "#cfd3d6", "accent": "#e7e3dd", "main": "#e7e3dd"}
-_WOOD = ("дуб", "ясен", "бук")
-# тон пола по словам в названии покрытия, первое совпадение; цвета у покрытия в проекте нет
-FLOOR_TONES: list[tuple[tuple[str, ...], str]] = [
-    (("паркет", "ламинат", *_WOOD), "#c4a27a"),
-    (("орех", "тёмн", "темн"), "#8a6a4f"),
+# тон пола по словам в названии покрытия; цвета у покрытия в проекте нет. Сначала дерево
+# (тёмное, светлое, обычное), потом бетон и плитка; порядок важен: «паркет орех» тёмный
+WOODY = ("дуб", "ясен", "бук", "орех", "венге", "паркет", "ламинат", "доска", "кварцвинил")
+DARK = ("тёмн", "темн", "орех", "копчён", "копчен", "венге")
+LIGHT = ("светл", "белен", "белён", "беж")
+WOOD_TONES = {"dark": "#8a6a4f", "light": "#d8c3a0", "wood": "#c4a27a"}
+OTHER_TONES: list[tuple[tuple[str, ...], str]] = [
     (("бетон", "микроцемент", "серый"), "#b9b8b4"),
-    (("плитк", "керамогранит", "камень"), "#cfd8dc"),
+    (("плитк", "керамогранит", "камень", "мрамор"), "#cfd8dc"),
 ]
-LIGHT_WOOD = "#d8c3a0"
 
 
 def _yaw(dx: float, dy: float) -> int:
@@ -256,11 +257,13 @@ def _upper_boxes(apt: ApartmentModel, design: DesignModel, ceiling: int) -> list
 
 
 def floor_tone(material: str) -> str | None:
-    """Тон пола по названию покрытия: «светл» с деревом светлее, иначе таблица FLOOR_TONES."""
+    """Тон пола по названию покрытия: дерево тёмное, светлое или обычное, иначе OTHER_TONES."""
     m = material.lower()
-    if "светл" in m and any(w in m for w in _WOOD):
-        return LIGHT_WOOD
-    for words, color in FLOOR_TONES:
+    if any(w in m for w in WOODY):
+        if any(w in m for w in DARK):
+            return WOOD_TONES["dark"]
+        return WOOD_TONES["light" if any(w in m for w in LIGHT) else "wood"]
+    for words, color in OTHER_TONES:
         if any(w in m for w in words):
             return color
     return None
