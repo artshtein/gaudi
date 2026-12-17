@@ -51,11 +51,13 @@ GROUPS: list[tuple[str, str]] = [
     (r"bath|shower|toilet|wc|washer|basin|boiler", "#e9edf0"),
     (r"table|desk|chair|stool", "#a88f74"),
 ]
+FINISH_SWATCH = "#c9b7a6"  # образец в легенде: цвета отделки свои у каждой стены
 LEGEND = [
     (WALL, "Стены и перегородки"),
     ("#b8a48a", "Мебель"),
     (KITCHEN_UPPER, "Верхние шкафы кухни"),
     (FIXED, "Стояки, щиты, радиаторы"),
+    (FINISH_SWATCH, "Отделка стен по ведомости листа 21"),
 ]
 
 
@@ -72,7 +74,11 @@ def floor_color(room_type: str) -> str:
 
 
 def face_color(f: Face) -> str:
-    """Цвет грани до тона, как `boxColor` веб-просмотра."""
+    """Цвет грани до тона, как `boxColor` веб-просмотра: цвет из проекта главнее."""
+    if f.color:
+        return f.color
+    if f.kind == "finish":
+        return WALL
     if f.kind == "floor":
         return floor_color(f.ref)
     if f.kind == "wall":
@@ -182,7 +188,7 @@ def _draw(page: pymupdf.Page, faces: list[Face], box: pymupdf.Rect, k: float) ->
         pts = [pt(p) for p in f.points]
         fill = _rgb(face_color(f), f.shade)
         line = _rgb(face_color(f), f.shade * 0.72)
-        own = f.kind in WALL_KINDS or f.kind == "floor"
+        own = f.kind in WALL_KINDS or f.kind in ("floor", "finish")  # полосы панели без швов
         shape.draw_polyline([*pts, pts[0]])
         shape.finish(
             color=fill if own else line,

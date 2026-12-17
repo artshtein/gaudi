@@ -268,3 +268,72 @@ def test_end_face_pressed_into_neighbour_not_drawn():
     pair = axo(_scene(a, b), "se")
     assert len([f for f in alone if f.ref == "w0"]) == 3
     assert len([f for f in pair if f.ref == "w0"]) == 2
+
+
+def _kitchen_scene():
+    """Комната 4000×3000, по северной стене (грань y = 100) отделка, фартук и гарнитур:
+    нижние модули спинкой к грани, верхние шкафы над фартуком."""
+    from app.scene.build import build_scene
+    from tests.scene.test_build import ROOM, SQUARE, _apt, _design, _kitchen_module, _wf
+
+    mods = [_kitchen_module(100 + 600 * i, 100) for i in range(3)]  # position: задний левый угол
+    wf = [
+        _wf("main", 0, 3800, 0, 2700, "#f5f4f0"),
+        _wf("backsplash", 0, 1800, 850, 1450),
+        _wf("accent", 0, 2800, 0, 2700, "#7a8b6c", wall="w1"),
+    ]
+    from app.generator.design import Kitchen
+
+    design = _design(
+        furniture=mods,
+        walls_finish=wf,
+        kitchen=Kitchen(layout="linear", counter_h=850, upper_h=700),
+    )
+    return build_scene(_apt(SQUARE, rooms=[ROOM]), design)
+
+
+def test_finish_panels_with_kitchen_match_ray_trace():
+    """Панели отделки перед стенами и у гарнитура не проваливаются за стену и не перекрывают
+    мебель: порядок совпадает с трассировкой со всех углов (план, п. 3). Пока панель заходила
+    в модули на 10 мм, порядок пары ломался: 75-80 точек из 9 тыс. на видах из комнаты."""
+    scene = _kitchen_scene()
+    assert any(b.kind == "finish" for b in scene.boxes)
+    for corner in ("ne", "nw", "se", "sw"):
+        ok, total = _traced(scene, corner, 1500)
+        assert total > 1000 and ok == total, (corner, total - ok)
+
+
+def test_finish_cut_and_colored():
+    """Панели срезаются вместе со стенами, грань несёт цвет из ведомости."""
+    from app.scene import axo as A
+
+    scene = _kitchen_scene()
+    prisms = A._cut(scene.boxes, 1500)
+    assert all(p.y1 <= 1500 for p in prisms if p.box.kind in A.CUT_KINDS)
+    assert any(p.box.kind == "finish" for p in prisms)
+    faces = axo(scene, "se", 1500)
+    assert {f.color for f in faces if f.kind == "finish"} >= {"#f5f4f0", "#7a8b6c"}
+
+
+def test_finish_end_face_hidden_only_where_neighbour_pressed():
+    """Торец панели отделки рисуется только по высоте, где к нему не прижата соседняя
+    полоса той же стены. Иначе закрытый торец просвечивал швом между полосами. Полоса 0-1500
+    рядом с полосой 850-1500 (вырез под мебель) из se: торец x = 1000 только 0-850."""
+    from app.scene.axo import view
+
+    full = _box(kind="finish", ref="main", x=500, z=105, w=1000, d=10, h=1500)
+    upper = _box(kind="finish", ref="accent", x=1500, z=105, y0=850, w=1000, d=10, h=650)
+    _, _, u = view("se")
+
+    def sides(*boxes):
+        return [f for f in axo(_scene(*boxes), "se") if f.ref == "main" and f.shade < 1]
+
+    def tall(f):
+        ys = [q[1] for q in f.points]
+        return max(ys) - min(ys)
+
+    alone, pair = sides(full), sides(full, upper)
+    assert len(alone) == len(pair) == 2  # фасад и торец
+    end_alone, end_pair = min(alone, key=tall), min(pair, key=tall)
+    assert abs(tall(end_alone) - 1500 * u[1]) < 10
+    assert abs(tall(end_pair) - 850 * u[1]) < 10

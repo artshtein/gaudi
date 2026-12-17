@@ -1554,10 +1554,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "wall" | "partition" | "furniture" | "fixed" | "kitchen_upper";
+            kind: "wall" | "partition" | "furniture" | "fixed" | "kitchen_upper" | "finish";
             /**
              * Ref
-             * @description id стены или перегородки, тип предмета для мебели и оборудования, тип нижнего модуля для верхнего шкафа
+             * @description id стены или перегородки, тип предмета для мебели и оборудования, тип нижнего модуля для верхнего шкафа, зона отделки (main, accent, backsplash, tile)
              */
             ref: string;
             /** X */
@@ -1580,6 +1580,11 @@ export interface components {
              * @default 0
              */
             yaw?: number;
+            /**
+             * Color
+             * @description цвет из проекта; нет: по виду коробки
+             */
+            color?: string | null;
         };
         /** BriefCompleteOut */
         BriefCompleteOut: {
@@ -1912,6 +1917,11 @@ export interface components {
             type: "hallway" | "corridor" | "kitchen" | "kitchen_living" | "living" | "bedroom" | "kids" | "office" | "wardrobe" | "storage" | "bathroom" | "toilet" | "bathroom_combined" | "laundry" | "balcony" | "loggia" | "other";
             /** Points */
             points: components["schemas"]["Point"][];
+            /**
+             * Color
+             * @description тон покрытия пола; нет: по типу помещения
+             */
+            color?: string | null;
         };
         /** FromTemplateIn */
         FromTemplateIn: {
