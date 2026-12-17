@@ -9,6 +9,7 @@ import io
 
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
+from scipy import ndimage as ndi
 from shapely.geometry import MultiLineString, Polygon, box
 from shapely.ops import split, unary_union
 
@@ -21,6 +22,24 @@ OPEN_PX = 5  # убрать тонкие линии (размеры, мебел�
 SKEW_MAX_DEG = 3.0  # наклон скана ищется в этих пределах
 SKEW_MIN_DEG = 0.2  # меньше не поворачиваем: шум поиска
 SKEW_SIDE_PX = 1200  # поиск наклона на уменьшенной копии
+# штриховка (задача 3): белые ячейки между штрихами и контуром стены
+HATCH_LIGHT = 235  # граница ячеек: серые штрихи светлее порога тёмного, но ячейку замыкают
+CELL_AREA = (12, 3000)  # площадь ячейки, px: дырки букв меньше, комнаты больше
+CELL_MAX_W = 16  # ширина косой ячейки, px: шаг штриховки монолита
+SLANT_MAX_W = 32  # ширина ячейки перегородки, px: перегородка до 250 мм в 1:50
+SLANT_PIECE_ELONG = 4  # кусок только из ячеек перегородки длиннее толщины хотя бы так
+CELL_DIAG_DEG = 15  # косая ячейка между штрихами монолита: ось под 45° ± столько
+CELL_ELONG = 2.5  # и вытянута хотя бы так (отношение осей)
+NEIGHBOR_GAP_PX = 3  # соседняя полоса за линией штриха: от края полосы на столько дальше
+CELL_SLANT_FILL = (
+    0.85  # ячейка тонкой перегородки срезана штрихами наискось: заполняет габарит меньше
+)
+HATCH_GROW_PX = 3  # от ячеек до линий контура и штрихов вокруг
+CELL_DARK = 0.3  # доля тёмного (ниже порога Оцу) в линиях вокруг ячейки стены
+HATCH_MIN_CELLS = 3  # кусок стены со штриховкой: хотя бы столько ячеек
+ZONE_STRIP_MM = 1200  # косая полоса между штрихами длиннее: зона пола, в стене до 700 мм короче
+ZONE_ROUNDS = 5  # зона прирастает кусками не больше стольких раз
+ZONE_NEAR_MM = 600  # кусок штриховки больше чем наполовину в пределах этого от такой полосы: зона
 MIN_AREA_PX = 16  # мельче не стена
 SIMPLIFY_PX = 0.8
 FRAME_SPAN = 0.8  # рамка листа охватывает не меньше этой доли ширины и высоты
@@ -95,15 +114,170 @@ def straighten(img: Image.Image) -> tuple[Image.Image, float]:
     return rotate(img, a), a
 
 
-def wall_mask(img: Image.Image) -> np.ndarray:
-    """Маска тёмных заливок: True там, где стена. Сначала открытие (тонкие линии, текст и
+def wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
+    """Маска стен: заливки и штриховка. Заливка: сначала открытие (тонкие линии, текст и
     штрихи букв уходят), потом закрытие (щели внутри заливки). В обратном порядке закрытие
     сливало буквы подписи в пятно, оно оставалось ложной стеной (raster-03: 0,16 → 0,92)."""
     t = otsu(img)
     g = img.point(lambda v: 0 if v < t else 255)
     g = g.filter(ImageFilter.MaxFilter(OPEN_PX)).filter(ImageFilter.MinFilter(OPEN_PX))
     g = g.filter(ImageFilter.MinFilter(CLOSE_PX)).filter(ImageFilter.MaxFilter(CLOSE_PX))
-    return np.asarray(g) < 128
+    return (np.asarray(g) < 128) | hatch_mask(img, mm_per_px)
+
+
+def _cells(bar: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Белые связные области (между линиями `bar`), флаг «ячейка штриховки» и длина косой
+    полосы (0 у остальных, −1 у ячейки перегородки) для каждой. Монолит: косые вытянутые полосы между штрихами под
+    45°. Тонкая перегородка: короткие отрезки между двумя линиями контура, срезанные
+    штрихами наискось (габарит заполнен меньше CELL_SLANT_FILL; окно тремя линиями даёт
+    прямоугольники, они заполнены целиком)."""
+    lab, n = ndi.label(~bar)
+    if n == 0:
+        return lab, np.zeros(0, bool), np.zeros(0)
+    idx = np.arange(1, n + 1)
+    area = ndi.sum_labels(np.ones_like(lab), lab, idx)
+    boxes = ndi.find_objects(lab)
+    bw = np.array([b[1].stop - b[1].start for b in boxes], float)
+    bh = np.array([b[0].stop - b[0].start for b in boxes], float)
+    yy, xx = np.indices(lab.shape, dtype=float)
+    mx = ndi.sum_labels(xx, lab, idx) / area
+    my = ndi.sum_labels(yy, lab, idx) / area
+    cxx = ndi.sum_labels(xx * xx, lab, idx) / area - mx * mx + 1 / 12
+    cyy = ndi.sum_labels(yy * yy, lab, idx) / area - my * my + 1 / 12
+    cxy = ndi.sum_labels(xx * yy, lab, idx) / area - mx * my
+    half = (cxx + cyy) / 2
+    disc = np.sqrt(np.maximum(half * half - (cxx * cyy - cxy * cxy), 0))
+    major, minor = half + disc, np.maximum(half - disc, 1e-9)
+    ang = np.degrees(0.5 * np.arctan2(2 * cxy, cxx - cyy)) % 180
+    off45 = np.minimum(np.abs(ang - 45), np.abs(ang - 135))
+    strip = (
+        (off45 < CELL_DIAG_DEG)
+        & (np.sqrt(major / minor) >= CELL_ELONG)
+        & (2 * np.sqrt(3 * minor) <= CELL_MAX_W)
+        & (area >= CELL_AREA[0])
+    )
+    # штрихи идут семейством: у косой полосы штриховки за линией с одной из сторон ещё
+    # полоса. Створка двери (две линии наискось) одна, по обе стороны фон или проём
+    rad = np.radians(ang)
+    nx, ny = -np.sin(rad), np.cos(rad)
+    off = np.sqrt(3 * minor) + NEIGHBOR_GAP_PX
+    h, w = lab.shape
+    side = []
+    for sgn in (1, -1):
+        px = np.clip(np.round(mx + sgn * nx * off), 0, w - 1).astype(int)
+        py = np.clip(np.round(my + sgn * ny * off), 0, h - 1).astype(int)
+        side.append(lab[py, px])
+    family = _family(strip, side)
+    short, long_ = np.minimum(bw, bh), np.maximum(bw, bh)
+    slant = (area / (bw * bh) <= CELL_SLANT_FILL) & (long_ >= 2 * short) & (short <= SLANT_MAX_W)
+    for i in np.flatnonzero(slant & (area >= CELL_AREA[0]) & (area <= CELL_AREA[1])):
+        slant[i] = _slanted_ends(lab[boxes[i]] == i + 1)
+    size_ok = (area >= CELL_AREA[0]) & (area <= CELL_AREA[1])
+    ok = size_ok & ((strip & family) | slant)
+    # длина косой полосы (0 у остальных); у ячейки перегородки −1
+    length = np.where(strip, 2 * np.sqrt(3 * major), 0.0)
+    return lab, ok, np.where(ok & ~(strip & family), -1.0, length)
+
+
+def _slanted_ends(m: np.ndarray) -> bool:
+    """Параллелограмм со срезанными наискось концами: пусты ровно два противоположных угла
+    габарита. Рамка окна (белое кольцо вокруг створки) заполняет все четыре."""
+    tl, tr, bl, br = m[0, 0], m[0, -1], m[-1, 0], m[-1, -1]
+    return bool((not tl and not br and tr and bl) or (not tr and not bl and tl and br))
+
+
+def _zone_pieces(seed: np.ndarray, pieces: np.ndarray, n: int, near: float) -> np.ndarray:
+    """Куски штриховки зоны пола: задевают длинную полосу `seed` или больше чем наполовину
+    лежат в `near` px от уже найденной зоны. Зона растёт кусками, пока растёт: подписи
+    и размерные линии рвут её штриховку на части."""
+    idx = np.arange(1, n + 1)
+    size = ndi.sum_labels(pieces > 0, pieces, idx)
+    out = np.zeros(n + 1, bool)
+    out[np.unique(pieces[ndi.binary_dilation(seed, iterations=HATCH_GROW_PX + 2)])] = True
+    out[0] = False
+    zone = seed | out[pieces]
+    for _ in range(ZONE_ROUNDS):
+        close = ndi.distance_transform_edt(~zone) <= near
+        more = np.zeros(n + 1, bool)
+        more[1:] = ndi.sum_labels(close, pieces, idx) > 0.5 * size
+        more &= ~out
+        more[0] = False
+        if not more.any():
+            break
+        out |= more
+        zone |= more[pieces]
+    return out
+
+
+def _family(strip: np.ndarray, side: list[np.ndarray]) -> np.ndarray:
+    """Косая полоса, рядом с которой (по нормали за линией штриха) другая косая полоса."""
+    flag = np.zeros(len(strip) + 1, bool)
+    flag[1:] = strip
+    own = np.arange(1, len(strip) + 1)
+    return np.logical_or.reduce([flag[s] & (s != own) for s in side])
+
+
+def hatch_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
+    """Стены контуром со штриховкой: ячейки штриховки, разращённые до линий вокруг них.
+    Кусок с меньше чем HATCH_MIN_CELLS ячейками не стена (значок, буква). С известным
+    масштабом отбрасывается штриховка зон пола (мокрая зона штрихуется так же, как
+    монолит): кусок, больше чем наполовину лежащий в ZONE_NEAR_MM от косой полосы между
+    штрихами длиннее ZONE_STRIP_MM (зона рвётся подписями и размерами на куски).
+    В стене до 700 мм полоса короче. Без масштаба (заглушка `guess_scale`) зоны остаются,
+    растр всё равно у оператора."""
+    bar = np.asarray(img) < HATCH_LIGHT
+    lab, ok, strip_len = _cells(bar)
+    if not ok.any():
+        return np.zeros(bar.shape, bool)
+    cell = np.zeros(len(ok) + 1, bool)
+    cell[1:] = ok
+    cell_px = cell[lab]
+    # ячейка стены окружена тёмным (контур, штрихи монолита); у ограждения балкона и
+    # штриховки плиты линии серые
+    ink = bar & (np.asarray(img) < otsu(img))
+    near = ndi.grey_dilation(np.where(cell_px, lab, 0), size=3)
+    ring = bar & (near > 0)
+    idx = np.arange(1, len(ok) + 1)
+    dark = ndi.sum_labels(ink, np.where(ring, near, 0), idx) / np.maximum(
+        ndi.sum_labels(ring, np.where(ring, near, 0), idx), 1
+    )
+    cell[1:] &= dark >= CELL_DARK
+    if not cell.any():
+        return np.zeros(bar.shape, bool)
+    # серые штрихи монолита (сглаживание) дают ячейки ниже CELL_DARK через одну: соседи
+    # принятых ячеек возвращаются, на один шаг (ограждение балкона рядом со стеной не
+    # протекает дальше первой ячейки)
+    touch = ndi.binary_dilation(cell[lab], iterations=HATCH_GROW_PX + 1) & cell_px
+    cell[np.unique(lab[touch])] = True
+    cell[0] = False
+    cell_px = cell[lab]
+    grow = ndi.binary_dilation(cell_px, iterations=HATCH_GROW_PX) & (cell_px | bar)
+    wall = ndi.binary_closing(grow, iterations=2)
+    pieces, n = ndi.label(wall)
+    ids = lab[cell_px]
+    pairs = np.unique(np.stack([pieces[cell_px], ids], 1), axis=0)
+    count = np.bincount(pairs[:, 0], minlength=n + 1)
+    good = count >= HATCH_MIN_CELLS
+    # кусок только из ячеек перегородки: длинный и тонкий. Рамка с подписью наклонным
+    # шрифтом тоже даёт срезанные наискось промежутки, но она короткая и толстая
+    monolith = np.zeros(n + 1, bool)
+    monolith[pairs[strip_len[pairs[:, 1] - 1] >= 0, 0]] = True
+    idx = np.arange(1, n + 1)
+    thick = 2 * ndi.maximum(ndi.distance_transform_edt(wall), pieces, idx)
+    boxes = ndi.find_objects(pieces)
+    span = np.array([max(b[0].stop - b[0].start, b[1].stop - b[1].start) for b in boxes])
+    good[1:] &= monolith[1:] | (span >= SLANT_PIECE_ELONG * np.maximum(thick, 1))
+    if mm_per_px:
+        long_strip = np.zeros(len(ok) + 1, bool)
+        long_strip[1:] = strip_len * mm_per_px > ZONE_STRIP_MM
+        good &= ~_zone_pieces(long_strip[lab], pieces, n, ZONE_NEAR_MM / mm_per_px)
+    good[0] = False
+    wall = good[pieces]
+    # линия контура толще разращения: добираем её целиком, иначе край стены рваный и у
+    # многоугольников тысячи вершин (detect_walls считал 50 с); открытие срезает хвосты
+    # размерных линий, примкнувших к контуру
+    wall |= ndi.binary_dilation(wall, iterations=HATCH_GROW_PX) & bar
+    return ndi.binary_opening(wall, iterations=2)
 
 
 def _no_holes(g: Polygon) -> list[Polygon]:
@@ -162,11 +336,11 @@ def dark_share(mask: np.ndarray) -> float:
     return float(mask.mean()) if mask.size else 0.0
 
 
-def to_prims(img: Image.Image) -> Prims:
+def to_prims(img: Image.Image, mm_per_px: float | None = None) -> Prims:
     """Примитивы в пикселях уже выпрямленной картинки (`straighten`): стены залитыми
     `Poly`, отрезков, дуг и текста нет. page_w и page_h у неё же, от них считается кадр
     подложки."""
-    mask = wall_mask(img)
+    mask = wall_mask(img, mm_per_px)
     if dark_share(mask) > MAX_DARK_SHARE:
         raise NotAPlan
     polys = [Poly(pts, FILL) for pts in mask_polys(mask)]

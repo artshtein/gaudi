@@ -100,13 +100,15 @@ def recognize_image(data: bytes, mm_per_px: float | None = None) -> Result:
 def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
     img, k = load(data)
     img, deg = straighten(img)
+    # масштаб задан для исходных пикселей, картинка могла уменьшиться в k раз
+    given = mm_per_px * k if mm_per_px else None
     try:
-        prims = to_prims(img)
+        prims = to_prims(img, given)
     except NotAPlan:
         return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
     clock.tick("raster")
-    # масштаб задан для исходных пикселей, картинка могла уменьшиться в k раз
-    scale = Scale(mm_per_px * k, "given", 1.0) if mm_per_px else guess_scale(prims)
+    # без масштаба зоны пола не отсеиваются (hatch_mask), заглушка видит их как стены
+    scale = Scale(given, "given", 1.0) if given else guess_scale(prims)
     clock.tick("scale")
     if scale.source == "none":
         return Result(None, 0.0, [dict(SCALE_UNKNOWN)], clock.timings)

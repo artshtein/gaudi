@@ -243,3 +243,101 @@ def test_tight_crop_plan_with_thin_walls_kept():
 
     r = recognize_image(_png(plan), MM_PER_PX)
     assert r.model is not None and len(r.model.walls) >= 6
+
+
+def _hatched(img: Image.Image, rect, step: int, hatch: int = 110, outline: int | None = 0) -> None:
+    """Прямоугольник контуром (3 px) с косой штриховкой «/» шагом `step` px."""
+    rect = tuple(rect)
+    layer = Image.new("L", img.size, 255)
+    d = ImageDraw.Draw(layer)
+    for t in range(-img.height, img.width, step):
+        d.line((t, img.height, t + img.height, 0), fill=hatch, width=1)
+    img.paste(layer.crop(rect), rect)
+    if outline is not None:
+        ImageDraw.Draw(img).rectangle(rect, outline=outline, width=3)
+
+
+def _hatched_plan(extra=None) -> bytes:
+    """Комната 6000×4000 мм, стены 250 мм контуром со штриховкой шагом 6 px, перегородка
+    100 мм шагом 16 px (1 px = 10 мм)."""
+    img = Image.new("L", (900, 700), 255)
+    for r in (
+        (100, 100, 700, 125),
+        (100, 475, 700, 500),
+        (100, 100, 125, 500),
+        (675, 100, 700, 500),
+    ):
+        _hatched(img, r, 6)
+    _hatched(img, (400, 125, 410, 475), 16)
+    if extra:
+        extra(img)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_hatched_walls_and_partition():
+    r = recognize_image(_hatched_plan(), MM_PER_PX)
+    assert r.model is not None
+    ts = sorted(w.thickness for w in r.model.walls)
+    assert len(r.model.walls) >= 5, ts
+    assert sum(1 for t in ts if 220 <= t <= 280) >= 4, ts  # наружные 250 мм
+    assert any(80 <= t <= 130 for t in ts), ts  # перегородка 100 мм
+
+
+def test_hatched_wet_zone_is_not_wall():
+    """Мокрая зона 2000×2500 мм заштрихована, как монолит, но это пол."""
+
+    def zone(img: Image.Image) -> None:
+        _hatched(img, (140, 140, 340, 390), 8, hatch=150, outline=None)
+        ImageDraw.Draw(img).rectangle((140, 140, 340, 390), outline=120, width=1)
+
+    base = recognize_image(_hatched_plan(), MM_PER_PX)
+    r = recognize_image(_hatched_plan(zone), MM_PER_PX)
+    assert r.model is not None and base.model is not None
+    assert len(r.model.walls) == len(base.model.walls)
+    assert not _hatch_of(_hatched_plan(zone))[140:391, 140:341].any()
+
+
+def test_door_leaf_and_grey_parapet_are_not_walls():
+    """Створка двери (две тёмные линии наискось от стены) и ограждение балкона серым
+    контуром со штриховкой не стены."""
+
+    def extra(img: Image.Image) -> None:
+        d = ImageDraw.Draw(img)
+        d.line((450, 474, 520, 404), fill=0, width=2)
+        d.line((456, 474, 526, 404), fill=0, width=2)
+        d.line((520, 404, 526, 404), fill=0, width=2)
+        _hatched(img, (100, 20, 700, 40), 6, hatch=200, outline=None)
+        d.rectangle((100, 20, 700, 40), outline=190, width=2)
+
+    base = recognize_image(_hatched_plan(), MM_PER_PX)
+    r = recognize_image(_hatched_plan(extra), MM_PER_PX)
+    assert r.model is not None and base.model is not None
+    assert len(r.model.walls) == len(base.model.walls)
+    mask = _hatch_of(_hatched_plan(extra))
+    assert not mask[404:470, 455:530].any()  # створка
+    assert not mask[15:45, 130:670].any()  # ограждение
+
+
+def _hatch_of(data: bytes):
+    from app.recognition.raster import hatch_mask
+
+    return hatch_mask(Image.open(io.BytesIO(data)).convert("L"), MM_PER_PX)
+
+
+def test_boxed_italic_label_is_not_wall():
+    """Подпись наклонным шрифтом в рамке: промежутки букв срезаны наискось, как ячейки
+    перегородки, но кусок короткий и толстый."""
+
+    def label(img: Image.Image) -> None:
+        d = ImageDraw.Draw(img)
+        d.rectangle((180, 200, 300, 240), outline=0, width=2)
+        for x in range(186, 296, 7):
+            d.line((x, 240, x + 5, 200), fill=0, width=2)
+
+    base = recognize_image(_hatched_plan(), MM_PER_PX)
+    r = recognize_image(_hatched_plan(label), MM_PER_PX)
+    assert r.model is not None and base.model is not None
+    assert len(r.model.walls) == len(base.model.walls)
+    assert not _hatch_of(_hatched_plan(label))[200:241, 180:301].any()
