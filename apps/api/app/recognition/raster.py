@@ -6,6 +6,8 @@
 """
 
 import io
+import math
+from collections.abc import Callable
 
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
@@ -14,7 +16,7 @@ from shapely.geometry import MultiLineString, Polygon, box
 from shapely.ops import split, unary_union
 
 from app.recognition.budget import check
-from app.recognition.types import Poly, Prims
+from app.recognition.types import Arc, Poly, Prims, Seg
 
 MAX_PX = 2500  # большая сторона после уменьшения: фото с телефона 4000×3000
 DARK_RANGE = (140, 180)  # порог тёмного по Оцу в этих пределах: лучший на наборе (0,704)
@@ -47,6 +49,31 @@ FRAME_SPAN = 0.8  # рамка листа охватывает не меньше
 FRAME_MAX_PX = 12  # и тоньше этого: линия рамки 1-2 мм
 FRAME_HOLE_SHARE = 0.6  # и пустота внутри не меньше этой доли габарита
 FILL = (0.2, 0.2, 0.2)  # заливка `Poly`: тёмная, как у стен в векторе
+LINE_DARK = 200  # тонкая линия темнее (серые линии рамы окна в обмерах около 150)
+LINE_MIN_PX = 12  # линия длиннее (окно 300 мм в 1:100 при 150 dpi около 18 px)
+LINE_MAX_W = 4  # и тоньше поперёк оси
+ARC_MIN_PX, ARC_MAX_PX = 15, 400  # радиус дуги двери (500-1300 мм при 1:50-1:100)
+ARC_TRIES = 1500  # троек точек на кусок при подборе окружности
+ARC_WORK = 1_500_000
+ARC_TOP = (
+    300  # окружностей с наибольшим числом точек, проверяемых как дуга (вдоль полотна их десятки)
+)
+ARC_CUT_PX = 40  # прямые длиннее убираются перед поиском дуг
+ARC_MAX_POINTS = 6000  # кусок больше (сеть размерных линий) не дуга
+ARC_TOL_PX = 1.2  # точка на окружности ближе этого
+ARC_HOLE_DEG = 12  # разрыв внутри дуги не больше
+ARC_HOLE_PX = 10  # и не длиннее (пунктир до 8 px; цифры размеров в столбик дальше)
+ARC_SPAN = (25, 110)  # дуга открывания, градусы: полотно рисуют и приоткрытым на 30°
+ARC_PER_PIECE = 3  # дуг в одном куске не больше
+ARC_HINGE_MM, ARC_HINGE_PX = 250, 15  # центр дуги от заливки стены не дальше
+ARC_LEAF_SHARE = 0.8  # доля точек полотна с краской
+ARC_LEAF_DEG = 20
+ARC_SAME_PX = 4
+ARC_JOIN_DEG = 15
+ARC_R_MM = (400, 1400)  # радиус дуги двери с известным масштабом (openings.DOOR_R с запасом)
+ARC_DASH_LEN = 30  # штрих пунктира не длиннее, px
+ARC_DASH_PX = 4  # разрыв пунктира дуги не больше двойного (у PIL и в raster-06 до 8 px)
+ARC_FILL = 0.3  # точек на дуге не меньше такой доли её длины (пунктир около половины)
 # предохранители: тёмное фото или не план давали маску на всю картинку, и detect_walls
 # считал минутами (ревью). У планов набора доля маски до 0,11 и вершин до 4 тыс.
 MAX_DARK_SHARE = 0.4
@@ -337,6 +364,299 @@ def mask_polys(mask: np.ndarray) -> list[list[tuple[float, float]]]:
     return out
 
 
+def thin_lines(
+    img: Image.Image, walls: np.ndarray, mm_per_px: float | None = None
+) -> tuple[list[Seg], list[Arc]]:
+    """Тонкие линии вне стен (задача 4). По осям в `Seg`: рама и стекло окна, подоконник,
+    размерные и выносные линии. Открытие отрезком LINE_MIN_PX вдоль оси оставляет линии
+    и убирает буквы; кусок толще LINE_MAX_W поперёк оси не линия. Остальные штрихи,
+    похожие на дугу окружности, в `Arc`: открывание двери."""
+    a = np.asarray(img)
+    ink = (a < LINE_DARK) & ~ndi.binary_dilation(walls, iterations=1)
+    out = []
+    axis = np.zeros(ink.shape, bool)
+    for hor in (True, False):
+        st = np.ones((1, LINE_MIN_PX) if hor else (LINE_MIN_PX, 1), bool)
+        lines = ndi.binary_opening(ink, structure=st)
+        axis |= lines
+        lab, _ = ndi.label(lines, structure=np.ones((3, 3), bool))
+        for b in ndi.find_objects(lab):
+            y0, y1, x0, x1 = b[0].start, b[0].stop, b[1].start, b[1].stop
+            across = (y1 - y0) if hor else (x1 - x0)
+            if across > LINE_MAX_W:
+                continue
+            if hor:
+                yc = (y0 + y1 - 1) / 2
+                out.append(Seg((float(x0), yc), (float(x1 - 1), yc), float(across), None))
+            else:
+                xc = (x0 + x1 - 1) / 2
+                out.append(Seg((xc, float(y0)), (xc, float(y1 - 1)), float(across), None))
+    # дуги открывания в обмерах рисуют тонкой серой линией: порог светлее, чем у рам.
+    # Прямые убираются только длинные: у дуги радиусом 70 px почти вертикальный кусок
+    # около 24 px, при LINE_MIN_PX он уходил в прямые
+    light = (a < HATCH_LIGHT) & ~ndi.binary_dilation(walls, iterations=1)
+    long_ = np.zeros(ink.shape, bool)
+    for st in (np.ones((1, ARC_CUT_PX), bool), np.ones((ARC_CUT_PX, 1), bool)):
+        long_ |= ndi.binary_opening(light, structure=st)
+    r_px = (
+        (ARC_R_MM[0] / mm_per_px, ARC_R_MM[1] / mm_per_px)
+        if mm_per_px
+        else (float(ARC_MIN_PX), float(ARC_MAX_PX))
+    )
+    if not walls.any():
+        return out, []
+    far = ndi.distance_transform_edt(~walls)
+    ink_any = ndi.binary_dilation(a < HATCH_LIGHT, iterations=1)
+    reach = ARC_HINGE_MM / mm_per_px if mm_per_px else ARC_HINGE_PX
+    h, w = walls.shape
+
+    def door(arc: Arc) -> bool:
+        """Петля у стены: центр дуги не дальше ARC_HINGE_MM от заливки, от него идёт
+        полотно. Дуги по буквам, штриховке и выноскам отпадают, иначе они мешали
+        walls._close_boxes закрывать короба (raster-03 IoU стен 0,92 → 0,91)."""
+        y = min(max(round(arc.center[1]), 0), h - 1)
+        x = min(max(round(arc.center[0]), 0), w - 1)
+        return bool(far[y, x] <= reach and r_px[0] <= arc.radius <= r_px[1]) and _leaf(ink_any, arc)
+
+    arcs = _merge_arcs(_arcs(light & ~ndi.binary_dilation(long_, iterations=1), r_px, door))
+    return out, [arc for arc in arcs if door(arc)]
+
+
+def _merge_arcs(arcs: list[Arc]) -> list[Arc]:
+    """Куски одной дуги (её пересекла размерная линия, дыра больше ARC_HOLE_DEG)
+    склеиваются: центр и радиус совпадают с точностью ARC_SAME_PX, между кусками не
+    больше ARC_JOIN_DEG."""
+    out: list[Arc] = []
+    for a in sorted(arcs, key=lambda x: x.start_deg):
+        for i, b in enumerate(out):
+            if (
+                math.hypot(a.center[0] - b.center[0], a.center[1] - b.center[1]) > ARC_SAME_PX
+                or abs(a.radius - b.radius) > ARC_SAME_PX
+            ):
+                continue
+            b_span = (b.end_deg - b.start_deg) % 360
+            a_span = (a.end_deg - a.start_deg) % 360
+            # один кусок дуги нашёлся в обоих проходах: берётся длинный
+            if _inside_span(a, b) or _inside_span(b, a):
+                out[i] = a if a_span > b_span else b
+                break
+            gap = (a.start_deg - b.end_deg) % 360
+            if gap <= ARC_JOIN_DEG and b_span + gap + a_span <= ARC_SPAN[1]:
+                out[i] = Arc(b.center, (a.radius + b.radius) / 2, b.start_deg, a.end_deg)
+                break
+            gap = (b.start_deg - a.end_deg) % 360
+            if gap <= ARC_JOIN_DEG and b_span + gap + a_span <= ARC_SPAN[1]:
+                out[i] = Arc(b.center, (a.radius + b.radius) / 2, a.start_deg, b.end_deg)
+                break
+        else:
+            out.append(a)
+    return out
+
+
+def _inside_span(a: Arc, b: Arc) -> bool:
+    """Середина дуги `a` внутри пролёта дуги `b`."""
+    a_span = (a.end_deg - a.start_deg) % 360
+    mid = (a.start_deg + a_span / 2) % 360
+    return (mid - b.start_deg) % 360 <= (b.end_deg - b.start_deg) % 360
+
+
+def _leaf(ink: np.ndarray, a: Arc) -> bool:
+    """От петли к одному из концов дуги идёт полотно: прямая с краской почти на всём
+    протяжении, за дугой не продолжается. Дуги по строке текста и по штрихам
+    штриховки полотна не имеют, у дуги поперёк размерных линий «полотно» длиннее."""
+    t = np.linspace(0.15, 0.9, 24)
+    # полотно кончается у дуги; размерная или выносная линия идёт дальше
+    beyond = np.linspace(1.15, 1.5, 12)
+    # конец дуги находится неточно (пунктир, размерная линия поперёк): полотно ищется
+    # на ARC_LEAF_DEG дальше конца наружу
+    span = (a.end_deg - a.start_deg) % 360
+    tries = [a.start_deg - d for d in range(0, ARC_LEAF_DEG + 1, 3)]
+    tries += [a.start_deg + span + d for d in range(0, ARC_LEAF_DEG + 1, 3)]
+    for deg in tries:
+        ex = a.center[0] + a.radius * np.cos(np.radians(deg))
+        ey = a.center[1] + a.radius * np.sin(np.radians(deg))
+        if _ray(ink, a.center, (ex, ey), t) >= ARC_LEAF_SHARE and (
+            _ray(ink, a.center, (ex, ey), beyond) < ARC_LEAF_SHARE
+        ):
+            return True
+    return False
+
+
+def _ray(ink: np.ndarray, c: tuple[float, float], e: tuple[float, float], t: np.ndarray) -> float:
+    """Доля точек c + t·(e − c) с краской."""
+    h, w = ink.shape
+    xs = np.clip(np.round(c[0] + t * (e[0] - c[0])), 0, w - 1).astype(int)
+    ys = np.clip(np.round(c[1] + t * (e[1] - c[1])), 0, h - 1).astype(int)
+    return float(ink[ys, xs].mean())
+
+
+def _arcs(ink: np.ndarray, r_px: tuple[float, float], prefer: Callable[[Arc], bool]) -> list[Arc]:
+    """Дуги окружности в штрихах. Дуга открывания срастается с полотном и рамой, поэтому
+    окружность подбирается по случайным тройкам точек куска (ARC_TRIES), побеждает та, на
+    которой больше всего точек (ближе ARC_TOL_PX). Годится дуга от ARC_SPAN[0] до
+    ARC_SPAN[1] градусов, без дыр больше ARC_HOLE_DEG. Два прохода: связные куски как
+    есть и пунктир, короткие штрихи (не длиннее ARC_DASH_LEN), склеенные разращением на
+    ARC_DASH_PX. Склейка всех кусков сращивала дугу с подписями, и в большом куске
+    дуга находилась через раз."""
+    full = np.ones((3, 3), bool)
+    lab, _ = ndi.label(ink, structure=full)
+    boxes = ndi.find_objects(lab)
+    short = np.zeros(len(boxes) + 1, bool)
+    short[1:] = [max(b[0].stop - b[0].start, b[1].stop - b[1].start) <= ARC_DASH_LEN for b in boxes]
+    dash = ink & short[lab]
+    dlab, _ = ndi.label(ndi.binary_dilation(dash, iterations=ARC_DASH_PX), structure=full)
+    rng = np.random.default_rng(0)
+    out: list[Arc] = []
+    for lb in (lab, np.where(dash, dlab, 0)):
+        for i, b in enumerate(ndi.find_objects(lb), 1):
+            if b is None:
+                continue
+            h, w = b[0].stop - b[0].start, b[1].stop - b[1].start
+            if max(h, w) < ARC_MIN_PX:
+                continue
+            check()
+            ys, xs = np.nonzero(lb[b] == i)
+            pts = np.column_stack([xs + b[1].start, ys + b[0].start]).astype(float)
+            if ARC_MIN_PX <= len(pts) <= ARC_MAX_POINTS:
+                out += _piece_arcs(pts, rng, r_px, prefer)
+    return out
+
+
+def _piece_arcs(
+    pts: np.ndarray,
+    rng: np.random.Generator,
+    r_px: tuple[float, float],
+    prefer: Callable[[Arc], bool],
+) -> list[Arc]:
+    """В одном куске дуга, полотно и засечки: найденная дуга вынимается, поиск
+    повторяется (окружность вдоль полотна двери тоже проходит как дуга)."""
+    out = []
+    for _ in range(ARC_PER_PIECE):
+        found = _fit_arc(pts, rng, r_px, prefer)
+        if found is None:
+            break
+        arc, on = found
+        out.append(arc)
+        pts = pts[~on]
+        if len(pts) < ARC_MIN_PX:
+            break
+    return out
+
+
+def _circle(p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Центры и радиусы окружностей через тройки точек p[:, 0..2] (n×3×2)."""
+    a, b, c = p[:, 0], p[:, 1], p[:, 2]
+    d = 2 * (
+        a[:, 0] * (b[:, 1] - c[:, 1])
+        + b[:, 0] * (c[:, 1] - a[:, 1])
+        + c[:, 0] * (a[:, 1] - b[:, 1])
+    )
+    sa, sb, sc = (a * a).sum(1), (b * b).sum(1), (c * c).sum(1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ux = (sa * (b[:, 1] - c[:, 1]) + sb * (c[:, 1] - a[:, 1]) + sc * (a[:, 1] - b[:, 1])) / d
+        uy = (sa * (c[:, 0] - b[:, 0]) + sb * (a[:, 0] - c[:, 0]) + sc * (b[:, 0] - a[:, 0])) / d
+    cen = np.column_stack([ux, uy])
+    return cen, np.hypot(a[:, 0] - ux, a[:, 1] - uy)
+
+
+def _fit_arc(
+    pts: np.ndarray,
+    rng: np.random.Generator,
+    r_px: tuple[float, float],
+    prefer: Callable[[Arc], bool],
+) -> tuple[Arc, np.ndarray] | None:
+    """Радиус в `r_px`: с известным масштабом это размер двери, иначе окружности
+    вдоль полотна большого радиуса набирают больше точек и вытесняют дугу из ARC_TOP.
+    Из прошедших проверку дуги берётся первая, для которой верно `prefer` (дверь:
+    петля у стены и полотно), иначе первая: окружность поперёк двух линий полотна
+    набирает больше точек, чем дуга, и при выборе по числу точек дуга двери терялась."""
+    # дуга в куске с полотном: точек на ней около пятой части, тройка целиком на дуге
+    # выпадает редко. Троек больше, но не больше ARC_WORK пар точка-окружность
+    tries = int(min(ARC_TRIES, max(100, ARC_WORK // len(pts))))
+    cen, r = _circle(pts[rng.integers(0, len(pts), (tries, 3))])
+    good = np.isfinite(r) & (r >= max(r_px[0], ARC_MIN_PX)) & (r <= min(r_px[1], ARC_MAX_PX))
+    if not good.any():
+        return None
+    cen, r = cen[good], r[good]
+    d = np.hypot(pts[None, :, 0] - cen[:, None, 0], pts[None, :, 1] - cen[:, None, 1])
+    near = np.abs(d - r[:, None]) <= ARC_TOL_PX
+    # дуга срастается с полотном: окружность большого радиуса вдоль полотна набирает
+    # больше точек, но не проходит проверку дуги. Берётся лучшая из прошедших
+    # почти одинаковые окружности (тройки с одной дуги) проверяются один раз, иначе
+    # ARC_TOP забивают десятки копий окружности вдоль полотна
+    seen: set[tuple[int, int, int]] = set()
+    order = []
+    for k in np.argsort(-near.sum(1)):
+        key = (
+            round(cen[k, 0] / ARC_SAME_PX),
+            round(cen[k, 1] / ARC_SAME_PX),
+            round(r[k] / ARC_SAME_PX),
+        )
+        if key not in seen:
+            seen.add(key)
+            order.append(k)
+            if len(order) == ARC_TOP:
+                break
+    first = None
+    for k in order:
+        cx, cy, rr, on = float(cen[k, 0]), float(cen[k, 1]), float(r[k]), near[k]
+        arc = _arc_on(pts[on], cx, cy, rr)
+        if arc is None:
+            continue  # уточнение дорогое: только для прошедших (было 4 с из 8 на raster-05)
+        cx, cy, rr, fine = _refine(pts, on, cx, cy, rr)
+        better = _arc_on(pts[fine], cx, cy, rr)
+        if better is not None:
+            arc, on = better, fine
+        if prefer(arc):
+            return arc, on
+        first = first or (arc, on)
+    return first
+
+
+def _refine(
+    pts: np.ndarray, on: np.ndarray, cx: float, cy: float, r: float
+) -> tuple[float, float, float, np.ndarray]:
+    """Окружность по тройке точек сдвинута на пиксель-два, и края дуги выпадают из
+    допуска: подгонка Каса по точкам на ней, дважды."""
+    for _ in range(2):
+        q = pts[on]
+        if len(q) < 3:
+            break
+        m = np.column_stack([q[:, 0], q[:, 1], np.ones(len(q))])
+        sol, *_ = np.linalg.lstsq(m, -(q * q).sum(1), rcond=None)
+        nx, ny = -sol[0] / 2, -sol[1] / 2
+        r2 = nx * nx + ny * ny - sol[2]
+        if r2 <= 0:
+            break
+        nr = float(np.sqrt(r2))
+        new = np.abs(np.hypot(pts[:, 0] - nx, pts[:, 1] - ny) - nr) <= ARC_TOL_PX
+        if new.sum() < on.sum():
+            break  # в точки попало полотно и потянуло окружность: остаётся прежняя
+        cx, cy, r, on = float(nx), float(ny), nr, new
+    return cx, cy, r, on
+
+
+def _arc_on(on: np.ndarray, cx: float, cy: float, rr: float) -> Arc | None:
+    if len(on) < 3:
+        return None
+    ang = np.sort(np.degrees(np.arctan2(on[:, 1] - cy, on[:, 0] - cx)) % 360)
+    if len(ang) < 2:
+        return None
+    gaps = np.diff(np.concatenate([ang, ang[:1] + 360]))
+    g = int(np.argmax(gaps))
+    span = 360 - float(gaps[g])
+    # дыра в дуге больше ARC_HOLE_DEG: это не одна дуга, а точки разных штрихов
+    inner = np.delete(gaps, g)
+    if not ARC_SPAN[0] <= span <= ARC_SPAN[1] or (
+        inner.size and inner.max() > min(ARC_HOLE_DEG, np.degrees(ARC_HOLE_PX / rr))
+    ):
+        return None
+    if len(on) < ARC_FILL * rr * np.radians(span):
+        return None
+    start = float(ang[(g + 1) % len(ang)])
+    return Arc((cx, cy), rr, start, (start + span) % 360)
+
+
 def dark_share(mask: np.ndarray) -> float:
     """Доля площади под маской: у плана стены занимают малую часть листа."""
     return float(mask.mean()) if mask.size else 0.0
@@ -356,4 +676,6 @@ def to_prims(img: Image.Image, mm_per_px: float | None = None) -> Prims:
     ys = {round(y) for p in polys for _, y in p.points}
     if len(xs) * len(ys) > MAX_GRID:
         raise NotAPlan
-    return Prims(polys=polys, page_w=img.width, page_h=img.height)
+    check()
+    segs, arcs = thin_lines(img, mask, mm_per_px)
+    return Prims(segs=segs, polys=polys, arcs=arcs, page_w=img.width, page_h=img.height)

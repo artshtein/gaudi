@@ -341,3 +341,62 @@ def test_boxed_italic_label_is_not_wall():
     assert r.model is not None and base.model is not None
     assert len(r.model.walls) == len(base.model.walls)
     assert not _hatch_of(_hatched_plan(label))[200:241, 180:301].any()
+
+
+# задача 4: проёмы по тонким линиям и дугам
+
+
+def _room_gaps(d: ImageDraw.ImageDraw) -> None:
+    """Комната `_room` с разрывом 1200 мм в верхней стене (x 300-420) и 900 мм в нижней
+    (x 300-390)."""
+    _room(d)
+    d.rectangle((300, 100, 420, 120), fill=255)
+    d.rectangle((300, 480, 390, 500), fill=255)
+
+
+def _window(d: ImageDraw.ImageDraw) -> None:
+    for y in (104, 110, 116):  # рама, стекло, подоконник тонкими линиями
+        d.line((300, y, 420, y), fill=0, width=1)
+
+
+def _door(d: ImageDraw.ImageDraw, dashed: bool = False, leaf: bool = True) -> None:
+    """Петля у торца (300, 480), полотно открыто на 90° в комнату, дуга до второго
+    откоса (390, 480)."""
+    if leaf:
+        d.line((300, 480, 300, 390), fill=0, width=2)
+    if dashed:
+        for a in range(270, 360, 10):  # разрыв 3° ≈ 5 px, как у пунктира raster-06
+            d.arc((210, 390, 390, 570), a, a + 7, fill=0, width=1)
+    else:
+        d.arc((210, 390, 390, 570), 270, 360, fill=0, width=1)
+
+
+def _openings(draw) -> list:
+    r = recognize_image(_png(draw), MM_PER_PX)
+    assert r.model is not None
+    return sorted((o.type, o.width) for o in r.model.openings)
+
+
+def test_window_from_thin_lines_in_gap():
+    found = _openings(lambda d: (_room_gaps(d), _window(d)))
+    windows = [w for t, w in found if t == "window"]
+    assert len(windows) == 1 and abs(windows[0] - 1200) <= 100
+
+
+def test_door_from_arc_and_leaf():
+    found = _openings(lambda d: (_room_gaps(d), _door(d)))
+    doors = [w for t, w in found if t == "door"]
+    assert len(doors) == 1 and abs(doors[0] - 900) <= 100
+
+
+def test_dashed_door_arc():
+    found = _openings(lambda d: (_room_gaps(d), _door(d, dashed=True)))
+    doors = [w for t, w in found if t == "door"]
+    assert len(doors) == 1 and abs(doors[0] - 900) <= 100
+
+
+def test_arc_without_leaf_is_not_door():
+    """Дуга без полотна (подпись, выноска по окружности) дверью не считается: проём
+    остаётся аркой."""
+    found = _openings(lambda d: (_room_gaps(d), _door(d, leaf=False)))
+    assert "door" not in [t for t, _ in found]
