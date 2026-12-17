@@ -17,7 +17,7 @@ from app.recognition.extract import extract
 from app.recognition.hatch import hatch_outline
 from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_walls
 from app.recognition.openings import detect_openings
-from app.recognition.raster import NotAPlan, load, to_prims
+from app.recognition.raster import NotAPlan, load, straighten, to_prims
 from app.recognition.rooms import declared_area, label_rooms
 from app.recognition.scale import Scale, find_scale, guess_scale
 from app.recognition.types import Prims
@@ -25,6 +25,8 @@ from app.recognition.walls import detect_walls, glazing_points, oblique_share, w
 
 log = logging.getLogger(__name__)
 RASTER_BUDGET_S = 15.0  # срок на картинку: план набора около 3 с, запас на медленную машину
+# растр всегда идёт к оператору (D-074 п. 3): уверенность ниже recog_operator_threshold (0,6)
+RASTER_MAX_CONF = 0.5
 
 
 @dataclass
@@ -34,6 +36,9 @@ class Result:
     issues: list[dict]
     timings: dict[str, int] = field(default_factory=dict)
     underlay_frame: tuple[int, int, int] | None = None
+    # растр: на сколько градусов повёрнута картинка перед распознаванием; подложку надо
+    # повернуть так же (`raster.rotate`), иначе стены с ней разойдутся
+    deskew_deg: float = 0.0
 
 
 def _error(e: Exception, timings: dict[str, int]) -> Result:
@@ -94,6 +99,7 @@ def recognize_image(data: bytes, mm_per_px: float | None = None) -> Result:
 
 def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
     img, k = load(data)
+    img, deg = straighten(img)
     try:
         prims = to_prims(img)
     except NotAPlan:
@@ -104,7 +110,10 @@ def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
     clock.tick("scale")
     if scale.source == "none":
         return Result(None, 0.0, [dict(SCALE_UNKNOWN)], clock.timings)
-    return _recognize(prims, scale, clock)
+    r = _recognize(prims, scale, clock)
+    r.confidence = min(r.confidence, RASTER_MAX_CONF)
+    r.deskew_deg = deg
+    return r
 
 
 def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:

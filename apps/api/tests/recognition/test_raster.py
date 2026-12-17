@@ -48,7 +48,7 @@ def test_without_scale_guess_and_low_confidence():
     assert r.model is not None and r.model.walls
     assert "scale_guess" in [i["code"] for i in r.issues]
     assert r.confidence <= GUESS_CONF
-    s = guess_scale(to_prims(load(_png(_room))[0]))
+    s = guess_scale(to_prims(load(_png(_room))[0]))  # синтетика ровная, выпрямлять нечего
     assert s.source == "guess"
     # толщина 20 px считается GUESS_WALL_MM: стена 200 мм выйдет на 25% толще, это заглушка
     assert abs(s.mm_per_pt - GUESS_WALL_MM / 20) / (GUESS_WALL_MM / 20) < 0.1
@@ -192,6 +192,38 @@ def test_skewed_scan_straightened():
     img.save(buf, "PNG")
     r = recognize_image(buf.getvalue(), MM_PER_PX)
     assert r.model is not None and len(r.model.walls) == 4
+    assert abs(r.deskew_deg + 1.5) <= 0.1
+
+
+def test_walls_land_on_rotated_underlay():
+    """Подложка, повёрнутая на `deskew_deg` той же `rotate`, совпадает со стенами: середина
+    каждой стены по кадру подложки попадает в тёмное (ревью: кадр считался по исходной
+    картинке, стены лежали в повёрнутой и расширенной)."""
+    from app.recognition.raster import rotate
+
+    src = Image.open(io.BytesIO(_png(_room, size=(1600, 1200)))).convert("L")
+    src = src.rotate(-2.0, Image.Resampling.BICUBIC, fillcolor=255, expand=True)
+    buf = io.BytesIO()
+    src.save(buf, "PNG")
+    r = recognize_image(buf.getvalue(), MM_PER_PX / 2)
+    assert r.model is not None and r.underlay_frame is not None and r.deskew_deg != 0
+    under = rotate(src, r.deskew_deg)
+    width, ox, oy = r.underlay_frame
+    px = under.width / width
+    for w in r.model.walls:
+        x, y = (w.start.x + w.end.x) / 2, (w.start.y + w.end.y) / 2
+        u, v = round((x - ox) * px), round((y - oy) * px)
+        assert under.getpixel((u, v)) < 128, (w.id, u, v)
+
+
+def test_raster_confidence_below_operator_threshold():
+    """Растр всегда к оператору (D-074 п. 3): даже чистый план с известным масштабом."""
+    from app.core.config import get_settings
+    from app.recognition.pipeline import RASTER_MAX_CONF
+
+    r = recognize_image(_png(_room), MM_PER_PX)
+    assert r.model is not None
+    assert r.confidence <= RASTER_MAX_CONF < get_settings().recog_operator_threshold
 
 
 def test_otsu_in_range():

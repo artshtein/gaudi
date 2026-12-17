@@ -39,7 +39,7 @@ from app.recognition.metrics import (
     wall_iou,
 )
 from app.recognition.pipeline import Result, recognize_image, recognize_pdf
-from app.recognition.raster import load, to_prims
+from app.recognition.raster import load, straighten, to_prims
 from app.recognition.scale import MM_PER_PT_1, find_scale, guess_scale
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,7 +70,7 @@ def _recognize(case: Path, meta: dict) -> tuple[ApartmentModel, Result, float, i
         r = recognize_image(data, mm_per_px)
         ms = round((time.perf_counter() - t0) * 1000)
         img, k = load(data)
-        guess = guess_scale(to_prims(img))
+        guess = guess_scale(to_prims(straighten(img)[0]))
         return expected, r, scale_error(guess.mm_per_pt, mm_per_px * k), ms
     pdf = (case / "source.pdf").read_bytes()
     expected = ApartmentModel.model_validate_json((case / "expected.json").read_text())

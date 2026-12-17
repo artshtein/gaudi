@@ -78,11 +78,21 @@ def skew(img: Image.Image) -> float:
     return max((best + k / 20 for k in (-2, -1, 0, 1, 2)), key=sharp)
 
 
-def straighten(img: Image.Image) -> Image.Image:
+def rotate(img: Image.Image, deg: float) -> Image.Image:
+    """Поворот на `deg` с расширением холста. Подложку сервис поворачивает этой же функцией
+    на угол из `Result.deskew_deg`: тогда стены ложатся на неё (поля expand растут вместе
+    с размером картинки, кадр подложки задан в мм)."""
+    if deg == 0:
+        return img
+    return img.rotate(deg, Image.Resampling.BICUBIC, expand=True, fillcolor=255)
+
+
+def straighten(img: Image.Image) -> tuple[Image.Image, float]:
+    """Выпрямленная картинка и угол поворота (0, если наклон меньше SKEW_MIN_DEG)."""
     a = skew(img)
     if abs(a) < SKEW_MIN_DEG:
-        return img
-    return img.rotate(a, Image.Resampling.BICUBIC, expand=True, fillcolor=255)
+        return img, 0.0
+    return rotate(img, a), a
 
 
 def wall_mask(img: Image.Image) -> np.ndarray:
@@ -153,8 +163,10 @@ def dark_share(mask: np.ndarray) -> float:
 
 
 def to_prims(img: Image.Image) -> Prims:
-    """Примитивы в пикселях: стены залитыми `Poly`, отрезков, дуг и текста нет."""
-    mask = wall_mask(straighten(img))
+    """Примитивы в пикселях уже выпрямленной картинки (`straighten`): стены залитыми
+    `Poly`, отрезков, дуг и текста нет. page_w и page_h у неё же, от них считается кадр
+    подложки."""
+    mask = wall_mask(img)
     if dark_share(mask) > MAX_DARK_SHARE:
         raise NotAPlan
     polys = [Poly(pts, FILL) for pts in mask_polys(mask)]
