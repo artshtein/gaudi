@@ -42,8 +42,18 @@ def pdf_render(data: bytes, page: int, max_px: int) -> bytes:
         return p.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False).tobytes("png")
 
 
+def _on_white(img: Image.Image) -> Image.Image:
+    """Прозрачный фон (экспорт из планировщиков) кладётся на белый: при convert("RGB")
+    он становится чёрным, и распознавание видит лист сплошной заливкой."""
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        rgba = img.convert("RGBA")
+        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        return Image.alpha_composite(bg, rgba).convert("RGB")
+    return img.convert("RGB")
+
+
 def image_to_png(data: bytes, max_px: int) -> bytes:
     img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
-    img = img.convert("RGB")
+    img = _on_white(img)
     img.thumbnail((max_px, max_px))
     return _png(img)

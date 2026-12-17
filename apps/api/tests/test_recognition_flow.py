@@ -357,7 +357,8 @@ def test_new_upload_supersedes_running_recognition(client, s3, monkeypatch):
     with session_scope() as db:  # черновик только от новой картинки (растр), вектор отброшен
         jobs = {j.id: j.engine for j in db.scalars(select(RecognitionJob))}
         drafts = db.scalars(select(Apartment)).all()
-        assert all(jobs[a.source_job_id] == "raster" for a in drafts)
+        assert drafts and all(jobs[a.source_job_id] == "raster" for a in drafts)
+        assert "vector" not in [jobs[a.source_job_id] for a in drafts]
 
 
 def test_queue_failure_goes_to_operator(client, s3, monkeypatch):
@@ -415,3 +416,43 @@ def test_operator_draft_hidden_until_returned(client, make_client, s3, monkeypat
     assert not client.get(f"{API}/projects/{pid}/plan").json()["has_apartment"]
     assert op.post(f"{API}/admin/plan-jobs/{job.id}/done").status_code == 200
     assert client.get(f"{API}/projects/{pid}/apartment").status_code == 200
+
+
+def test_raster_job_superseded_by_new_upload(client, s3, monkeypatch):
+    """Пока растр распознаётся, клиент выбрал планировку ЖК: черновик растра отброшен."""
+    from app.recognition import pipeline as pl
+
+    register(client)
+    pid = new_project(client)
+    tid = template_id(client)
+    real = pl.recognize_image
+
+    def slow(data, mm_per_px=None):
+        client.post(f"{API}/projects/{pid}/plan/from-template", json={"template_id": tid})
+        return real(data, mm_per_px)
+
+    monkeypatch.setattr("app.services.recognition.recognize_image", slow)
+    _upload(client, pid, _plan_png(), mime="image/png")
+    assert "superseded" in [i["code"] for i in _job().issues]
+    with session_scope() as db:
+        assert [a.author for a in db.scalars(select(Apartment))] == ["system"]
+
+
+def test_transparent_png_on_white(client, s3):
+    """PNG с прозрачным фоном: подложка белая, план распознаётся (ревью задачи 5)."""
+    import io
+
+    from PIL import Image
+
+    plan = Image.open(io.BytesIO(_plan_png())).convert("L")
+    rgba = Image.new("RGBA", plan.size, (0, 0, 0, 0))
+    rgba.putalpha(plan.point(lambda v: 255 - v))  # чёрные стены, остальное прозрачно
+    buf = io.BytesIO()
+    rgba.save(buf, "PNG")
+    register(client)
+    pid = new_project(client)
+    _upload(client, pid, buf.getvalue(), mime="image/png")
+    a = _draft()
+    under = Image.open(io.BytesIO(storage.get_bytes(a.model["meta"]["underlay"]["key"])))
+    assert under.getpixel((5, 5)) == (255, 255, 255)
+    assert len(a.model["walls"]) >= 4
