@@ -6693,14 +6693,15 @@
               "partition",
               "furniture",
               "fixed",
-              "kitchen_upper"
+              "kitchen_upper",
+              "finish"
             ],
             "title": "Kind"
           },
           "ref": {
             "type": "string",
             "title": "Ref",
-            "description": "id стены или перегородки, тип предмета для мебели и оборудования, тип нижнего модуля для верхнего шкафа"
+            "description": "id стены или перегородки, тип предмета для мебели и оборудования, тип нижнего модуля для верхнего шкафа, зона отделки (main, accent, backsplash, tile)"
           },
           "x": {
             "type": "integer",
@@ -6734,6 +6735,19 @@
             "type": "integer",
             "title": "Yaw",
             "default": 0
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "цвет из проекта; нет: по виду коробки"
           }
         },
         "additionalProperties": false,
@@ -7705,6 +7719,19 @@
             },
             "type": "array",
             "title": "Points"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "тон покрытия пола; нет: по типу помещения"
           }
         },
         "additionalProperties": false,

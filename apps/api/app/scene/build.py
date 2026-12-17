@@ -4,20 +4,24 @@
 верха, под окном подоконная часть. Проёмы внахлёст (ошибка распознавания) сливаются.
 Мебель ставится по габариту `generator.checks.footprint` с поворотом предмета. Оборудование
 (`apartment.fixed`) коробками с высотой по типу, над модулями кухни ниже столешницы верхние
-шкафы у стены за спинкой модуля (план docs/plans/2026-12-16-viewer3d-2.md)."""
+шкафы у стены за спинкой модуля (план docs/plans/2026-12-16-viewer3d-2.md). Отделка стен по
+ведомости `design.walls_finish` тонкими панелями перед гранью стены, пол с тоном по материалу
+покрытия (план docs/plans/2026-12-17-viewer3d-3.md)."""
 
+import itertools
 import math
 from typing import Any, Literal
 
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Polygon, box
 from shapely.geometry import Point as SPoint
 from shapely.ops import unary_union
 
 from app.domain.apartment.model import ApartmentModel, Fixed, Opening
+from app.generator.analyze import RoomPlan, analyze
 from app.generator.checks import footprint, local
 from app.generator.design import DesignModel, Furniture
-from app.generator.finish import COUNTER_MAX_H
-from app.generator.geom import Rect
+from app.generator.finish import COUNTER_MAX_H, WALL_ZONE_ORDER, openings_on
+from app.generator.geom import Rect, local_to_world
 from app.generator.rules import rule
 from app.scene.model import Bounds, Box, Camera, FloorPoly, Point3, Scene
 
@@ -40,6 +44,18 @@ FIXED_SPAN: dict[str, tuple[int, int]] = {
     "convector": (150, 500),
 }
 OTHER_SPAN = (1200, 300)  # прочее (счётчик, вентотверстие, вывод кондиционера): верх на 1500
+FINISH_MM = 10  # панель отделки перед гранью стены
+# цвет зоны отделки, если в ведомости его нет (плитка, фартук): видно, где плитка
+ZONE_GREY = {"tile": "#d9dcdf", "backsplash": "#cfd3d6", "accent": "#e7e3dd", "main": "#e7e3dd"}
+_WOOD = ("дуб", "ясен", "бук")
+# тон пола по словам в названии покрытия, первое совпадение; цвета у покрытия в проекте нет
+FLOOR_TONES: list[tuple[tuple[str, ...], str]] = [
+    (("паркет", "ламинат", *_WOOD), "#c4a27a"),
+    (("орех", "тёмн", "темн"), "#8a6a4f"),
+    (("бетон", "микроцемент", "серый"), "#b9b8b4"),
+    (("плитк", "керамогранит", "камень"), "#cfd8dc"),
+]
+LIGHT_WOOD = "#d8c3a0"
 
 
 def _yaw(dx: float, dy: float) -> int:
@@ -239,6 +255,89 @@ def _upper_boxes(apt: ApartmentModel, design: DesignModel, ceiling: int) -> list
     return out
 
 
+def floor_tone(material: str) -> str | None:
+    """Тон пола по названию покрытия: «светл» с деревом светлее, иначе таблица FLOOR_TONES."""
+    m = material.lower()
+    if "светл" in m and any(w in m for w in _WOOD):
+        return LIGHT_WOOD
+    for words, color in FLOOR_TONES:
+        if any(w in m for w in words):
+            return color
+    return None
+
+
+def _floor_colors(design: DesignModel | None) -> dict[str, str]:
+    """Тон пола помещения по основному покрытию (без своего контура), иначе по первому."""
+    out: dict[str, str] = {}
+    if design is None:
+        return out
+    for f in sorted(design.floors, key=lambda f: bool(f.polygon)):
+        if f.room_id not in out and (tone := floor_tone(f.material)) is not None:
+            out[f.room_id] = tone
+    return out
+
+
+def _rects(shape: Any) -> list[tuple[int, int, int, int]]:
+    """Прямоугольная (из отрезков по осям) фигура на полосы (t0, t1, h0, h1)."""
+    polys = [g for g in getattr(shape, "geoms", [shape]) if isinstance(g, Polygon)]
+    rings = [r for g in polys for r in (g.exterior, *g.interiors)]
+    xs = sorted({round(x) for r in rings for x, _ in r.coords})
+    out = []
+    for x0, x1 in itertools.pairwise(xs):
+        cut = shape.intersection(box(x0, -1e9, x1, 1e9))
+        for g in getattr(cut, "geoms", [cut]):
+            if isinstance(g, Polygon) and g.area >= 1:
+                _, y0, _, y1 = g.bounds
+                if round(y1) > round(y0):
+                    out.append((x0, x1, round(y0), round(y1)))
+    return out
+
+
+def _finish_boxes(apt: ApartmentModel, design: DesignModel, ceiling: int) -> list[Box]:
+    """Панели отделки по ведомости: участок минус проёмы стороны и минус зоны, которые его
+    перекрывают (WALL_ZONE_ORDER), как площадь в `finish.walls`. Панель FINISH_MM перед
+    гранью стены внутрь помещения; помещения не прямоугольные ведомость пропускает."""
+    if not design.walls_finish:
+        return []
+    plans: dict[str, RoomPlan] = analyze(apt)
+    taken: dict[tuple[str, str], Any] = {}
+    out: list[Box] = []
+    order = {z: i for i, z in enumerate(WALL_ZONE_ORDER)}
+    for wf in sorted(design.walls_finish, key=lambda w: order.get(w.zone, len(order))):
+        plan = plans.get(wf.room_id)
+        if plan is None or not plan.is_rect:
+            continue
+        side = next((s for s, wid in plan.wall_ids.items() if wid == wf.wall_id), None)
+        if side is None:
+            continue
+        key = (wf.room_id, side)
+        if key not in taken:
+            taken[key] = unary_union(openings_on(apt, plan, side))
+        h1 = min(wf.h1, ceiling)
+        if wf.b <= wf.a or h1 <= wf.h0:
+            continue
+        zone = box(wf.a, wf.h0, wf.b, h1)
+        shape = zone.difference(taken[key])
+        taken[key] = taken[key].union(zone)
+        color = wf.color.hex.lower() if wf.color is not None else ZONE_GREY[wf.zone]
+        for t0, t1, v0, v1 in _rects(shape):
+            r = local_to_world(plan.rect, side, t0, t1, 0, FINISH_MM)
+            out.append(
+                Box(
+                    kind="finish",
+                    ref=wf.zone,
+                    x=(r.x0 + r.x1) // 2,
+                    z=(r.y0 + r.y1) // 2,
+                    y0=v0,
+                    w=r.x1 - r.x0,
+                    d=r.y1 - r.y0,
+                    h=v1 - v0,
+                    color=color,
+                )
+            )
+    return out
+
+
 def _bounds(apt: ApartmentModel) -> Bounds:
     rects = [
         LineString([(w.start.x, w.start.y), (w.end.x, w.end.y)]).buffer(
@@ -364,11 +463,16 @@ def build_scene(
                 )
             )
         boxes += _upper_boxes(apartment, design, ceiling)
+        boxes += _finish_boxes(apartment, design, ceiling)
     boxes += [b for f in apartment.fixed if (b := _fixed_box(f, ceiling)) is not None]
     bounds = _bounds(apartment)
+    tones = _floor_colors(design)
     return Scene(
         boxes=boxes,
-        floors=[FloorPoly(room_id=r.id, type=r.type, points=r.polygon) for r in apartment.rooms],
+        floors=[
+            FloorPoly(room_id=r.id, type=r.type, points=r.polygon, color=tones.get(r.id))
+            for r in apartment.rooms
+        ],
         cameras=_cameras(apartment, bounds),
         bounds=bounds,
         ceiling_height=ceiling,

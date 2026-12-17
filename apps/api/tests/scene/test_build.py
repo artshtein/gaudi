@@ -410,3 +410,140 @@ def test_no_node_at_free_end_straight_joint_or_tee():
     )
     s = build_scene(apt, None)
     assert not [b for b in s.boxes if b.ref.startswith("node")]
+
+
+# ── отделка (план docs/plans/2026-12-17-viewer3d-3.md) ───────────────────────
+
+SQUARE = [
+    ((0, 0), (4000, 0), 200, {}),
+    ((4000, 0), (4000, 3000), 200, {}),
+    ((4000, 3000), (0, 3000), 200, {}),
+    ((0, 3000), (0, 0), 200, {}),
+]
+
+
+def _wf(zone, a, b, h0, h1, color=None, wall="w0", room="r1"):
+    from app.generator.design import WallFinish
+
+    return WallFinish(
+        room_id=room,
+        wall_id=wall,
+        material="краска",
+        color={"hex": color} if color else None,
+        area_m2=0,
+        zone=zone,
+        a=a,
+        b=b,
+        h0=h0,
+        h1=h1,
+    )
+
+
+def _finish(scene) -> list[Box]:
+    return sorted((b for b in scene.boxes if b.kind == "finish"), key=lambda b: (b.y0, b.x))
+
+
+def test_finish_panels_on_room_side():
+    """Участок на северной стене: панель 10 мм перед внутренней гранью (контур по осям, грань
+    на y = 100), длина и высота участка, цвет из ведомости в нижнем регистре."""
+    apt = _apt(SQUARE, rooms=[ROOM])
+    s = build_scene(apt, _design(walls_finish=[_wf("accent", 0, 3800, 0, 2700, "#A0B1C2")]))
+    (p,) = _finish(s)
+    assert (p.x, p.z, p.y0, p.w, p.d, p.h, p.yaw) == (2000, 105, 0, 3800, 10, 2700, 0)
+    assert (p.ref, p.color) == ("accent", "#a0b1c2")
+
+
+def test_finish_panel_on_east_side_and_clipped_to_ceiling():
+    apt = _apt(SQUARE, rooms=[ROOM], ceiling=2600)
+    s = build_scene(apt, _design(walls_finish=[_wf("main", 0, 2800, 0, 2700, "#ffffff", "w1")]))
+    (p,) = _finish(s)
+    assert (p.x, p.z, p.w, p.d, p.h) == (3895, 1500, 10, 2800, 2600)
+
+
+def test_finish_panel_cut_by_openings():
+    """Окно в середине участка оставляет подоконную часть и перемычку, дверь у края режет
+    панель до пола; проёмы стороны те же, что у `finish.openings_on`."""
+    apt = _apt(
+        SQUARE,
+        [_op("window", 1000, 1200, 1500, sill=800), _op("door", 3000, 800, 2100)],
+        rooms=[ROOM],
+    )
+    s = build_scene(apt, _design(walls_finish=[_wf("main", 0, 3800, 0, 2700, "#ffffff")]))
+    ps = _finish(s)
+    area = sum(p.w * p.h for p in ps)
+    # грань от x = 100: окно на t 900-2100, дверь на t 2900-3700
+    assert area == 3800 * 2700 - 1200 * 1500 - 800 * 2100
+    under = [p for p in ps if p.y0 == 0 and p.h == 800]
+    assert [(p.x, p.w) for p in under] == [(1600, 1200)]
+    over = [p for p in ps if p.y0 == 2300]
+    assert any(p.x == 1600 and p.w == 1200 and p.h == 400 for p in over)
+
+
+def test_finish_zones_do_not_overlap_and_grey_without_color():
+    """Фартук без цвета серый по зоне и вырезан из основной окраски той же стены."""
+    apt = _apt(SQUARE, rooms=[ROOM])
+    wf = [_wf("main", 0, 3800, 0, 2700, "#ffffff"), _wf("backsplash", 1000, 2000, 900, 1500)]
+    ps = _finish(build_scene(apt, _design(walls_finish=wf)))
+    splash = [p for p in ps if p.ref == "backsplash"]
+    assert [(p.w, p.y0, p.h, p.color) for p in splash] == [(1000, 900, 600, "#cfd3d6")]
+    assert sum(p.w * p.h for p in ps) == 3800 * 2700
+
+
+def test_finish_skips_non_rect_room_and_unknown_wall():
+    l_room = {
+        **ROOM,
+        "polygon": [
+            {"x": 0, "y": 0},
+            {"x": 4000, "y": 0},
+            {"x": 4000, "y": 1500},
+            {"x": 2000, "y": 1500},
+            {"x": 2000, "y": 3000},
+            {"x": 0, "y": 3000},
+        ],
+    }
+    wf = [_wf("main", 0, 3800, 0, 2700, "#ffffff")]
+    assert _finish(build_scene(_apt(SQUARE, rooms=[l_room]), _design(walls_finish=wf))) == []
+    wf = [_wf("main", 0, 3800, 0, 2700, "#ffffff", wall="nope")]
+    assert _finish(build_scene(_apt(SQUARE, rooms=[ROOM]), _design(walls_finish=wf))) == []
+
+
+def test_floor_color_by_material():
+    from app.generator.design import Floor
+    from app.scene.build import floor_tone
+
+    assert floor_tone("кварцвинил светлый дуб без фаски") == "#d8c3a0"
+    assert floor_tone("ламинат дуб натуральный") == "#c4a27a"
+    assert floor_tone("Керамогранит матовый") == "#cfd8dc"
+    assert floor_tone("наливной пол") is None
+    apt = _apt(SQUARE, rooms=[ROOM])
+    floors = [
+        Floor(
+            room_id="r1",
+            material="керамогранит",
+            zone="kitchen_work",
+            polygon=[{"x": 0, "y": 0}, {"x": 1, "y": 0}, {"x": 1, "y": 1}],
+        ),
+        Floor(room_id="r1", material="паркет дуб"),
+    ]
+    (f,) = build_scene(apt, _design(floors=floors)).floors
+    assert f.color == "#c4a27a"
+    (f,) = build_scene(apt, None).floors
+    assert f.color is None
+
+
+def test_no_finish_without_walls_finish():
+    s = build_scene(_apt(SQUARE, rooms=[ROOM]), _design())
+    assert _finish(s) == [] and s.floors[0].color is None
+
+
+def test_generated_finish_panels_inside_rooms():
+    """На планировке из генератора панели есть и каждая лежит у границы своего помещения."""
+    pkg = build_case(*case_ids()[16])
+    design = generate(pkg, LlmClient(Settings(llm_provider="none"))).design
+    apt = ApartmentModel.model_validate(pkg["apartment"]["model"])
+    s = build_scene(apt, design)
+    ps = _finish(s)
+    assert len(ps) > 10
+    rooms = [Polygon([(p.x, p.y) for p in r.polygon]).buffer(300) for r in apt.rooms]
+    assert all(any(r.contains(SPoint(p.x, p.z)) for r in rooms) for p in ps)
+    assert any(f.color for f in s.floors)
