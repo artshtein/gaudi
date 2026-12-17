@@ -9,7 +9,7 @@ import { boxColor, floorColor } from "./palette"
 
 function BoxMesh({ b }: { b: Box }) {
   const t = boxTransform(b)
-  const color = boxColor(b.kind, b.ref)
+  const color = boxColor(b.kind, b.ref, b.color)
   return (
     <mesh position={t.position} rotation={[0, t.rotationY, 0]}>
       <boxGeometry args={t.size} />
@@ -23,7 +23,7 @@ function Floor({ f }: { f: Schemas["FloorPoly"] }) {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
       <shapeGeometry args={[shape]} />
-      <meshStandardMaterial color={floorColor(f.type)} roughness={1} />
+      <meshStandardMaterial color={floorColor(f.type, f.color)} roughness={1} />
     </mesh>
   )
 }

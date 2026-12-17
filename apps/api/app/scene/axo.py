@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from shapely.affinity import translate
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -27,7 +27,7 @@ Corner = Literal["ne", "nw", "se", "sw"]
 Vec = tuple[float, float, float]
 Hide = tuple[BaseGeometry, BaseGeometry]  # основания соседних стен целиком и сжатые
 
-CUT_KINDS = ("wall", "partition", "fixed")  # срезаются по высоте wall_cut
+CUT_KINDS = ("wall", "partition", "fixed", "finish")  # срезаются по высоте wall_cut
 WALL_KINDS = ("wall", "partition")  # стыкуются в узлах, грани внутри соседей не рисуются
 EPS_MM = 0.5  # касание коробок не перекрытие
 HIDE_IN_MM = 1.0  # грань прячется, только если лежит внутри соседки глубже этого
@@ -43,6 +43,7 @@ class Face:
     ref: str  # ref коробки или тип помещения
     shade: float  # 1.0 верх, меньше боковые
     depth: float  # глубина центра коробки к зрителю, больше ближе
+    color: str | None = None  # цвет из проекта (Box.color, FloorPoly.color)
 
 
 def _norm(v: Vec) -> Vec:
@@ -101,9 +102,18 @@ def _cut(boxes: list[Box], wall_cut: int) -> list[_Prism]:
     return out
 
 
-def _faces(p: _Prism, d: Vec, r: Vec, u: Vec, hide: "Hide | None" = None) -> list[Face]:
+def _faces(
+    p: _Prism,
+    d: Vec,
+    r: Vec,
+    u: Vec,
+    hide: "Hide | None" = None,
+    stack: list[_Prism] | None = None,
+) -> list[Face]:
     """Видимые грани призмы. `hide`: основания соседних стен не ниже этой, куски боковых
-    граней внутри них не рисуются (стык стен в узле)."""
+    граней внутри них не рисуются (стык стен в узле). `stack`: соседние панели отделки;
+    боковая грань панели рисуется только по высоте, где к ней не прижата соседняя полоса
+    (иначе закрытый торец просвечивал швом между полосами одной стены)."""
 
     def proj(x: float, y: float, z: float) -> tuple[float, float]:
         return x * r[0] + y * r[1] + z * r[2], x * u[0] + y * u[1] + z * u[2]
@@ -124,11 +134,30 @@ def _faces(p: _Prism, d: Vec, r: Vec, u: Vec, hide: "Hide | None" = None) -> lis
         shade = SIDE_LIGHT if nx * r[0] + nz * r[2] > 0 else SIDE_DARK
         nn = math.hypot(nx, nz)
         unit = (nx / nn, nz / nn)
+        spans = [(p.y0, p.y1)]
+        if stack:
+            m = Point(
+                (x0 + x1) / 2 + unit[0] * PROBE_OUT_MM, (z0 + z1) / 2 + unit[1] * PROBE_OUT_MM
+            )
+            for q in stack:
+                if Polygon(q.base).contains(m):
+                    spans = _minus(spans, q.y0, q.y1)
         for (ax, az), (bx, bz) in _visible(((x0, z0), (x1, z1)), hide, unit):
-            pts = [proj(ax, p.y0, az), proj(bx, p.y0, bz), proj(bx, p.y1, bz), proj(ax, p.y1, az)]
-            out.append(Face(pts, b.kind, b.ref, shade, depth))
+            for y0, y1 in spans:
+                pts = [proj(ax, y0, az), proj(bx, y0, bz), proj(bx, y1, bz), proj(ax, y1, az)]
+                out.append(Face(pts, b.kind, b.ref, shade, depth, b.color))
     top = [proj(x, p.y1, z) for x, z in p.base]
-    out.append(Face(top, b.kind, b.ref, 1.0, depth))
+    out.append(Face(top, b.kind, b.ref, 1.0, depth, b.color))
+    return out
+
+
+def _minus(spans: list[tuple[float, float]], a: float, b: float) -> list[tuple[float, float]]:
+    """Интервалы высоты минус [a, b], куски короче EPS_MM отбрасываются."""
+    out = []
+    for y0, y1 in spans:
+        for lo, hi in ((y0, min(y1, a)), (max(y0, b), y1)):
+            if hi - lo >= EPS_MM:
+                out.append((lo, hi))
     return out
 
 
@@ -184,6 +213,16 @@ def _hiders(prisms: list[_Prism]) -> "list[Hide | None]":
     return out
 
 
+def _stack(p: _Prism, prisms: list[_Prism]) -> list[_Prism] | None:
+    """Соседние панели отделки той же стены (основания касаются)."""
+    if p.box.kind != "finish":
+        return None
+    g = Polygon(p.base).buffer(PROBE_OUT_MM)
+    return [
+        q for q in prisms if q is not p and q.box.kind == "finish" and g.intersects(Polygon(q.base))
+    ]
+
+
 def _span(pts: list[tuple[float, float]], ax: tuple[float, float]) -> tuple[float, float]:
     vs = [x * ax[0] + z * ax[1] for x, z in pts]
     return min(vs), max(vs)
@@ -195,15 +234,16 @@ def _front(a: _Prism, b: _Prism, d: Vec) -> int:
         return 1  # b выше, зритель сверху
     if b.y1 <= a.y0 + EPS_MM:
         return -1
+    eps = EPS_MM
     for ax in a.axes + b.axes:
         toward = ax[0] * d[0] + ax[1] * d[2]
         if abs(toward) < 1e-9:
             continue  # плоскость смотрит ребром на зрителя, порядка не даёт
         lo_a, hi_a = _span(a.base, ax)
         lo_b, hi_b = _span(b.base, ax)
-        if hi_a <= lo_b + EPS_MM:
+        if hi_a <= lo_b + eps:
             return 1 if toward > 0 else -1
-        if hi_b <= lo_a + EPS_MM:
+        if hi_b <= lo_a + eps:
             return -1 if toward > 0 else 1
     return 0
 
@@ -218,11 +258,15 @@ def axo(scene: Scene, corner: Corner, wall_cut: int = 1500) -> list[Face]:
             f.type,
             1.0,
             -math.inf,
+            f.color,
         )
         for f in scene.floors
     ]
     prisms = _cut(scene.boxes, wall_cut)
-    faces = [_faces(p, d, r, u, h) for p, h in zip(prisms, _hiders(prisms), strict=True)]
+    faces = [
+        _faces(p, d, r, u, h, _stack(p, prisms))
+        for p, h in zip(prisms, _hiders(prisms), strict=True)
+    ]
     hulls = [Polygon([q for f in fs for q in f.points]).convex_hull for fs in faces]
     boxes = [h.bounds for h in hulls]
     depth = [fs[0].depth for fs in faces]

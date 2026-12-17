@@ -457,7 +457,8 @@ def test_finish_panel_on_east_side_and_clipped_to_ceiling():
     apt = _apt(SQUARE, rooms=[ROOM], ceiling=2600)
     s = build_scene(apt, _design(walls_finish=[_wf("main", 0, 2800, 0, 2700, "#ffffff", "w1")]))
     (p,) = _finish(s)
-    assert (p.x, p.z, p.w, p.d, p.h) == (3895, 1500, 10, 2800, 2600)
+    # по 10 мм у концов отданы панелям N и S (угол помещения не общий)
+    assert (p.x, p.z, p.w, p.d, p.h) == (3895, 1500, 10, 2780, 2600)
 
 
 def test_finish_panel_cut_by_openings():
@@ -507,6 +508,29 @@ def test_finish_skips_non_rect_room_and_unknown_wall():
     assert _finish(build_scene(_apt(SQUARE, rooms=[ROOM]), _design(walls_finish=wf))) == []
 
 
+def test_finish_panel_not_inside_furniture_at_wall():
+    """За модулями кухни и верхними шкафами у грани панели нет: коробки не пересекаются,
+    иначе ломается порядок граней на аксонометрии (ревью задачи 1)."""
+    from app.generator.design import Kitchen
+
+    mods = [_kitchen_module(100 + 600 * i, 100) for i in range(3)]
+    design = _design(
+        furniture=mods,
+        walls_finish=[_wf("main", 0, 3800, 0, 2700, "#ffffff")],
+        kitchen=Kitchen(layout="linear", counter_h=850, upper_h=700),
+    )
+    s = build_scene(_apt(SQUARE, rooms=[ROOM]), design)
+    solid = [b for b in s.boxes if b.kind in ("furniture", "kitchen_upper")]
+    assert len(solid) == 6
+    for p in _finish(s):
+        for b in solid:
+            plan = _footprints([p]).intersection(_footprints([b])).area
+            height = min(p.y0 + p.h, b.y0 + b.h) - max(p.y0, b.y0)
+            assert plan < 1 or height <= 0, (p, b)
+    # за гарнитуром (x 100-1900, 0-850, и шкафы выше фартука) панели нет, остальное есть
+    assert sum(p.w * p.h for p in _finish(s)) < 3800 * 2700 - 1800 * 850
+
+
 def test_floor_color_by_material():
     from app.generator.design import Floor
     from app.scene.build import floor_tone
@@ -547,3 +571,18 @@ def test_generated_finish_panels_inside_rooms():
     rooms = [Polygon([(p.x, p.y) for p in r.polygon]).buffer(300) for r in apt.rooms]
     assert all(any(r.contains(SPoint(p.x, p.z)) for r in rooms) for p in ps)
     assert any(f.color for f in s.floors)
+    # панели не пересекаются ни между собой (углы помещений), ни с мебелью и стояками у стен:
+    # у пересекающихся коробок порядок граней аксонометрии ошибался
+    solid = [b for b in s.boxes if b.kind in ("furniture", "kitchen_upper", "fixed", "finish")]
+    for p in ps:
+        for b in solid:
+            if b is p:
+                continue
+            cut = _footprints([p]).intersection(_footprints([b]))
+            height = min(p.y0 + p.h, b.y0 + b.h) - max(p.y0, b.y0)
+            # центр коробки целый: при нечётной длине сдвиг до 0,5 мм, это касание (EPS_MM)
+            thin = (
+                cut.is_empty
+                or min(cut.bounds[2] - cut.bounds[0], cut.bounds[3] - cut.bounds[1]) <= 1
+            )
+            assert thin or height <= 0, (p, b)

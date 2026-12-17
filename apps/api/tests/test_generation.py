@@ -440,6 +440,12 @@ def test_axonometry_sheet() -> None:
     doc = pymupdf.open("pdf", r.pdf)
     p32 = next(p for p in doc if "Лист 32 из" in p.get_text())
     assert len(p32.get_drawings()) > 200  # грани видов, не пустой лист
+    # отделка стен цветами ведомости (верх панели без тона), строка легенды
+    assert "Отделка стен по ведомости листа 21" in page
+    fills = {tuple(round(c * 255) for c in d["fill"]) for d in p32.get_drawings() if d.get("fill")}
+    colors = {w.color.hex.lower() for w in r.design.walls_finish if w.color is not None}
+    want = {tuple(int(h[k : k + 2], 16) for k in (1, 3, 5)) for h in colors}
+    assert want and want & fills
 
 
 def test_axonometry_sheet_empty_apartment() -> None:

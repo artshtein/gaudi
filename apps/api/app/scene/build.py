@@ -20,8 +20,8 @@ from app.domain.apartment.model import ApartmentModel, Fixed, Opening
 from app.generator.analyze import RoomPlan, analyze
 from app.generator.checks import footprint, local
 from app.generator.design import DesignModel, Furniture
-from app.generator.finish import COUNTER_MAX_H, WALL_ZONE_ORDER, openings_on
-from app.generator.geom import Rect, local_to_world
+from app.generator.finish import COUNTER_MAX_H, WALL_ZONE_ORDER, openings_on, wall_height
+from app.generator.geom import Rect, local_to_world, side_length, to_side
 from app.generator.rules import rule
 from app.scene.model import Bounds, Box, Camera, FloorPoly, Point3, Scene
 
@@ -290,17 +290,61 @@ def _rects(shape: Any) -> list[tuple[int, int, int, int]]:
                 _, y0, _, y1 = g.bounds
                 if round(y1) > round(y0):
                     out.append((x0, x1, round(y0), round(y1)))
-    return out
+    merged: list[tuple[int, int, int, int]] = []
+    for t0, t1, h0, h1 in sorted(out, key=lambda q: (q[2], q[3], q[0])):
+        if merged and merged[-1][2:] == (h0, h1) and merged[-1][1] == t0:
+            merged[-1] = (merged[-1][0], t1, h0, h1)  # соседние полосы одной высоты: без шва
+        else:
+            merged.append((t0, t1, h0, h1))
+    return merged
 
 
-def _finish_boxes(apt: ApartmentModel, design: DesignModel, ceiling: int) -> list[Box]:
+def _footprint(b: Box) -> Polygon:
+    a = math.radians(b.yaw / 100)
+    ux, uz, vx, vz = math.cos(a), math.sin(a), -math.sin(a), math.cos(a)
+    return Polygon(
+        [
+            (
+                b.x + sx * b.w / 2 * ux + sd * b.d / 2 * vx,
+                b.z + sx * b.w / 2 * uz + sd * b.d / 2 * vz,
+            )
+            for sx, sd in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+        ]
+    )
+
+
+def _behind(plan: RoomPlan, side: Any, items: list[Box]) -> Any:
+    """Места стороны (t, h), закрытые мебелью, верхними шкафами и оборудованием вплотную
+    к грани, и углы помещения у сторон E и W: панель туда не заходит. Иначе панель 10 мм проникала в коробку, и порядок граней аксонометрии
+    у такой пары ошибался (ревью задачи 1); за мебелью отделку и так не видно."""
+    L = side_length(plan.rect, side)
+    r = local_to_world(plan.rect, side, 0, L, 0, FINISH_MM)
+    strip = box(r.x0, r.y0, r.x1, r.y1)
+    out = []
+    if side in ("E", "W"):  # угол помещения у панелей N и S, иначе квадрат 10×10 общий
+        out += [box(0, -1e9, FINISH_MM, 1e9), box(L - FINISH_MM, -1e9, L, 1e9)]
+    for b in items:
+        cut = strip.intersection(_footprint(b))
+        if cut.area < 1:
+            continue
+        ts = [to_side(plan.rect, side, (x, z)) for x, z in cut.exterior.coords]
+        out.append(box(min(ts), b.y0, max(ts), b.y0 + b.h))
+    return unary_union(out)
+
+
+def _finish_boxes(
+    apt: ApartmentModel, design: DesignModel, ceiling: int, items: list[Box]
+) -> list[Box]:
     """Панели отделки по ведомости: участок минус проёмы стороны и минус зоны, которые его
     перекрывают (WALL_ZONE_ORDER), как площадь в `finish.walls`. Панель FINISH_MM перед
-    гранью стены внутрь помещения; помещения не прямоугольные ведомость пропускает."""
+    гранью стены внутрь помещения, кроме мест за мебелью у стены (`_behind`); помещения
+    не прямоугольные ведомость пропускает."""
     if not design.walls_finish:
         return []
     plans: dict[str, RoomPlan] = analyze(apt)
     taken: dict[tuple[str, str], Any] = {}
+    tops: dict[str, int] = {}
+    hidden: dict[tuple[str, str], Any] = {}
     out: list[Box] = []
     order = {z: i for i, z in enumerate(WALL_ZONE_ORDER)}
     for wf in sorted(design.walls_finish, key=lambda w: order.get(w.zone, len(order))):
@@ -313,12 +357,21 @@ def _finish_boxes(apt: ApartmentModel, design: DesignModel, ceiling: int) -> lis
         key = (wf.room_id, side)
         if key not in taken:
             taken[key] = unary_union(openings_on(apt, plan, side))
-        h1 = min(wf.h1, ceiling)
+        # отделка до потолка помещения (отметка от чистого пола) идёт до верха стены сцены,
+        # иначе под потолком оставалась полоса голой стены (ревью задачи 1)
+        h1 = (
+            ceiling
+            if wf.h1 >= tops.setdefault(wf.room_id, wall_height(apt, design, wf.room_id))
+            else min(wf.h1, ceiling)
+        )
         if wf.b <= wf.a or h1 <= wf.h0:
             continue
         zone = box(wf.a, wf.h0, wf.b, h1)
         shape = zone.difference(taken[key])
         taken[key] = taken[key].union(zone)
+        if key not in hidden:
+            hidden[key] = _behind(plan, side, items)
+        shape = shape.difference(hidden[key])
         color = wf.color.hex.lower() if wf.color is not None else ZONE_GREY[wf.zone]
         for t0, t1, v0, v1 in _rects(shape):
             r = local_to_world(plan.rect, side, t0, t1, 0, FINISH_MM)
@@ -463,8 +516,11 @@ def build_scene(
                 )
             )
         boxes += _upper_boxes(apartment, design, ceiling)
-        boxes += _finish_boxes(apartment, design, ceiling)
-    boxes += [b for f in apartment.fixed if (b := _fixed_box(f, ceiling)) is not None]
+    fixed = [b for f in apartment.fixed if (b := _fixed_box(f, ceiling)) is not None]
+    if design is not None:
+        items = [b for b in boxes if b.kind in ("furniture", "kitchen_upper")] + fixed
+        boxes += _finish_boxes(apartment, design, ceiling, items)
+    boxes += fixed
     bounds = _bounds(apartment)
     tones = _floor_colors(design)
     return Scene(

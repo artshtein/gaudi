@@ -1,12 +1,14 @@
 /** Цвета сцены: стены светлые, пол по типу помещения, мебель по группе предмета,
- * оборудование (стояки, щиты, радиаторы) холодным серо-синим, верхние шкафы как кухня. */
+ * оборудование (стояки, щиты, радиаторы) холодным серо-синим, верхние шкафы как кухня.
+ * Цвет из проекта (отделка стен по ведомости, тон покрытия пола) главнее палитры. */
 export const WALL = "#e7e3dd"
 export const PARTITION = "#d9d3ca"
 
 const WET = new Set(["bathroom", "toilet", "bathroom_combined", "laundry"])
 const OUTDOOR = new Set(["balcony", "loggia"])
 
-export function floorColor(type: string): string {
+export function floorColor(type: string, color?: string | null): string {
+  if (color) return color
   if (WET.has(type)) return "#cfd8dc"
   if (OUTDOOR.has(type)) return "#d7d2c8"
   if (type === "kitchen" || type === "kitchen_living") return "#d8c9b4"
@@ -30,7 +32,11 @@ export const FIXED = "#7d8a96"
 export const RISER = "#5f6b78"
 export const KITCHEN_UPPER = "#b9bfb9"
 
-export function boxColor(kind: string, ref: string): string {
+export const FINISH = WALL
+
+export function boxColor(kind: string, ref: string, color?: string | null): string {
+  if (color) return color
+  if (kind === "finish") return FINISH
   if (kind === "wall") return WALL
   if (kind === "partition") return PARTITION
   if (kind === "fixed") return /riser|gas_pipe/.test(ref) ? RISER : FIXED
