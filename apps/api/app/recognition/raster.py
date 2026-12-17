@@ -25,6 +25,9 @@ FILL = (0.2, 0.2, 0.2)  # заливка `Poly`: тёмная, как у сте�
 # считал минутами (ревью). У планов набора доля маски до 0,11 и вершин до 4 тыс.
 MAX_DARK_SHARE = 0.4
 MAX_VERTICES = 20000
+# сетка правил R1 (walls._cells_inside) из различных x и y вершин: у планов набора до 0,9 млн
+# клеток, у пятен фото от 1,4 млн; время растёт с сеткой, а не с числом вершин (ревью)
+MAX_GRID = 2_500_000
 
 
 class NotAPlan(Exception):
@@ -99,5 +102,9 @@ def to_prims(img: Image.Image) -> Prims:
         raise NotAPlan
     polys = [Poly(pts, FILL) for pts in mask_polys(mask)]
     if sum(len(p.points) for p in polys) > MAX_VERTICES:
+        raise NotAPlan
+    xs = {round(x) for p in polys for x, _ in p.points}
+    ys = {round(y) for p in polys for _, y in p.points}
+    if len(xs) * len(ys) > MAX_GRID:
         raise NotAPlan
     return Prims(polys=polys, page_w=img.width, page_h=img.height)

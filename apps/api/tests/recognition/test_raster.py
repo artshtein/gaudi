@@ -124,3 +124,39 @@ def test_raster_cases_render_from_source():
     data, mm = render(DATASET / "raster-02")
     assert Image.open(io.BytesIO(data)).size[0] > 1000
     assert abs(mm - 25.4 / 150 * 35) < 1e-9  # vector-02 в 1:35
+
+
+def _blob_photo(mean=200, grid=200, blur=15, noise=3, seed=2) -> bytes:
+    """Фото со светлым фоном и крупными размытыми пятнами: доля маски и вершины ниже
+    порогов, а сетка R1 огромная (ревью: 53 с)."""
+    import numpy as np
+    from PIL import ImageFilter
+
+    rnd = np.random.default_rng(seed)
+    small = rnd.normal(mean, 60, (3000 // grid + 2, 4000 // grid + 2)).clip(0, 255)
+    img = Image.fromarray(small.astype(np.uint8)).resize((4000, 3000), Image.Resampling.BICUBIC)
+    a = np.asarray(img.filter(ImageFilter.GaussianBlur(blur))).astype(float)
+    a += rnd.normal(0, noise, a.shape)
+    buf = io.BytesIO()
+    Image.fromarray(a.clip(0, 255).astype(np.uint8)).save(buf, "JPEG", quality=90)
+    return buf.getvalue()
+
+
+def test_blob_photo_quick():
+    import time
+
+    t0 = time.perf_counter()
+    r = recognize_image(_blob_photo())
+    assert time.perf_counter() - t0 < 15
+    assert r.model is None and [i["code"] for i in r.issues] in (["not_a_plan"], ["too_complex"])
+
+
+def test_budget_stops_raster_recognition(monkeypatch):
+    """Страховка поверх порогов: срок вышел, значит результат без модели, issue
+    `too_complex`, без исключения. Векторный путь срока не задаёт."""
+    from app.recognition import pipeline
+
+    monkeypatch.setattr(pipeline, "RASTER_BUDGET_S", 0.0)
+    data, mm = render(DATASET / "raster-06")
+    r = recognize_image(data, mm)
+    assert r.model is None and [i["code"] for i in r.issues] == ["too_complex"]

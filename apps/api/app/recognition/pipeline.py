@@ -11,7 +11,8 @@ from dataclasses import dataclass, field
 
 from app.domain.apartment.model import ApartmentModel
 from app.recognition.assemble import assemble
-from app.recognition.confidence import NOT_A_PLAN, SCALE_UNKNOWN, score
+from app.recognition.budget import Overtime, check, limit
+from app.recognition.confidence import NOT_A_PLAN, SCALE_UNKNOWN, TOO_COMPLEX, score
 from app.recognition.extract import extract
 from app.recognition.hatch import hatch_outline
 from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_walls
@@ -23,6 +24,7 @@ from app.recognition.types import Prims
 from app.recognition.walls import detect_walls, glazing_points, oblique_share, wall_polys
 
 log = logging.getLogger(__name__)
+RASTER_BUDGET_S = 15.0  # срок на картинку: план набора около 3 с, запас на медленную машину
 
 
 @dataclass
@@ -56,6 +58,7 @@ class _Clock:
         self.t0 = time.perf_counter()
 
     def tick(self, step: str) -> None:
+        check()
         now = time.perf_counter()
         self.timings[step] = round((now - self.t0) * 1000)
         self.t0 = now
@@ -80,20 +83,28 @@ def recognize_image(data: bytes, mm_per_px: float | None = None) -> Result:
     заглушка `guess_scale` с issue `scale_guess` и низкой уверенностью."""
     clock = _Clock()
     try:
-        img, k = load(data)
-        try:
-            prims = to_prims(img)
-        except NotAPlan:
-            return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
-        clock.tick("raster")
-        # масштаб задан для исходных пикселей, картинка могла уменьшиться в k раз
-        scale = Scale(mm_per_px * k, "given", 1.0) if mm_per_px else guess_scale(prims)
-        clock.tick("scale")
-        if scale.source == "none":
-            return Result(None, 0.0, [dict(SCALE_UNKNOWN)], clock.timings)
-        return _recognize(prims, scale, clock)
+        with limit(RASTER_BUDGET_S):
+            return _image(data, mm_per_px, clock)
+    except Overtime:
+        log.warning("raster recognition over budget: %s", clock.timings)
+        return Result(None, 0.0, [dict(TOO_COMPLEX)], clock.timings)
     except Exception as e:  # распознавание не должно ронять воркер
         return _error(e, clock.timings)
+
+
+def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
+    img, k = load(data)
+    try:
+        prims = to_prims(img)
+    except NotAPlan:
+        return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
+    clock.tick("raster")
+    # масштаб задан для исходных пикселей, картинка могла уменьшиться в k раз
+    scale = Scale(mm_per_px * k, "given", 1.0) if mm_per_px else guess_scale(prims)
+    clock.tick("scale")
+    if scale.source == "none":
+        return Result(None, 0.0, [dict(SCALE_UNKNOWN)], clock.timings)
+    return _recognize(prims, scale, clock)
 
 
 def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:
