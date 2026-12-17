@@ -42,6 +42,8 @@ from app.recognition.pipeline import Result, recognize_image, recognize_pdf
 from app.recognition.raster import load, straighten, to_prims
 from app.recognition.scale import MM_PER_PT_1, find_scale, guess_scale
 
+EVAL_BUDGET_S = 120.0
+
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "tests" / "recognition" / "dataset"
 HISTORY = ROOT / "eval" / "history.jsonl"
@@ -67,7 +69,9 @@ def _recognize(case: Path, meta: dict) -> tuple[ApartmentModel, Result, float, i
         expected = ApartmentModel.model_validate_json((src / "expected.json").read_text())
         data, mm_per_px = render(case)
         t0 = time.perf_counter()
-        r = recognize_image(data, mm_per_px)
+        # срок с запасом: раннер CI медленнее в 1,3-1,4 раза, raster-01 около 9 с из 15
+        # (ревью ветки R2.0); время смотрим по колонке ms
+        r = recognize_image(data, mm_per_px, budget_s=EVAL_BUDGET_S)
         ms = round((time.perf_counter() - t0) * 1000)
         img, k = load(data)
         guess = guess_scale(to_prims(straighten(img)[0]))

@@ -83,12 +83,16 @@ def recognize_pdf(pdf: bytes, page: int) -> Result:
         return _error(e, clock.timings)
 
 
-def recognize_image(data: bytes, mm_per_px: float | None = None) -> Result:
+def recognize_image(
+    data: bytes, mm_per_px: float | None = None, budget_s: float | None = None
+) -> Result:
     """Растр: `mm_per_px` известен (прогон набора, масштаб от оператора) или берётся
-    заглушка `guess_scale` с issue `scale_guess` и низкой уверенностью."""
+    заглушка `guess_scale` с issue `scale_guess` и низкой уверенностью. `budget_s`
+    больше боевого только у прогона набора: качество не должно зависеть от скорости
+    машины CI."""
     clock = _Clock()
     try:
-        with limit(RASTER_BUDGET_S):
+        with limit(RASTER_BUDGET_S if budget_s is None else budget_s):
             return _image(data, mm_per_px, clock)
     except Overtime:
         log.warning("raster recognition over budget: %s", clock.timings)
