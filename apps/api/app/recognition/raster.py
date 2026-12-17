@@ -13,6 +13,7 @@ from scipy import ndimage as ndi
 from shapely.geometry import MultiLineString, Polygon, box
 from shapely.ops import split, unary_union
 
+from app.recognition.budget import check
 from app.recognition.types import Poly, Prims
 
 MAX_PX = 2500  # большая сторона после уменьшения: фото с телефона 4000×3000
@@ -170,7 +171,9 @@ def _cells(bar: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     family = _family(strip, side)
     short, long_ = np.minimum(bw, bh), np.maximum(bw, bh)
     slant = (area / (bw * bh) <= CELL_SLANT_FILL) & (long_ >= 2 * short) & (short <= SLANT_MAX_W)
-    for i in np.flatnonzero(slant & (area >= CELL_AREA[0]) & (area <= CELL_AREA[1])):
+    for k, i in enumerate(np.flatnonzero(slant & (area >= CELL_AREA[0]) & (area <= CELL_AREA[1]))):
+        if k % 1000 == 0:
+            check()  # кандидатов на фото бывают десятки тысяч (ревью)
         slant[i] = _slanted_ends(lab[boxes[i]] == i + 1)
     size_ok = (area >= CELL_AREA[0]) & (area <= CELL_AREA[1])
     ok = size_ok & ((strip & family) | slant)
@@ -219,6 +222,9 @@ def _family(strip: np.ndarray, side: list[np.ndarray]) -> np.ndarray:
 
 def hatch_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
     """Стены контуром со штриховкой: ячейки штриховки, разращённые до линий вокруг них.
+    Пороги в пикселях подобраны под лист A3 около 150 dpi (raster-01): при 100 dpi
+    (raster-07) штриховка не находится, при 210 dpi (raster-08) находится. Подбор
+    плотности по числу ячеек не сработал (D-074 п. 6).
     Кусок с меньше чем HATCH_MIN_CELLS ячейками не стена (значок, буква). С известным
     масштабом отбрасывается штриховка зон пола (мокрая зона штрихуется так же, как
     монолит): кусок, больше чем наполовину лежащий в ZONE_NEAR_MM от косой полосы между

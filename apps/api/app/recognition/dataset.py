@@ -2,7 +2,9 @@
 Рядом с распознаванием, а не в тестах: им пользуется и scripts/recog_eval.py.
 
 PNG в репозитории нет: страница `source.pdf` исходного случая рендерится при прогоне,
-детерминированно. Вариант `scan`: JPEG q70 и поворот на 0,5°, как кривой скан.
+детерминированно. Вариант `scan`: JPEG q70 и поворот на 0,5°, как кривой скан. `crop`
+(доли страницы x0, y0, x1, y1) вырезает чертёж: плотная картинка иначе уменьшится в
+`raster.load` до 2500 px, и dpi вернётся к прежней.
 """
 
 import io
@@ -33,6 +35,10 @@ def render(case: Path, dpi: int | None = None) -> tuple[bytes, float]:
     doc = pymupdf.open("pdf", (src / "source.pdf").read_bytes())
     pix = doc[int(smeta.get("page", 0))].get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY)
     img = Image.frombytes("L", (pix.width, pix.height), pix.samples)
+    if crop := meta.get("crop"):
+        x0, y0, x1, y1 = crop
+        w, h = img.size
+        img = img.crop((round(x0 * w), round(y0 * h), round(x1 * w), round(y1 * h)))
     buf = io.BytesIO()
     if meta.get("variant", "clean") == "scan":
         img = img.rotate(0.5, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=255)
