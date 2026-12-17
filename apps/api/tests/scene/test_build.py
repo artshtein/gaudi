@@ -374,8 +374,9 @@ def test_upper_corner_with_axis_contour_and_thick_wall():
 
 
 def test_corner_node_fills_outer_square():
-    """Стены от оси до оси оставляют снаружи Г-угла пустой квадрат. В узле двух
-    перпендикулярных стен коробка t_B × t_A на высоту большей стены (ревью задачи 2)."""
+    """Стены от оси до оси оставляют снаружи Г-угла пустой квадрат t_B/2 × t_A/2. Узел
+    закрывает ровно его, на высоту большей стены (ревью задачи 2), и в стены не заходит:
+    грани узла продолжают грани стен встык, без нахлёста (ревью задачи 3, швы на листе)."""
     from shapely.geometry import box as sbox
 
     apt = _apt(
@@ -387,19 +388,24 @@ def test_corner_node_fills_outer_square():
     assert len(nodes) == 1
     n = nodes[0]
     assert (n.y0, n.h) == (0, 2700)
-    assert _footprints(nodes).equals(sbox(-50, -200, 50, 200))
+    assert _footprints(nodes).equals(sbox(-50, -200, 0, 0))
     cover = _footprints(_walls(s))
     assert cover.contains(sbox(-50, -200, 0, 0))
+    # конец стены, а не начало: тот же угол, стены заданы к узлу
+    apt = _apt([((4000, 0), (0, 0), 400, {}), ((0, 3000), (0, 0), 100, {})])
+    nodes = [b for b in build_scene(apt, None).boxes if b.ref.startswith("node")]
+    assert _footprints(nodes).equals(sbox(-50, -200, 0, 0))
 
 
 def test_no_node_at_free_end_straight_joint_or_tee():
     """Свободный торец, продолжение стены по прямой и Т-узел (торец на середине другой
-    стены) узла не дают: там пустоты нет."""
+    стены или три конца в одной точке, как режет builder) узла не дают: там пустоты нет."""
     apt = _apt(
         [
             ((0, 0), (2000, 0), 200, {}),
             ((2000, 0), (4000, 0), 200, {}),  # по прямой
             ((1000, 0), (1000, 3000), 100, {}),  # Т-узел на середине первой стены
+            ((2000, 0), (2000, 3000), 100, {}),  # Т-узел из трёх концов в (2000, 0)
         ]
     )
     s = build_scene(apt, None)

@@ -111,41 +111,54 @@ def _wall_boxes(
 
 def _corner_nodes(apt: ApartmentModel, ceiling: int) -> list[Box]:
     """Коробки стен идут от оси до оси, и снаружи угла двух перпендикулярных стен остаётся
-    пустой квадрат. В узле, где сходятся концы таких стен, ставим коробку t_B вдоль A на
-    t_A поперёк, на высоту большей стены. Свободные торцы, продолжение по прямой и Т-узел
-    (торец на середине стены) узла не дают. Косые углы не закрываем (граница D-072)."""
+    пустой квадрат t_B/2 вдоль A на t_A/2 вдоль B. В узле, где сходятся концы таких стен,
+    ставим коробку ровно на этот квадрат, на высоту большей стены: грани узла продолжают
+    грани стен встык, без нахлёста, и на листе 32 нет шва посреди грани (ревью). Свободные
+    торцы, продолжение по прямой, Т-узел и перекрёсток (в точке больше двух концов или
+    торец на середине стены) узла не дают: там пустоты нет, а лишний узел внутри сквозной
+    стены лёг бы швом посреди её грани. Косые
+    углы не закрываем (граница D-072)."""
     ends: dict[tuple[int, int], list[int]] = {}
     for i, w in enumerate(apt.walls):
         if (w.start.x, w.start.y) != (w.end.x, w.end.y):
             ends.setdefault((w.start.x, w.start.y), []).append(i)
             ends.setdefault((w.end.x, w.end.y), []).append(i)
+
+    def away(i: int, at: tuple[int, int]) -> tuple[float, float]:
+        """Единичное направление стены от узла."""
+        w = apt.walls[i]
+        far = (w.end.x, w.end.y) if (w.start.x, w.start.y) == at else (w.start.x, w.start.y)
+        dx, dy = far[0] - at[0], far[1] - at[1]
+        n = math.hypot(dx, dy)
+        return dx / n, dy / n
+
     out: list[Box] = []
-    seen: set[tuple[int, int, int, int, int]] = set()
+    seen: set[tuple[int, int]] = set()
     for (x, y), ids in ends.items():
+        if len(ids) != 2:
+            continue  # Т-узел или перекрёсток из концов: пустоты нет, узел лёг бы швом
         for k, i in enumerate(ids):
             for j in ids[k + 1 :]:
-                a, b = apt.walls[i], apt.walls[j]
-                ua = (a.end.x - a.start.x, a.end.y - a.start.y)
-                ub = (b.end.x - b.start.x, b.end.y - b.start.y)
-                cos = (ua[0] * ub[0] + ua[1] * ub[1]) / math.hypot(*ua) / math.hypot(*ub)
-                if abs(cos) > NODE_COS:
+                ua, ub = away(i, (x, y)), away(j, (x, y))
+                if abs(ua[0] * ub[0] + ua[1] * ub[1]) > NODE_COS:
                     continue
-                yaw = _yaw(*ua)
-                key = (x, y, yaw % 18000, b.thickness, a.thickness)
+                a, b = apt.walls[i], apt.walls[j]
+                cx = x - ua[0] * b.thickness / 4 - ub[0] * a.thickness / 4
+                cy = y - ua[1] * b.thickness / 4 - ub[1] * a.thickness / 4
+                key = (round(cx), round(cy))
                 if key in seen:
                     continue
                 seen.add(key)
-                h = max(a.height or ceiling, b.height or ceiling)
                 out.append(
                     Box(
                         kind="wall",
                         ref=f"node-{a.id}-{b.id}",
-                        x=x,
-                        z=y,
-                        w=b.thickness,
-                        d=a.thickness,
-                        h=h,
-                        yaw=yaw,
+                        x=round(cx),
+                        z=round(cy),
+                        w=max(1, round(b.thickness / 2)),
+                        d=max(1, round(a.thickness / 2)),
+                        h=max(a.height or ceiling, b.height or ceiling),
+                        yaw=_yaw(*ua),
                     )
                 )
     return out
@@ -240,7 +253,7 @@ def _bounds(apt: ApartmentModel) -> Bounds:
     return Bounds(x0=round(x0), z0=round(z0), x1=round(x1), z1=round(z1))
 
 
-def _entrance(apt: ApartmentModel) -> tuple[tuple[float, float], tuple[float, float], int] | None:
+def entrance(apt: ApartmentModel) -> tuple[tuple[float, float], tuple[float, float], int] | None:
     """Входная дверь: `door`, по одну сторону помещение, по другую точка вне контура квартиры
     (помещения и стены). Балконную дверь не берём: балкона часто нет в модели (D-063).
     Сначала дверь из прихожей или коридора, иначе единственная такая дверь в любом помещении
@@ -288,7 +301,7 @@ def _cameras(apt: ApartmentModel, bounds: Bounds) -> list[Camera]:
         pos=Point3(x=cx, y=max(TOP_MIN_MM, round(TOP_K * size)), z=cz),
         target=Point3(x=cx, y=0, z=cz),
     )
-    door = _entrance(apt)
+    door = entrance(apt)
     if door is not None:
         (x, z), (nx, nz), t = door
         reach = STEP_IN_MM + t / 2

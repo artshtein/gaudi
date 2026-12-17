@@ -461,3 +461,31 @@ def test_axonometry_sheet_empty_apartment() -> None:
         assert doc.page_count == 1
         if not model.walls:
             assert soft and soft[0].startswith("Лист 32")
+
+
+def test_axonometry_corner_by_entrance_door() -> None:
+    """Угол первого вида по входной двери (зритель снаружи у двери); без найденной двери
+    подписи нейтральные по сторонам света, а не «со стороны входа» (ревью)."""
+    from app.domain.apartment.model import ApartmentModel
+    from app.generator.sheets import axonometry
+    from app.scene.build import build_scene, entrance
+
+    model = ApartmentModel.model_validate(
+        build_case("demo-2k-54", "family_2kids_cat")["apartment"]["model"]
+    )
+    door = entrance(model)
+    assert door is not None
+    (cx, cy), (nx, ny), _ = door
+    corner, captions = axonometry.views_for(model, build_scene(model, None))
+    # зритель снаружи: по нормали двери наружу (−n), по оси без нормали по стороне двери
+    b = build_scene(model, None).bounds
+    ox = -nx if abs(nx) > 0.5 else cx - (b.x0 + b.x1) / 2
+    oy = -ny if abs(ny) > 0.5 else cy - (b.z0 + b.z1) / 2
+    assert corner == ("s" if oy > 0 else "n") + ("e" if ox > 0 else "w")
+    assert captions == axonometry.CAPTIONS
+
+    model.openings = [o for o in model.openings if o.type != "door"]
+    assert entrance(model) is None
+    corner, captions = axonometry.views_for(model, build_scene(model, None))
+    assert corner == "se"
+    assert captions == ("Вид с юго-востока", "Вид с северо-запада")
