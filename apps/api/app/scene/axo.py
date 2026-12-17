@@ -16,7 +16,7 @@ import math
 from dataclasses import dataclass
 from typing import Literal
 
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -24,11 +24,13 @@ from app.scene.model import Box, Scene
 
 Corner = Literal["ne", "nw", "se", "sw"]
 Vec = tuple[float, float, float]
+Hide = tuple[BaseGeometry, BaseGeometry]  # основания соседних стен целиком и сжатые
 
 CUT_KINDS = ("wall", "partition", "fixed")  # срезаются по высоте wall_cut
 WALL_KINDS = ("wall", "partition")  # стыкуются в узлах, грани внутри соседей не рисуются
 EPS_MM = 0.5  # касание коробок не перекрытие
 HIDE_IN_MM = 1.0  # грань прячется, только если лежит внутри соседки глубже этого
+PROBE_OUT_MM = 2.0  # проба за гранью: соседка вплотную по нормали закрывает торец
 SIDE_LIGHT = 0.82  # боковая грань справа от зрителя
 SIDE_DARK = 0.64  # боковая грань слева
 
@@ -98,7 +100,7 @@ def _cut(boxes: list[Box], wall_cut: int) -> list[_Prism]:
     return out
 
 
-def _faces(p: _Prism, d: Vec, r: Vec, u: Vec, hide: BaseGeometry | None = None) -> list[Face]:
+def _faces(p: _Prism, d: Vec, r: Vec, u: Vec, hide: "Hide | None" = None) -> list[Face]:
     """Видимые грани призмы. `hide`: основания соседних стен не ниже этой, куски боковых
     граней внутри них не рисуются (стык стен в узле)."""
 
@@ -119,7 +121,9 @@ def _faces(p: _Prism, d: Vec, r: Vec, u: Vec, hide: BaseGeometry | None = None) 
         if nx * d[0] + nz * d[2] <= 1e-9:
             continue
         shade = SIDE_LIGHT if nx * r[0] + nz * r[2] > 0 else SIDE_DARK
-        for (ax, az), (bx, bz) in _visible(((x0, z0), (x1, z1)), hide):
+        nn = math.hypot(nx, nz)
+        unit = (nx / nn, nz / nn)
+        for (ax, az), (bx, bz) in _visible(((x0, z0), (x1, z1)), hide, unit):
             pts = [proj(ax, p.y0, az), proj(bx, p.y0, bz), proj(bx, p.y1, bz), proj(ax, p.y1, az)]
             out.append(Face(pts, b.kind, b.ref, shade, depth))
     top = [proj(x, p.y1, z) for x, z in p.base]
@@ -128,29 +132,47 @@ def _faces(p: _Prism, d: Vec, r: Vec, u: Vec, hide: BaseGeometry | None = None) 
 
 
 def _visible(
-    edge: tuple[tuple[float, float], tuple[float, float]], hide: BaseGeometry | None
+    edge: tuple[tuple[float, float], tuple[float, float]],
+    hide: "Hide | None",
+    normal: tuple[float, float] = (0.0, 0.0),
 ) -> list[tuple[tuple[float, float], tuple[float, float]]]:
-    """Куски нижнего ребра боковой грани вне `hide`, короче EPS_MM отбрасываются."""
-    if hide is None or not hide.intersects(LineString(edge)):
+    """Куски нижнего ребра боковой грани вне соседних стен, короче EPS_MM отбрасываются.
+    Внутри соседки (глубже HIDE_IN_MM) кусок не виден. На её границе он виден, если смотрит
+    наружу (наружные грани узла и стены в одной плоскости), и не виден, если сразу за ним
+    по нормали соседка: торец стены, упёртый в соседнюю. Такой торец закрыт гранью соседки,
+    но при растеризации его тёмный край просвечивал волоском на стыке (ревью)."""
+    if hide is None:
         return [edge]
-    rest = LineString(edge).difference(hide)
+    full, inner = hide
+    line = LineString(edge)
+    if not full.intersects(line):
+        return [edge]
+    rest = line.difference(inner)
     parts = getattr(rest, "geoms", [rest])
     out = []
     for g in parts:
-        if isinstance(g, LineString) and g.length >= EPS_MM:
-            c = list(g.coords)
-            out.append(((c[0][0], c[0][1]), (c[-1][0], c[-1][1])))
+        if not isinstance(g, LineString) or g.length < EPS_MM:
+            continue
+        c = list(g.coords)
+        a, b = (c[0][0], c[0][1]), (c[-1][0], c[-1][1])
+        m = (
+            (a[0] + b[0]) / 2 + normal[0] * PROBE_OUT_MM,
+            (a[1] + b[1]) / 2 + normal[1] * PROBE_OUT_MM,
+        )
+        if full.contains(Point(m)):
+            continue
+        out.append((a, b))
     return out
 
 
-def _hiders(prisms: list[_Prism]) -> list[BaseGeometry | None]:
+def _hiders(prisms: list[_Prism]) -> "list[Hide | None]":
     """Для стен и перегородок: объединение оснований других стен и перегородок, которые
     перекрывают её по высоте целиком (низ не выше, верх не ниже). Сжато на HIDE_IN_MM:
     грань на границе соседки (наружные грани узла и стены в одной плоскости) видна, иначе
     они вычитали бы друг друга и в углу была бы дыра."""
     walls = [i for i, p in enumerate(prisms) if p.box.kind in WALL_KINDS]
     polys = {i: Polygon(prisms[i].base) for i in walls}
-    out: list[BaseGeometry | None] = [None] * len(prisms)
+    out: list[Hide | None] = [None] * len(prisms)
     for i in walls:
         pi, gi = prisms[i], polys[i]
         near = [
@@ -162,7 +184,8 @@ def _hiders(prisms: list[_Prism]) -> list[BaseGeometry | None]:
             and polys[j].intersects(gi)
         ]
         if near:
-            out[i] = unary_union(near).buffer(-HIDE_IN_MM)
+            u = unary_union(near)
+            out[i] = (u, u.buffer(-HIDE_IN_MM))
     return out
 
 

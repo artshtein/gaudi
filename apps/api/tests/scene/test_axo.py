@@ -209,3 +209,33 @@ def test_floors_first():
     faces = axo(_scene(_box(x=2000, z=2000), floors=[floor]), "ne")
     assert faces[0].kind == "floor" and faces[0].ref == "kitchen"
     assert all(f.kind != "floor" for f in faces[1:])
+
+
+def test_wall_strokes_skip_shared_edge_of_collinear_walls():
+    """Две соосные стены встык: на общем ребре их боковых граней штриха нет (на листе 32 это
+    читалось швом), внешний контур остаётся (ревью задачи 3)."""
+    from shapely.geometry import LineString
+
+    from app.generator.sheets.axonometry import _wall_strokes
+
+    a = _box(kind="wall", ref="w0", x=1000, z=0, w=2000, d=200, h=1500)
+    b = _box(kind="wall", ref="w1", x=3000, z=0, w=2000, d=200, h=1500)
+    faces = axo(_scene(a, b), "se", wall_cut=1500)
+    strokes = _wall_strokes(faces)
+    front = [i for i, f in enumerate(faces) if f.shade < 1 and f.ref in ("w0", "w1")]
+    joint = None
+    for i in front:
+        for j in front:
+            if faces[i].ref == "w0" and faces[j].ref == "w1" and faces[i].shade == faces[j].shade:
+                shared = set(
+                    map(lambda p: (round(p[0], 3), round(p[1], 3)), faces[i].points)
+                ) & set(map(lambda p: (round(p[0], 3), round(p[1], 3)), faces[j].points))
+                if len(shared) == 2:
+                    joint = LineString(sorted(shared))
+    assert joint is not None
+    drawn = [LineString(s) for i in front for s in strokes[i]]
+    assert not any(
+        ln.buffer(0.01).contains(joint.interpolate(0.5, normalized=True)) for ln in drawn
+    )
+    total = sum(ln.length for ln in drawn)
+    assert total > 2 * 4000 * 0.7  # верх и низ фасада по всей длине остались

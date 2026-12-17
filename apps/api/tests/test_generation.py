@@ -477,11 +477,10 @@ def test_axonometry_corner_by_entrance_door() -> None:
     assert door is not None
     (cx, cy), (nx, ny), _ = door
     corner, captions = axonometry.views_for(model, build_scene(model, None))
-    # зритель снаружи: по нормали двери наружу (−n), по оси без нормали по стороне двери
-    b = build_scene(model, None).bounds
-    ox = -nx if abs(nx) > 0.5 else cx - (b.x0 + b.x1) / 2
-    oy = -ny if abs(ny) > 0.5 else cy - (b.z0 + b.z1) / 2
-    assert corner == ("s" if oy > 0 else "n") + ("e" if ox > 0 else "w")
+    # дверь (5100, 6600) на южной стене, нормаль внутрь (0, −1): зритель с юга, дверь
+    # восточнее центра габарита
+    assert (round(cx), round(cy), round(nx), round(ny)) == (5100, 6600, 0, -1)
+    assert corner == "se"
     assert captions == axonometry.CAPTIONS
 
     model.openings = [o for o in model.openings if o.type != "door"]
