@@ -13,6 +13,7 @@ import math
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
+from app.recognition.budget import check
 from app.recognition.types import Pt
 from app.recognition.walls import (
     AXIS_MM,
@@ -179,6 +180,7 @@ def oblique_walls(polys: list[list[Pt]], cands: list[WallCand]) -> list[WallCand
     edges = _edges(fill)
     pieces = []
     for i, e1 in enumerate(edges):
+        check()  # срок растра (budget.py)
         for e2 in edges[i + 1 :]:
             if (p := _pair(e1, e2, fill)) is not None:
                 pieces.append(p)

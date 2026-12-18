@@ -1,0 +1,5 @@
+subset: raster
+from: vector-03
+dpi: 150
+variant: clean
+note: растр из vector-03 (clean), эталон исходного случая, масштаб известен из 1:N и dpi

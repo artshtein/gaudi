@@ -140,17 +140,22 @@ def _set_pdf_page(src: PlanSource, data: bytes, page: int) -> None:
 
 
 def _start_job(db: DB, src: PlanSource, started: float) -> None:
+    """Векторный PDF распознаётся R1. Картинка и PDF без векторов распознаются растром
+    (R2.0) по подложке: она уже повёрнута по EXIF и уменьшена, координаты черновика
+    совпадают с ней. Растровый черновик всегда у инженера (D-074 п. 3)."""
     vector = src.mime == "application/pdf" and _is_vector(src)
+    raster = not vector and get_settings().recognition_raster and src.underlay_key is not None
+    engine = "vector" if vector else "raster" if raster else "none"
     job = RecognitionJob(
         plan_source_id=src.id,
         project_id=src.project_id,
-        status="queued" if vector else "needs_operator",
-        engine="vector" if vector else "none",
-        issues=[] if vector else [{"code": "no_auto_recognition"}],
-        duration_ms=None if vector else int((time.monotonic() - started) * 1000),
+        status="queued" if engine != "none" else "needs_operator",
+        engine=engine,
+        issues=[] if engine != "none" else [{"code": "no_auto_recognition"}],
+        duration_ms=None if engine != "none" else int((time.monotonic() - started) * 1000),
     )
     db.add(job)
-    if vector:
+    if engine != "none":
         recognition.enqueue(db, job)
 
 
@@ -159,7 +164,7 @@ def commit_upload(project_id: uuid.UUID, body: CommitIn, user: CurrentUser, db: 
     """Файл загружен в S3: готовим подложку и ставим план в очередь.
 
     Векторный PDF распознаётся автоматически (R1, SPEC 6.3). Растр, фото и PDF без векторов
-    уходят инженеру, как на этапе R0.
+    распознаются черновиком (R2.0) и уходят инженеру.
     """
     p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)

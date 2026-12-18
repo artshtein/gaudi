@@ -17,6 +17,8 @@ import statistics
 from dataclasses import dataclass
 from typing import Literal
 
+from shapely.geometry import Polygon
+
 from app.recognition.types import Prims, Seg, Text
 
 MM_PER_PT_1 = 25.4 / 72  # мм бумаги в пункте
@@ -38,7 +40,7 @@ _RATIO = re.compile(r"(?<!\d)1\s*:\s*(\d{2,3})(?!\d)")
 @dataclass(frozen=True)
 class Scale:
     mm_per_pt: float
-    source: Literal["dims", "ratio", "none"]
+    source: Literal["dims", "ratio", "given", "guess", "none"]
     confidence: float
     denominator: int | None = None  # 1:N, если совпал со стандартным
     disagree: bool = False  # одиночные размеры не сходятся с подписью «1:N»
@@ -147,3 +149,29 @@ def find_scale(prims: Prims) -> Scale:
         # подписи нет (штамп закрыт), размеров мало, но все легли на стандартный масштаб
         return Scale(MM_PER_PT_1 * n, "dims", FEW_DIMS_CONF, n)
     return Scale(0, "none", 0)
+
+
+GUESS_WALL_MM = 250  # растр без размеров: средневзвешенная толщина стен квартиры
+GUESS_CONF = 0.3  # масштаб на глаз: ниже порога оператора (SPEC 6.5)
+
+
+def guess_scale(prims: Prims) -> Scale:
+    """Масштаб растра без текста: медиана толщины залитых областей по площади считается
+    GUESS_WALL_MM. Толщина длинной полосы ≈ площадь / половина периметра. Это заглушка
+    до инструмента «длина стены» в редакторе: уверенность GUESS_CONF, issue `scale_guess`."""
+    items = []
+    for p in prims.polys:
+        if len(p.points) < 3:
+            continue
+        g = Polygon(p.points)
+        if g.is_valid and g.area > 0 and g.length > 0:
+            items.append((2 * g.area / g.length, g.area))
+    if not items:
+        return Scale(0.0, "none", 0.0)
+    items.sort()
+    half, acc = sum(a for _, a in items) / 2, 0.0
+    for t, a in items:
+        acc += a
+        if acc >= half:
+            return Scale(GUESS_WALL_MM / t, "guess", GUESS_CONF)
+    return Scale(GUESS_WALL_MM / items[-1][0], "guess", GUESS_CONF)

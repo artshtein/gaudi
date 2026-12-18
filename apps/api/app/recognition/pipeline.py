@@ -1,7 +1,8 @@
-"""Распознавание векторного PDF обмера целиком (SPEC 6.2, план R1 задача 5).
+"""Распознавание векторного PDF обмера целиком (SPEC 6.2, план R1 задача 5) и растра
+(план R2.0, docs/plans/2026-12-17-recognition-r2-0.md).
 
-`recognize_pdf` не бросает исключений: любая ошибка превращается в результат
-с уверенностью 0 и issue `error`, задача тогда уходит оператору.
+`recognize_pdf` и `recognize_image` не бросают исключений: любая ошибка превращается
+в результат с уверенностью 0 и issue `error`, задача тогда уходит оператору.
 """
 
 import logging
@@ -10,16 +11,22 @@ from dataclasses import dataclass, field
 
 from app.domain.apartment.model import ApartmentModel
 from app.recognition.assemble import assemble
-from app.recognition.confidence import SCALE_UNKNOWN, score
+from app.recognition.budget import Overtime, check, limit
+from app.recognition.confidence import NOT_A_PLAN, SCALE_UNKNOWN, TOO_COMPLEX, score
 from app.recognition.extract import extract
 from app.recognition.hatch import hatch_outline
 from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_walls
 from app.recognition.openings import detect_openings
+from app.recognition.raster import NotAPlan, load, straighten, to_prims
 from app.recognition.rooms import declared_area, label_rooms
-from app.recognition.scale import find_scale
+from app.recognition.scale import Scale, find_scale, guess_scale
+from app.recognition.types import Prims
 from app.recognition.walls import detect_walls, glazing_points, oblique_share, wall_polys
 
 log = logging.getLogger(__name__)
+RASTER_BUDGET_S = 15.0  # срок на картинку: план набора около 3 с, запас на медленную машину
+# растр всегда идёт к оператору (D-074 п. 3): уверенность ниже recog_operator_threshold (0,6)
+RASTER_MAX_CONF = 0.5
 
 
 @dataclass
@@ -29,56 +36,112 @@ class Result:
     issues: list[dict]
     timings: dict[str, int] = field(default_factory=dict)
     underlay_frame: tuple[int, int, int] | None = None
+    # растр: на сколько градусов повёрнута картинка перед распознаванием; подложку надо
+    # повернуть так же (`raster.rotate`), иначе стены с ней разойдутся
+    deskew_deg: float = 0.0
+
+
+def _error(e: Exception, timings: dict[str, int]) -> Result:
+    log.exception("recognition failed")
+    return Result(
+        None,
+        0.0,
+        [
+            {
+                "code": "error",
+                "element_id": None,
+                "text": f"Не получилось распознать план: {type(e).__name__}",
+            }
+        ],
+        timings,
+    )
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.timings: dict[str, int] = {}
+        self.t0 = time.perf_counter()
+
+    def tick(self, step: str) -> None:
+        check()
+        now = time.perf_counter()
+        self.timings[step] = round((now - self.t0) * 1000)
+        self.t0 = now
 
 
 def recognize_pdf(pdf: bytes, page: int) -> Result:
-    timings: dict[str, int] = {}
-    t0 = time.perf_counter()
-
-    def tick(step: str) -> None:
-        nonlocal t0
-        now = time.perf_counter()
-        timings[step] = round((now - t0) * 1000)
-        t0 = now
-
+    clock = _Clock()
     try:
         prims = extract(pdf, page)
-        tick("extract")
+        clock.tick("extract")
         scale = find_scale(prims)
-        tick("scale")
+        clock.tick("scale")
         if scale.source == "none":
-            return Result(None, 0.0, [dict(SCALE_UNKNOWN)], timings)
-        walls = detect_walls(prims, scale)
-        tick("walls")
-        fills = wall_polys(prims, scale)
-        slanted = oblique_walls(fills, walls)
-        walls = drop_staircase(walls, slanted, fills)
-        oblique = oblique_share(fills, walls + slanted, hatch_outline(prims, scale))
-        skipped = any(o.confidence == OBLIQUE_GAP_CONF for o in slanted)
-        tick("oblique")
-        openings = detect_openings(prims, walls, scale)
-        tick("openings")
-        model, shift = assemble(walls, openings, slanted)
-        tick("assemble")
-        model = label_rooms(model, prims, scale, shift, glazing_points(walls))
-        declared = declared_area(prims)
-        model.meta.declared_area_m2 = declared
-        tick("rooms")
-        conf, issues = score(model, scale, declared, oblique, skipped)
-        tick("confidence")
-        frame = (max(1, round(prims.page_w * scale.mm_per_pt)), -shift[0], -shift[1])
-        return Result(model, conf, issues, timings, frame)
+            return Result(None, 0.0, [dict(SCALE_UNKNOWN)], clock.timings)
+        return _recognize(prims, scale, clock)
     except Exception as e:  # распознавание не должно ронять воркер
-        log.exception("recognition failed")
-        return Result(
-            None,
-            0.0,
-            [
-                {
-                    "code": "error",
-                    "element_id": None,
-                    "text": f"Не получилось распознать план: {type(e).__name__}",
-                }
-            ],
-            timings,
-        )
+        return _error(e, clock.timings)
+
+
+def recognize_image(
+    data: bytes, mm_per_px: float | None = None, budget_s: float | None = None
+) -> Result:
+    """Растр: `mm_per_px` известен (прогон набора, масштаб от оператора) или берётся
+    заглушка `guess_scale` с issue `scale_guess` и низкой уверенностью. `budget_s`
+    больше боевого только у прогона набора: качество не должно зависеть от скорости
+    машины CI."""
+    clock = _Clock()
+    try:
+        with limit(RASTER_BUDGET_S if budget_s is None else budget_s):
+            return _image(data, mm_per_px, clock)
+    except Overtime:
+        log.warning("raster recognition over budget: %s", clock.timings)
+        return Result(None, 0.0, [dict(TOO_COMPLEX)], clock.timings)
+    except Exception as e:  # распознавание не должно ронять воркер
+        return _error(e, clock.timings)
+
+
+def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
+    img, k = load(data)
+    img, deg = straighten(img)
+    # масштаб задан для исходных пикселей, картинка могла уменьшиться в k раз
+    given = mm_per_px * k if mm_per_px else None
+    try:
+        prims = to_prims(img, given)
+    except NotAPlan:
+        return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
+    clock.tick("raster")
+    # без масштаба зоны пола не отсеиваются (hatch_mask), заглушка видит их как стены
+    scale = Scale(given, "given", 1.0) if given else guess_scale(prims)
+    clock.tick("scale")
+    if scale.source == "none":
+        return Result(None, 0.0, [dict(SCALE_UNKNOWN)], clock.timings)
+    r = _recognize(prims, scale, clock)
+    r.confidence = min(r.confidence, RASTER_MAX_CONF)
+    r.deskew_deg = deg
+    return r
+
+
+def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:
+    tick = clock.tick
+    timings = clock.timings
+    walls = detect_walls(prims, scale)
+    tick("walls")
+    fills = wall_polys(prims, scale)
+    slanted = oblique_walls(fills, walls)
+    walls = drop_staircase(walls, slanted, fills)
+    oblique = oblique_share(fills, walls + slanted, hatch_outline(prims, scale))
+    skipped = any(o.confidence == OBLIQUE_GAP_CONF for o in slanted)
+    tick("oblique")
+    openings = detect_openings(prims, walls, scale)
+    tick("openings")
+    model, shift = assemble(walls, openings, slanted)
+    tick("assemble")
+    model = label_rooms(model, prims, scale, shift, glazing_points(walls))
+    declared = declared_area(prims)
+    model.meta.declared_area_m2 = declared
+    tick("rooms")
+    conf, issues = score(model, scale, declared, oblique, skipped)
+    tick("confidence")
+    frame = (max(1, round(prims.page_w * scale.mm_per_pt)), -shift[0], -shift[1])
+    return Result(model, conf, issues, timings, frame)

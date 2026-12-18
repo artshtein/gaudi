@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     recog_client_threshold: float = 0.85
     recog_operator_threshold: float = 0.6
     recognition_inline: bool = False
+    # растр, фото и PDF без векторов распознаются черновиком для инженера (R2.0, D-074);
+    # выключение возвращает R0: сразу инженеру без черновика
+    recognition_raster: bool = True
     llm_record: bool = False  # с deepseek пишет ответы в фикстуры replay (make llm-record)
 
     login_ip_limit_per_minute: int = 10

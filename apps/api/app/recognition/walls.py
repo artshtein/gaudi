@@ -17,6 +17,7 @@ from typing import Literal
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
+from app.recognition.budget import check
 from app.recognition.hatch import hatch_grid
 from app.recognition.scale import Scale
 from app.recognition.types import Prims, Pt
@@ -156,6 +157,7 @@ def _seg_dist(p: Pt, a: Pt, b: Pt) -> float:
 def _touch(p: list[Pt], q: list[Pt]) -> bool:
     """Контуры касаются: вершина одного ближе TOUCH_GAP к ребру другого. Габариты Г-образного
     контура накрывают стояк внутри, а касания нет."""
+    check()
     for u, v in ((p, q), (q, p)):
         edges = list(zip(v, v[1:] + v[:1], strict=True))
         if any(_seg_dist(pt, a, b) <= TOUCH_GAP for pt in u for a, b in edges):
@@ -184,13 +186,16 @@ def _runs(flags: list[bool]) -> list[tuple[int, int]]:
 
 
 def _cells_inside(xs: list[float], ys: list[float], polys: list[list[Pt]]) -> list[list[bool]]:
-    return [
-        [
-            any(_inside(((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2), p) for p in polys)
-            for i in range(len(xs) - 1)
-        ]
-        for j in range(len(ys) - 1)
-    ]
+    out = []
+    for j in range(len(ys) - 1):
+        check()  # растр: сетка из тысяч координат считается минутами (budget.py)
+        out.append(
+            [
+                any(_inside(((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2), p) for p in polys)
+                for i in range(len(xs) - 1)
+            ]
+        )
+    return out
 
 
 def _strips(
