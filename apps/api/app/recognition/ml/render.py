@@ -10,7 +10,14 @@
 
 Метка рисуется по геометрии модели, а не по картинке: стена это тело стены без проёмов,
 окно и дверь это прямоугольник проёма на всю толщину стены, шахты и колонны это фон (так
-в эталонах набора). Рисуется с двойным разрешением и уменьшается, как растр из PDF.
+в эталонах набора), ограждение балкона это стена (так в эталонах vector-02, 04). Метка
+и картинка рисуются в SS и уменьшаются BOX, класс пикселя по большинству площади. Обводка
+стены лежит по центру грани, так что тёмная стена на картинке шире метки на половину
+обводки с каждой стороны: на PDF так же, а эталон считает по грани.
+
+Стили по сверке с листами набора: окно замкнутой рамкой (vector-01), четверти у откосов,
+тёмная мебель и сантехника (в метке фон), ограждение балкона тонкой серой линией, плотные
+размерные цепочки с засечками на откосах.
 """
 
 import io
@@ -22,7 +29,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-from shapely.geometry import Polygon, box
+from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
 from app.domain.apartment.model import ApartmentModel, Opening, Wall
@@ -53,6 +60,10 @@ class Style:
     door_dashed: bool
     fixed_style: str  # как рисовать шахты и колонны: тоже из WALL_STYLES
     finish_mm: float  # 0 или отступ линии отделки от грани стены
+    window_frame: bool  # окно замкнутой рамкой с толстой обводкой, как блок в CAD
+    quarter_mm: float  # 0 или длина четверти у откосов окна (уступ контура стены)
+    fence_thin: bool  # ограждение балкона тонкой серой линией, а не стилем стен
+    dark_furniture: float  # доля мебели и сантехники с тёмной заливкой
     clutter: float  # 0..1: доля помех
     sheet: bool  # рамка листа и таблица
     degrade: bool
@@ -80,6 +91,10 @@ def random_style(rng: np.random.Generator) -> Style:
         door_dashed=bool(rng.random() < 0.3),
         fixed_style=str(rng.choice(WALL_STYLES)),
         finish_mm=float(rng.uniform(15, 40)) if rng.random() < 0.3 else 0.0,
+        window_frame=bool(rng.random() < 0.35),
+        quarter_mm=float(rng.uniform(60, 150)) if rng.random() < 0.3 else 0.0,
+        fence_thin=bool(rng.random() < 0.4),
+        dark_furniture=float(rng.uniform(0, 0.5)) if rng.random() < 0.5 else 0.0,
         clutter=float(rng.uniform(0.2, 1.0)),
         sheet=bool(rng.random() < 0.4),
         degrade=degrade,
@@ -161,6 +176,18 @@ class _Canvas:
         rings = [p.exterior, *p.interiors]
         return [[self.px(x, y, ss) for x, y in r.coords] for r in rings]
 
+    def fill_rings(
+        self, p: Polygon
+    ) -> tuple[list[list[tuple[float, float]]], list[list[tuple[float, float]]]]:
+        """Контуры для заливки PIL в SS: наружные и дыры. PIL заливает строки от floor(y0)
+        до floor(y1) включительно, и фигура раздувается в среднем на полпикселя с каждой
+        стороны. Поэтому и наружный контур, и дыры сжимаются на полпикселя SS."""
+        d = 0.5 * self.mmpp / SS
+        outer = _polys(Polygon(p.exterior).buffer(-d, join_style="mitre"))
+        holes = [h for r in p.interiors for h in _polys(Polygon(r).buffer(-d, join_style="mitre"))]
+        conv = lambda g: [self.px(x, y) for x, y in g.exterior.coords]  # noqa: E731
+        return [conv(g) for g in outer], [conv(g) for g in holes]
+
     def mm(self, v: float, ss: int = SS) -> float:
         return v / self.mmpp * ss
 
@@ -174,10 +201,11 @@ def _polys(g) -> list[Polygon]:
 def _fill(img: Image.Image, cv: _Canvas, shapes: list[Polygon], ink: int) -> None:
     d = ImageDraw.Draw(img)
     for p in shapes:
-        rings = cv.poly(p)
-        d.polygon(rings[0], fill=ink)
-        for hole in rings[1:]:
-            d.polygon(hole, fill=255)
+        outer, holes = cv.fill_rings(p)
+        for ring in outer:
+            d.polygon(ring, fill=ink)
+        for ring in holes:
+            d.polygon(ring, fill=255)
 
 
 def _outline(img: Image.Image, cv: _Canvas, shapes: list[Polygon], ink: int, px: float) -> None:
@@ -191,10 +219,11 @@ def _hatch(img: Image.Image, cv: _Canvas, shapes: list[Polygon], style: Style, c
     mask = Image.new("L", img.size, 0)
     md = ImageDraw.Draw(mask)
     for p in shapes:
-        rings = cv.poly(p)
-        md.polygon(rings[0], fill=255)
-        for hole in rings[1:]:
-            md.polygon(hole, fill=0)
+        outer, holes = cv.fill_rings(p)
+        for ring in outer:
+            md.polygon(ring, fill=255)
+        for ring in holes:
+            md.polygon(ring, fill=0)
     layer = Image.new("L", img.size, 255)
     ld = ImageDraw.Draw(layer)
     step = max(cv.mm(style.hatch_step_mm), 3 * SS)
@@ -243,7 +272,14 @@ def _openings(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) 
         t0, t1 = o.offset, o.offset + o.width
         for t in (t0, t1):  # откосы: контур стены поперёк
             _seg(d, cv, at(t, -h), at(t, h), 0, st.outline_px)
-        if o.type in ("window", "balcony_door"):
+        if o.type in ("window", "balcony_door") and st.window_frame:
+            # блок окна: замкнутая рамка с толстой обводкой и стеклом посередине
+            frame = [at(t0, -h / 2), at(t1, -h / 2), at(t1, h / 2), at(t0, h / 2)]
+            d.polygon(
+                [cv.px(*q) for q in frame], outline=0, width=max(1, round(st.outline_px * SS))
+            )
+            _seg(d, cv, at(t0, 0), at(t1, 0), 0)
+        elif o.type in ("window", "balcony_door"):
             ns = (-h / 3, h / 3) if st.window_lines == 2 else (-h / 2.5, 0.0, h / 2.5)
             for n in ns:
                 _seg(d, cv, at(t0, n), at(t1, n), st.line_ink)
@@ -252,7 +288,24 @@ def _openings(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) 
                 _seg(d, cv, at(t0 - 50, side * (h + 80)), at(t1 + 50, side * (h + 80)), st.line_ink)
                 # радиатор под окном
                 r0, r1 = t0 + 100, t1 - 100
-                if r1 - r0 > 300:
+                if r1 - r0 > 300 and rng.random() < 0.5:  # штрихованный радиатор
+                    rad = Polygon(
+                        [
+                            at(r0, side * (h + 100)),
+                            at(r1, side * (h + 100)),
+                            at(r1, side * (h + 200)),
+                            at(r0, side * (h + 200)),
+                        ]
+                    )
+                    _hatch(
+                        img,
+                        cv,
+                        [rad],
+                        replace(st, wall_ink=st.line_ink // 2, hatch_step_mm=40),
+                        False,
+                    )
+                    _outline(img, cv, [rad], st.line_ink // 2, 1.0)
+                elif r1 - r0 > 300:
                     for n in (h + 120, h + 220):
                         _seg(d, cv, at(r0, side * n), at(r1, side * n), st.line_ink)
         if o.type in ("door", "balcony_door"):
@@ -353,12 +406,34 @@ def _inner_dims(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng
         else:
             x = x0 + off if rng.random() < 0.5 else x1 - off
             p, q = (x, y0 + 100), (x, y1 - 100)
+        vertical = p[0] == q[0]
+        lo, hi = (p[1], q[1]) if vertical else (p[0], q[0])
+        # засечки на каждом откосе проёмов той стороны помещения, к которой прижата цепочка
+        face = (
+            (x0 if abs(p[0] - x0) < abs(p[0] - x1) else x1)
+            if vertical
+            else (y0 if abs(p[1] - y0) < abs(p[1] - y1) else y1)
+        )
+        stops = {lo, hi}
+        walls = {w.id: w for w in m.walls}
+        for o in m.openings:
+            w = walls[o.wall_id]
+            if (vertical and w.start.x == w.end.x == face) or (
+                not vertical and w.start.y == w.end.y == face
+            ):
+                ux, uy, _ = _unit(w)
+                for t in (o.offset, o.offset + o.width):
+                    v = (w.start.y + uy * t) if vertical else (w.start.x + ux * t)
+                    if lo < v < hi:
+                        stops.add(v)
+        line = sorted(stops)
         _seg(d, cv, p, q, st.line_ink)
-        for e in (p, q):
+        for v in line:
+            e = (p[0], v) if vertical else (v, p[1])
             _seg(d, cv, (e[0] - 60, e[1] + 60), (e[0] + 60, e[1] - 60), st.line_ink, 1.5)
-        mx, my = cv.px((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
-        length = round(abs(q[0] - p[0]) + abs(q[1] - p[1]) + 200)
-        _text(img, (mx, my), str(length), font, st.line_ink, p[0] == q[0])
+        for a, b in itertools.pairwise(line):
+            mid = (p[0], (a + b) / 2) if vertical else ((a + b) / 2, p[1])
+            _text(img, cv.px(*mid), str(round(b - a)), font, st.line_ink, vertical)
 
 
 NOTES = (
@@ -431,9 +506,17 @@ def _labels(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) ->
             fx = float(rng.uniform(min(xs) + 400, max(max(xs) - 400 - w_, min(xs) + 400)))
             fy = float(rng.uniform(min(ys) + 400, max(max(ys) - 400 - h_, min(ys) + 400)))
             if fx + w_ < max(xs) and fy + h_ < max(ys):
-                d.rectangle(
-                    (*cv.px(fx, fy), *cv.px(fx + w_, fy + h_)), outline=st.line_ink, width=SS
-                )
+                if rng.random() < st.dark_furniture:
+                    # тёмная мебель и сантехника: в метке фон, хотя похожа на стену
+                    ink = int(rng.integers(0, 90))
+                    corners = [(fx, fy), (fx + w_, fy), (fx + w_, fy + h_), (fx, fy + h_)]
+                    if rng.random() < 0.3:  # угловая ванна треугольником
+                        corners = corners[:3]
+                    d.polygon([cv.px(*c) for c in corners], fill=ink)
+                else:
+                    d.rectangle(
+                        (*cv.px(fx, fy), *cv.px(fx + w_, fy + h_)), outline=st.line_ink, width=SS
+                    )
 
 
 def _sheet(img: Image.Image, cv: _Canvas, st: Style, rng) -> None:
@@ -488,6 +571,85 @@ def _degrade(
     return out, label
 
 
+def _polys_union(shapes: list[Polygon]):
+    return unary_union(shapes) if shapes else Polygon()
+
+
+def _label(cv: _Canvas, body, windows: list[Polygon], doors: list[Polygon]) -> Image.Image:
+    """Метка в SS и уменьшение BOX, как у картинки: класс пикселя по большинству площади.
+    Сразу в целевом размере PIL заливает пиксель по целой координате, и метка уезжает на
+    полпикселя вправо и вниз (ревью задачи 2)."""
+    big = Image.new("L", (cv.w * SS, cv.h * SS), BG)
+    ld = ImageDraw.Draw(big)
+    for cls, shapes in ((WALL, _polys(body)), (WINDOW, windows), (DOOR, doors)):
+        for p in shapes:
+            outer, holes = cv.fill_rings(p)
+            for ring in outer:
+                ld.polygon(ring, fill=cls)
+            for ring in holes:
+                ld.polygon(ring, fill=BG)
+    a = np.asarray(big)
+    share = np.stack(
+        [
+            np.asarray(
+                Image.fromarray(((a == c) * 255).astype(np.uint8)).resize(
+                    (cv.w, cv.h), Image.Resampling.BOX
+                )
+            )
+            for c in range(len(CLASSES))
+        ]
+    )
+    return Image.fromarray(share.argmax(0).astype(np.uint8))
+
+
+def _quarters(m: ApartmentModel, st: Style) -> Polygon:
+    """Четверти у откосов окон: вырез у внутренней грани наружной стены рядом с проёмом.
+    На картинке уступ контура, в метке это тело стены."""
+    walls = {w.id: w for w in m.walls}
+    xs = [p for w in m.walls for p in (w.start.x, w.end.x)]
+    ys = [p for w in m.walls for p in (w.start.y, w.end.y)]
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    cuts = []
+    for o in m.openings:
+        w = walls[o.wall_id]
+        if o.type != "window" or w.kind != "exterior":
+            continue
+        ux, uy, _ = _unit(w)
+        nx, ny = -uy, ux
+        if (cx - w.start.x) * nx + (cy - w.start.y) * ny < 0:
+            nx, ny = -nx, -ny  # нормаль внутрь квартиры
+        h = w.thickness / 2
+        depth = w.thickness / 3
+        for t_a, t_b in (
+            (o.offset - st.quarter_mm, o.offset),
+            (o.offset + o.width, o.offset + o.width + st.quarter_mm),
+        ):
+            pts = []
+            for t, n in ((t_a, h - depth), (t_b, h - depth), (t_b, h + 1), (t_a, h + 1)):
+                pts.append((w.start.x + ux * t + nx * n, w.start.y + uy * t + ny * n))
+            cuts.append(Polygon(pts))
+    return _polys_union(cuts)
+
+
+def _fence(m: ApartmentModel):
+    """Тело ограждения балкона: стены по контуру балкона, которых нет у других помещений."""
+
+    def edges(room) -> list[LineString]:
+        pts = [(p.x, p.y) for p in room.polygon]
+        return [LineString([a, b]) for a, b in zip(pts, pts[1:] + pts[:1], strict=True)]
+
+    balcony = [e for r in m.rooms if r.type in ("balcony", "loggia") for e in edges(r)]
+    other = unary_union(
+        [e for r in m.rooms if r.type not in ("balcony", "loggia") for e in edges(r)]
+    )
+    out = []
+    for w in m.walls:
+        axis = LineString([(w.start.x, w.start.y), (w.end.x, w.end.y)])
+        if any(axis.within(e.buffer(1)) for e in balcony) and not axis.within(other.buffer(1)):
+            out.append(axis.buffer(w.thickness / 2, cap_style="square"))
+    return _polys_union(out)
+
+
 def render(
     m: ApartmentModel, st: Style, rng: np.random.Generator
 ) -> tuple[Image.Image, np.ndarray]:
@@ -496,7 +658,12 @@ def render(
     body, windows, doors = wall_shapes(m)
     fixed = [_fixed_poly(f) for f in m.fixed if f.type in ("vent_shaft", "column", "riser_sewer")]
     big = Image.new("L", (cv.w * SS, cv.h * SS), 255)
-    _walls(big, cv, _polys(body), st.walls, st)
+    drawn = body.difference(_quarters(m, st)) if st.quarter_mm else body
+    _walls(big, cv, _polys(drawn), st.walls, st)
+    if st.fence_thin:
+        fence = _fence(m).difference(_polys_union(windows + doors))
+        _fill(big, cv, _polys(fence), 255)
+        _outline(big, cv, _polys(fence), min(st.line_ink, 150), 1.0)
     if fixed:
         _walls(big, cv, fixed, st.fixed_style, replace(st, hatch_deg=-st.hatch_deg))
     if st.finish_mm and st.walls != "fill":  # на чёрной заливке линии отделки не видно
@@ -509,14 +676,7 @@ def render(
     if st.sheet:
         _sheet(big, cv, st, rng)
     img = big.resize((cv.w, cv.h), Image.Resampling.BOX)
-    label = Image.new("L", (cv.w, cv.h), BG)
-    ld = ImageDraw.Draw(label)
-    for cls, shapes in ((WALL, _polys(body)), (WINDOW, windows), (DOOR, doors)):
-        for p in shapes:
-            rings = cv.poly(p, ss=1)
-            ld.polygon(rings[0], fill=cls)
-            for hole in rings[1:]:
-                ld.polygon(hole, fill=BG)
+    label = _label(cv, body, windows, doors)
     if st.degrade:
         img, label = _degrade(img, label, st, rng)
     return img, np.asarray(label, dtype=np.uint8).copy()

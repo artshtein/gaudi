@@ -26,6 +26,10 @@ def _clean(seed: int, **kw):
         wall_ink=0,
         fixed_style="fill",
         finish_mm=0.0,
+        window_frame=False,
+        quarter_mm=0.0,
+        fence_thin=False,
+        dark_furniture=0.0,
         line_ink=200,
         clutter=0.0,
         sheet=False,
@@ -72,8 +76,66 @@ def test_label_follows_rotation():
         img, label = render(m, st, np.random.default_rng(seed))
         rot = _iou(label, img)
         assert flat >= 0.9 and rot >= flat - 0.015, (seed, flat, rot)
-        for shift, axis in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
-            assert _iou(np.roll(label, shift, axis), img) < rot, (seed, shift, axis)
+        # на пиксель в любую сторону не лучше (контур ±outline/2 вокруг грани симметричен,
+        # поэтому бывает равенство), а в среднем хуже
+        shifted = [_iou(np.roll(label, k, ax), img) for k, ax in ((1, 0), (-1, 0), (1, 1), (-1, 1))]
+        assert max(shifted) <= rot + 1e-9 and np.mean(shifted) < rot, (seed, shifted, rot)
+
+
+def _edge_errors(seed: int, mmpp: float) -> list[float]:
+    """Где метка «стена» меняется на фон поперёк наружной стены, минус точная грань в px."""
+    m = random_plan(seed).model_copy(update={"fixed": []})
+    st = _clean(seed, mm_per_px=mmpp)
+    cv = _Canvas(m, st, np.random.default_rng(seed))
+    _, label = render(m, st, np.random.default_rng(seed))
+    wall = label == WALL
+    errs = []
+    for w in m.walls:
+        horiz = w.start.y == w.end.y
+        if w.kind != "exterior" or not (horiz or w.start.x == w.end.x):
+            continue
+        a, b = sorted((w.start.x, w.end.x) if horiz else (w.start.y, w.end.y))
+        if b - a < 1500:
+            continue
+        for k in range(1, 8):
+            t = a + (b - a) * (0.2 + 0.6 * k / 8)
+            if horiz:
+                c = int(cv.px(t, w.start.y, ss=1)[0])
+                lo = cv.px(t, w.start.y - w.thickness / 2, ss=1)[1]
+                hi = cv.px(t, w.start.y + w.thickness / 2, ss=1)[1]
+                line = wall[:, c]
+            else:
+                c = int(cv.px(w.start.x, t, ss=1)[1])
+                lo = cv.px(w.start.x - w.thickness / 2, t, ss=1)[0]
+                hi = cv.px(w.start.x + w.thickness / 2, t, ss=1)[0]
+                line = wall[c, :]
+            mid = int((lo + hi) / 2)
+            if not line[mid]:
+                continue  # проём
+            r0 = mid
+            while r0 > 0 and line[r0 - 1]:
+                r0 -= 1
+            r1 = mid
+            while r1 + 1 < len(line) and line[r1 + 1]:
+                r1 += 1
+            for e in (r0 - lo, r1 + 1 - hi):
+                if abs(e) < 1.5:  # дальше упирается поперечная стена
+                    errs.append(e)
+    return errs
+
+
+def test_label_subpixel_edges():
+    """Грань стены в метке без систематического сдвига. Ошибка одной грани равномерна в
+    ±0,5 px (квантование), среднее по планам не больше 0,1 px. Без SS у метки было +0,4,
+    без поправки на заливку PIL от floor до floor включительно было -0,6."""
+    errs = []
+    for seed, mmpp in ((0, 5.0), (0, 13.0), (2, 8.0), (3, 11.0), (5, 6.0), (7, 9.0)):
+        e = _edge_errors(seed, mmpp)
+        assert len(e) >= 20, (seed, mmpp)
+        assert abs(float(np.mean(e))) <= 0.2, (seed, mmpp, np.mean(e))
+        assert float(np.abs(e).max()) <= 0.75, (seed, mmpp)
+        errs += e
+    assert abs(float(np.mean(errs))) <= 0.1, np.mean(errs)
 
 
 def test_styles_cover():
@@ -83,6 +145,9 @@ def test_styles_cover():
     assert min(hatch) >= 30 and max(hatch) <= 60
     assert min(hatch) < 35 and max(hatch) > 55
     assert any(s.degrade for s in styles) and not all(s.degrade for s in styles)
+    for flag in ("window_frame", "quarter_mm", "fence_thin", "dark_furniture", "finish_mm"):
+        on = sum(bool(getattr(s, flag)) for s in styles)
+        assert 10 <= on <= 60, (flag, on)
     mm = [s.mm_per_px for s in styles]
     assert min(mm) < 5 and max(mm) > 12
 
