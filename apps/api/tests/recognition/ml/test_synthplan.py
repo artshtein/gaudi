@@ -117,3 +117,28 @@ def test_thickness_variety():
     )
     assert fixed >= 0.3 * len(plans)
     assert not any(f.type == "radiator" for m in plans for f in m.fixed)
+
+
+def test_fixed_apart_from_oblique_and_each_other():
+    """Шахта не лежит под косой перегородкой, два объекта не в одном углу (ревью)."""
+    from shapely.geometry import LineString, box
+
+    for s in SEEDS:
+        m = random_plan(s)
+        boxes = [
+            box(
+                f.position.x - f.size.w / 2,
+                f.position.y - f.size.d / 2,
+                f.position.x + f.size.w / 2,
+                f.position.y + f.size.d / 2,
+            )
+            for f in m.fixed
+        ]
+        for i, a in enumerate(boxes):
+            assert not any(a.intersection(b).area > 0 for b in boxes[i + 1 :]), s
+            for w in m.walls:
+                if w.start.x != w.end.x and w.start.y != w.end.y:
+                    body = LineString([(w.start.x, w.start.y), (w.end.x, w.end.y)]).buffer(
+                        w.thickness / 2
+                    )
+                    assert a.intersection(body).area == 0, s

@@ -346,6 +346,8 @@ def _fit_openings(model: ApartmentModel) -> None:
         if pos < length:
             free.append((pos, length))
         mid = o.offset + o.width / 2
+        # ближайший кусок, куда проём влезает хотя бы минимальной ширины
+        free = [f for f in free if f[1] - f[0] >= MIN_W[o.type] + 10]
         best = min(
             free,
             key=lambda f: 0 if f[0] <= mid <= f[1] else min(abs(mid - f[0]), abs(mid - f[1])),
@@ -433,6 +435,8 @@ def _fixed(model: ApartmentModel, rng: np.random.Generator) -> None:
     отрисовка."""
     model.fixed = [f for f in model.fixed if f.type != "radiator"]
     rooms = [r for r in model.rooms if r.type not in ("balcony", "loggia")]
+    oblique = [w for w in model.walls if w.start.x != w.end.x and w.start.y != w.end.y]
+    taken: set[tuple[int, int]] = set()
     for k in range(int(rng.integers(FIXED_N[0], FIXED_N[1] + 1))):
         room = rooms[int(rng.integers(len(rooms)))]
         xs = sorted({p.x for p in room.polygon})
@@ -441,6 +445,14 @@ def _fixed(model: ApartmentModel, rng: np.random.Generator) -> None:
         (w0, w1), (d0, d1) = FIXED_SIZE[typ]
         fw, fd = _snap(rng.uniform(w0, w1), 10), _snap(rng.uniform(d0, d1), 10)
         cx, cy = (xs[0], xs[-1])[int(rng.integers(2))], (ys[0], ys[-1])[int(rng.integers(2))]
+        # угол занят другим объектом или срезан косой перегородкой (ревью: шахта под косой)
+        if (cx, cy) in taken or any(
+            max(abs(e.x - cx), abs(e.y - cy)) <= OBLIQUE_LEG[1] + 300
+            for w in oblique
+            for e in (w.start, w.end)
+        ):
+            continue
+        taken.add((cx, cy))
         sx = 1 if cx == xs[0] else -1
         sy = 1 if cy == ys[0] else -1
         # грань стены: от угла по осям на полутолщину соседних стен внутрь помещения
