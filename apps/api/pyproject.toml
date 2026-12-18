@@ -25,6 +25,7 @@ dependencies = [
   "ortools>=9.12",
   "numpy>=2.5.5",
   "scipy>=1.14",
+  "onnxruntime>=1.20",
 ]
 
 [dependency-groups]
@@ -36,9 +37,15 @@ dev = [
   "moto[s3]>=5.2.7",
   "types-pyyaml>=6.0.12.20261206",
 ]
+# обучение модели распознавания (R3, D-076): только на машине разработчика, не в CI и не в образе
+train = [
+  "torch>=2.9",
+  "onnx>=1.19",
+]
 
 [tool.uv]
 package = false
+default-groups = ["dev"]
 
 [tool.ruff]
 line-length = 100

@@ -1,0 +1,320 @@
+"""Обучение модели сегментации плана (R3, задача 3, D-076).
+
+    uv run --group train python scripts/train_seg.py --epochs 30 --seed 0 \
+        --out app/recognition/ml/walls.onnx
+
+Учится только на синтетике `render_sample`: зёрна обучения от 2 000 000 + 10⁸·seed, по
+эпохе свои; отложенная синтетика 1 000 000..1 000 499. Случаи набора eval в обучение не
+идут. Чекпойнт после каждой эпохи в --work (вне git), `--resume` продолжает с него. В
+конце экспорт в ONNX (вход `image` [1,1,H,W] 0..1, выход `logits` [1,4,H,W]) и строка в
+eval/seg_train.jsonl.
+"""
+
+import argparse
+import json
+import shutil
+import subprocess
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torch.utils.data import DataLoader, IterableDataset, get_worker_info
+
+from app.recognition.ml.render import CLASSES, WALL, render_sample
+
+TILE = 384
+TILES_PER_RENDER = 4
+WALL_CENTERED = 0.8  # доля тайлов с центром на случайном пикселе стены, иначе любой
+HELD_OUT = range(1_000_000, 1_000_500)
+TRAIN_BASE = 2_000_000
+EVAL_LOG = Path(__file__).resolve().parents[1] / "eval" / "seg_train.jsonl"
+
+
+def block(cin: int, cout: int) -> nn.Sequential:
+    return nn.Sequential(
+        nn.Conv2d(cin, cout, 3, padding=1, bias=False),
+        nn.BatchNorm2d(cout),
+        nn.ReLU(inplace=True),
+        nn.Conv2d(cout, cout, 3, padding=1, bias=False),
+        nn.BatchNorm2d(cout),
+        nn.ReLU(inplace=True),
+    )
+
+
+class UNet(nn.Module):
+    """U-Net: 4 уровня 16-32-64-128 и дно 256, вход кратен 32 по каждой стороне."""
+
+    def __init__(self, widths: tuple[int, ...] = (16, 32, 64, 128), classes: int = 4) -> None:
+        super().__init__()
+        self.down = nn.ModuleList()
+        cin = 1
+        for w in widths:
+            self.down.append(block(cin, w))
+            cin = w
+        self.bottom = block(widths[-1], widths[-1] * 2)
+        self.up = nn.ModuleList()
+        self.dec = nn.ModuleList()
+        cin = widths[-1] * 2
+        for w in reversed(widths):
+            self.up.append(nn.ConvTranspose2d(cin, w, 2, stride=2))
+            self.dec.append(block(w * 2, w))
+            cin = w
+        self.head = nn.Conv2d(widths[0], classes, 1)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        skips = []
+        for d in self.down:
+            x = d(x)
+            skips.append(x)
+            x = F.max_pool2d(x, 2)
+        x = self.bottom(x)
+        for up, dec, skip in zip(self.up, self.dec, reversed(skips), strict=True):
+            x = dec(torch.cat([up(x), skip], 1))
+        return self.head(x)
+
+
+def _tiles(seed: int) -> list[tuple[np.ndarray, np.ndarray]]:
+    img, label = render_sample(seed)
+    a = np.asarray(img, dtype=np.float32) / 255
+    rng = np.random.default_rng((seed, 2))
+    h, w = a.shape
+    if h < TILE or w < TILE:  # маленький лист: дополняем белым
+        pa = np.ones((max(h, TILE), max(w, TILE)), np.float32)
+        pl = np.zeros(pa.shape, np.uint8)
+        pa[:h, :w], pl[:h, :w] = a, label
+        a, label, (h, w) = pa, pl, pa.shape
+    ys, xs = np.nonzero(label == WALL)
+    out = []
+    for _ in range(TILES_PER_RENDER):
+        if len(ys) and rng.random() < WALL_CENTERED:
+            k = int(rng.integers(len(ys)))
+            cy, cx = ys[k] + int(rng.integers(-TILE // 3, TILE // 3)), xs[k]
+        else:
+            cy, cx = int(rng.integers(h)), int(rng.integers(w))
+        y0 = int(np.clip(cy - TILE // 2, 0, h - TILE))
+        x0 = int(np.clip(cx - TILE // 2, 0, w - TILE))
+        out.append((a[y0 : y0 + TILE, x0 : x0 + TILE], label[y0 : y0 + TILE, x0 : x0 + TILE]))
+    return out
+
+
+class Tiles(IterableDataset):
+    """Тайлы эпохи: рендеры по зёрнам `seeds`, делятся между воркерами загрузчика."""
+
+    def __init__(self, seeds: range) -> None:
+        self.seeds = seeds
+
+    def __iter__(self):
+        info = get_worker_info()
+        seeds = self.seeds if info is None else self.seeds[info.id :: info.num_workers]
+        for s in seeds:
+            for a, lab in _tiles(s):
+                yield torch.from_numpy(a.copy())[None], torch.from_numpy(lab.astype(np.int64))
+
+
+def loss_fn(logits: torch.Tensor, target: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
+    ce = F.cross_entropy(logits, target, weight=weights)
+    p = logits.softmax(1)[:, WALL]
+    t = (target == WALL).float()
+    dice = 1 - (2 * (p * t).sum() + 1) / (p.sum() + t.sum() + 1)
+    return ce + dice
+
+
+EVAL_TILE = 512
+EVAL_OVERLAP = 64
+
+
+@torch.no_grad()
+def predict(model: nn.Module, device: torch.device, a: np.ndarray) -> np.ndarray:
+    """Классы пикселей листа тайлами 512 с перекрытием 64, как при выводе в сервисе. Целый
+    лист 2600 px за раз раздувает кэш MPS до 12 ГБ, и обучение уходит в своп."""
+    h, w = a.shape
+    big = np.ones((max(h, EVAL_TILE), max(w, EVAL_TILE)), np.float32)
+    big[:h, :w] = a
+    hh, ww = big.shape
+    out = np.zeros((len(CLASSES), hh, ww), np.float32)
+    step = EVAL_TILE - 2 * EVAL_OVERLAP
+
+    def starts(n: int) -> list[int]:
+        return sorted({*range(0, n - EVAL_TILE, step), n - EVAL_TILE})
+
+    for y0 in starts(hh):
+        for x0 in starts(ww):
+            x = torch.from_numpy(big[y0 : y0 + EVAL_TILE, x0 : x0 + EVAL_TILE].copy())
+            logits = model(x[None, None].to(device))[0].cpu().numpy()
+            # середина тайла; у края листа до края
+            ty0 = 0 if y0 == 0 else EVAL_OVERLAP
+            tx0 = 0 if x0 == 0 else EVAL_OVERLAP
+            out[:, y0 + ty0 : y0 + EVAL_TILE, x0 + tx0 : x0 + EVAL_TILE] = logits[:, ty0:, tx0:]
+    return out[:, :h, :w].argmax(0)
+
+
+@torch.no_grad()
+def evaluate(model: nn.Module, device: torch.device, seeds) -> dict[str, float]:
+    """IoU по классам на целых листах отложенной синтетики."""
+    model.eval()
+    inter = np.zeros(len(CLASSES))
+    union = np.zeros(len(CLASSES))
+    for s in seeds:
+        img, label = render_sample(s)
+        pred = predict(model, device, np.asarray(img, dtype=np.float32) / 255)
+        for c in range(1, len(CLASSES)):
+            inter[c] += ((pred == c) & (label == c)).sum()
+            union[c] += ((pred == c) | (label == c)).sum()
+    model.train()
+    if device.type == "mps":
+        torch.mps.empty_cache()
+    return {
+        CLASSES[c]: round(float(inter[c] / max(union[c], 1)), 4) for c in range(1, len(CLASSES))
+    }
+
+
+def class_weights(n: int = 200) -> torch.Tensor:
+    """Веса кросс-энтропии: 1/√частоты по 200 рендерам, нормированы на фон."""
+    counts = np.zeros(len(CLASSES))
+    for s in range(3_000_000, 3_000_000 + n):
+        counts += np.bincount(render_sample(s)[1].ravel(), minlength=len(CLASSES))
+    w = 1 / np.sqrt(counts / counts.sum())
+    return torch.tensor(w / w[0], dtype=torch.float32)
+
+
+def export(model: nn.Module, out: Path) -> None:
+    model = model.cpu().eval()
+    x = torch.ones(1, 1, TILE, TILE)
+    torch.onnx.export(
+        model,
+        (x,),
+        str(out),
+        input_names=["image"],
+        output_names=["logits"],
+        dynamic_axes={"image": {2: "h", 3: "w"}, "logits": {2: "h", 3: "w"}},
+        opset_version=17,
+        dynamo=False,
+    )
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--epochs", type=int, default=30)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--per-epoch", type=int, default=12_000, help="тайлов на эпоху")
+    ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--val", type=int, default=100, help="листов отложенной синтетики за эпоху")
+    ap.add_argument("--work", type=Path, default=Path.home() / ".cache" / "gaudi-seg")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--note", default="")
+    args = ap.parse_args()
+
+    torch.manual_seed(args.seed)
+    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    model = UNet().to(device)
+    params = sum(p.numel() for p in model.parameters())
+    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
+    steps = args.epochs * (args.per_epoch // args.batch)
+    sched = torch.optim.lr_scheduler.OneCycleLR(
+        opt, max_lr=args.lr, total_steps=steps, pct_start=0.05, anneal_strategy="cos"
+    )
+    args.work.mkdir(parents=True, exist_ok=True)
+    ckpt = args.work / f"seed{args.seed}.pt"
+    start = 0
+    tail = None  # косинусный хвост, если план эпох сократили на ходу
+    if args.resume and ckpt.exists():
+        state = torch.load(ckpt, map_location=device)
+        model.load_state_dict(state["model"])
+        opt.load_state_dict(state["opt"])
+        start = state["epoch"] + 1
+        tail = state.get("tail")
+        if tail is None and args.epochs < state.get("epochs", 30):
+            # план сокращён (D-076: обратный проход свёртки на MPS медленный, эпоха до
+            # 37 мин): от текущего шага обучения косинус до нуля за оставшиеся эпохи
+            sched.load_state_dict(state["sched"])
+            per_epoch = args.per_epoch // args.batch
+            tail = {"lr": sched.get_last_lr()[0], "steps": (args.epochs - start) * per_epoch}
+            fresh = True
+        else:
+            fresh = False
+        if tail is not None:
+            for g in opt.param_groups:
+                g["lr"] = g["initial_lr"] = tail["lr"]
+            sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=tail["steps"])
+            if not fresh:
+                sched.load_state_dict(state["sched"])
+        else:
+            sched.load_state_dict(state["sched"])
+    limit = tail["steps"] if tail else steps - 1
+    weights = class_weights().to(device)
+    print(f"params {params}, device {device}, weights {weights.tolist()}", flush=True)
+    renders = args.per_epoch // TILES_PER_RENDER
+    t_start = time.time()
+    for epoch in range(start, args.epochs):
+        t0 = time.time()
+        base = TRAIN_BASE + args.seed * 100_000_000 + epoch * renders
+        loader = DataLoader(
+            Tiles(range(base, base + renders)),
+            batch_size=args.batch,
+            num_workers=args.workers,
+            persistent_workers=False,
+            prefetch_factor=4,
+        )
+        total, n = 0.0, 0
+        for x, y in loader:
+            x, y = x.to(device), y.to(device)
+            loss = loss_fn(model(x), y, weights)
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            opt.step()
+            if sched.last_epoch < limit:
+                sched.step()
+            total, n = total + float(loss), n + 1
+        val = evaluate(model, device, HELD_OUT[: args.val])
+        torch.save(
+            {
+                "model": model.state_dict(),
+                "opt": opt.state_dict(),
+                "sched": sched.state_dict(),
+                "epoch": epoch,
+                "epochs": args.epochs,
+                "tail": tail,
+            },
+            ckpt,
+        )
+        print(
+            f"epoch {epoch} loss {total / max(n, 1):.4f} lr {sched.get_last_lr()[0]:.2e} val {val} {time.time() - t0:.0f}s",
+            flush=True,
+        )
+    final = evaluate(model, device, HELD_OUT)
+    print(f"held-out 500: {final}", flush=True)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    export(model, args.out)
+    commit = subprocess.run(  # noqa: S603 (git с постоянными аргументами)
+        [shutil.which("git") or "git", "rev-parse", "--short", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    row = {
+        "date": datetime.now(UTC).strftime("%Y-%m-%d %H:%M"),
+        "commit": commit,
+        "seed": args.seed,
+        "epochs": args.epochs,
+        "per_epoch": args.per_epoch,
+        "params": params,
+        "iou": final,
+        "minutes": round((time.time() - t_start) / 60, 1),
+        "onnx_bytes": args.out.stat().st_size,
+        "note": args.note,
+    }
+    if args.out.resolve().is_relative_to(Path(__file__).resolve().parents[1] / "app"):
+        with EVAL_LOG.open("a") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    print(json.dumps(row, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()
