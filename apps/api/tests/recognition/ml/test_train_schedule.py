@@ -1,0 +1,109 @@
+"""Планировщик обучения при --resume (R3, ревью задачи 3). Нужен torch из группы train,
+без него тест пропускается (CI ставит только dev)."""
+
+import importlib.util
+import math
+from pathlib import Path
+
+import pytest
+
+torch = pytest.importorskip("torch")
+
+SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "train_seg.py"
+
+
+def _module():
+    spec = importlib.util.spec_from_file_location("train_seg", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _opt():
+    return torch.optim.AdamW([torch.nn.Parameter(torch.zeros(1))], lr=1e-3)
+
+
+def _run(mod, opt, sched, limit, epochs_from, epochs_to, per_epoch, lrs):
+    for _ in range(epochs_from, epochs_to):
+        for _ in range(per_epoch):
+            opt.step()
+            if sched.last_epoch < limit:
+                sched.step()
+            lrs.append(sched.get_last_lr()[0])
+
+
+def _state(opt, sched, tail, epoch, epochs):
+    return {
+        "opt": opt.state_dict(),
+        "sched": sched.state_dict(),
+        "epoch": epoch,
+        "epochs": epochs,
+        "tail": tail,
+        "total_steps": getattr(sched, "total_steps", None),
+    }
+
+
+def test_tail_survives_second_resume():
+    """План 30 эпох, на эпохе 12 сокращён до 20, на эпохе 16 ещё один --resume: шаг
+    обучения идёт по одному косинусу от точки сокращения до нуля."""
+    mod = _module()
+    per = 10
+    opt = _opt()
+    sched, tail, limit = mod.make_schedule(opt, 1e-3, 30, per, None)
+    lrs: list[float] = []
+    _run(mod, opt, sched, limit, 0, 12, per, lrs)
+    state = _state(opt, sched, tail, 11, 30)
+    lr0 = lrs[-1]
+
+    opt = _opt()
+    opt.load_state_dict(state["opt"])
+    sched, tail, limit = mod.make_schedule(opt, 1e-3, 20, per, state)
+    assert tail == {"lr": pytest.approx(lr0), "steps": 8 * per}
+    tail_lrs: list[float] = []
+    _run(mod, opt, sched, limit, 12, 16, per, tail_lrs)
+    state = _state(opt, sched, tail, 15, 20)
+
+    opt = _opt()
+    opt.load_state_dict(state["opt"])
+    sched, tail2, limit = mod.make_schedule(opt, 1e-3, 20, per, state)
+    assert tail2 == tail
+    _run(mod, opt, sched, limit, 16, 20, per, tail_lrs)
+
+    want = [lr0 * (1 + math.cos(math.pi * k / (8 * per))) / 2 for k in range(1, 8 * per + 1)]
+    assert tail_lrs == pytest.approx(want, rel=1e-6, abs=1e-12)
+
+
+def test_resume_same_plan_keeps_onecycle():
+    mod = _module()
+    per = 10
+    opt = _opt()
+    sched, _, limit = mod.make_schedule(opt, 1e-3, 6, per, None)
+    ref: list[float] = []
+    _run(mod, opt, sched, limit, 0, 6, per, ref)
+
+    opt = _opt()
+    sched, tail, limit = mod.make_schedule(opt, 1e-3, 6, per, None)
+    got: list[float] = []
+    _run(mod, opt, sched, limit, 0, 3, per, got)
+    state = _state(opt, sched, tail, 2, 6)
+    opt = _opt()
+    opt.load_state_dict(state["opt"])
+    sched, tail, limit = mod.make_schedule(opt, 1e-3, 6, per, state)
+    assert tail is None
+    _run(mod, opt, sched, limit, 3, 6, per, got)
+    assert got == pytest.approx(ref)
+
+
+def test_cannot_extend_plan():
+    mod = _module()
+    opt = _opt()
+    sched, tail, _ = mod.make_schedule(opt, 1e-3, 6, 10, None)
+    with pytest.raises(SystemExit):
+        mod.make_schedule(_opt(), 1e-3, 8, 10, _state(opt, sched, tail, 2, 6))
+
+
+def test_steps_per_epoch_counts_partial_batches():
+    """8 воркеров по 375 рендеров: 1500 тайлов, 93 полных пачки и одна на 12."""
+    mod = _module()
+    assert mod.steps_per_epoch(3000, 8, 16) == 8 * 94
+    assert mod.steps_per_epoch(3000, 0, 16) == 750

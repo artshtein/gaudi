@@ -11,6 +11,7 @@ eval/seg_train.jsonl.
 """
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -92,7 +93,8 @@ def _tiles(seed: int) -> list[tuple[np.ndarray, np.ndarray]]:
     for _ in range(TILES_PER_RENDER):
         if len(ys) and rng.random() < WALL_CENTERED:
             k = int(rng.integers(len(ys)))
-            cy, cx = ys[k] + int(rng.integers(-TILE // 3, TILE // 3)), xs[k]
+            cy = ys[k] + int(rng.integers(-TILE // 3, TILE // 3))
+            cx = xs[k] + int(rng.integers(-TILE // 3, TILE // 3))
         else:
             cy, cx = int(rng.integers(h)), int(rng.integers(w))
         y0 = int(np.clip(cy - TILE // 2, 0, h - TILE))
@@ -101,8 +103,12 @@ def _tiles(seed: int) -> list[tuple[np.ndarray, np.ndarray]]:
     return out
 
 
+SHUFFLE_BUFFER = 64  # тайлов: пачка собирается из ~16 рендеров, а не из 4 соседних
+
+
 class Tiles(IterableDataset):
-    """Тайлы эпохи: рендеры по зёрнам `seeds`, делятся между воркерами загрузчика."""
+    """Тайлы эпохи: рендеры по зёрнам `seeds`, делятся между воркерами загрузчика. Пачку
+    собирает воркер, поэтому тайлы перемешиваются через буфер внутри воркера."""
 
     def __init__(self, seeds: range) -> None:
         self.seeds = seeds
@@ -110,9 +116,69 @@ class Tiles(IterableDataset):
     def __iter__(self):
         info = get_worker_info()
         seeds = self.seeds if info is None else self.seeds[info.id :: info.num_workers]
+        rng = np.random.default_rng((seeds.start, 3))
+        buf: list = []
         for s in seeds:
             for a, lab in _tiles(s):
-                yield torch.from_numpy(a.copy())[None], torch.from_numpy(lab.astype(np.int64))
+                buf.append(
+                    (torch.from_numpy(a.copy())[None], torch.from_numpy(lab.astype(np.int64)))
+                )
+                if len(buf) >= SHUFFLE_BUFFER:
+                    yield buf.pop(int(rng.integers(len(buf))))
+        while buf:
+            yield buf.pop(int(rng.integers(len(buf))))
+
+
+def steps_per_epoch(renders: int, workers: int, batch: int) -> int:
+    """Фактическое число пачек: каждый воркер собирает свои, последняя у него неполная."""
+    if workers == 0:
+        return -(-renders * TILES_PER_RENDER // batch)
+    share = [len(range(i, renders, workers)) * TILES_PER_RENDER for i in range(workers)]
+    return sum(-(-n // batch) for n in share)
+
+
+def make_schedule(opt, lr: float, epochs: int, per_epoch: int, state: dict | None):
+    """Планировщик и число его шагов до конца плана: OneCycle (разгон 5%, косинус) на
+    `epochs`; при --resume с меньшим `epochs`, чем в чекпойнте, от текущего шага обучения
+    косинус до нуля за оставшиеся эпохи (хвост хранится в чекпойнте, D-076). Продлить план
+    через --resume нельзя: OneCycle помнит своё total_steps."""
+    if state is None:
+        total = epochs * per_epoch
+        return (
+            torch.optim.lr_scheduler.OneCycleLR(
+                opt, max_lr=lr, total_steps=total, pct_start=0.05, anneal_strategy="cos"
+            ),
+            None,
+            total - 1,
+        )
+    saved = state.get("epochs", 30)
+    if epochs > saved:
+        raise SystemExit(f"план {saved} эпох продлить до {epochs} через --resume нельзя")
+    tail = state.get("tail")
+    if tail is None:
+        one = torch.optim.lr_scheduler.OneCycleLR(
+            opt,
+            max_lr=lr,
+            total_steps=state.get("total_steps") or saved * per_epoch,
+            pct_start=0.05,
+            anneal_strategy="cos",
+        )
+        one.load_state_dict(state["sched"])
+        if epochs == saved:
+            return one, None, one.total_steps - 1
+        tail = {"lr": one.get_last_lr()[0], "steps": (epochs - state["epoch"] - 1) * per_epoch}
+        for g in opt.param_groups:
+            g["lr"] = g["initial_lr"] = tail["lr"]
+        cos = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=tail["steps"])
+    else:
+        # конструктор ставит группе lr = initial_lr (начало хвоста), а CosineAnnealing
+        # считает шаг от текущего lr группы: без возврата сохранённого lr шаги после
+        # второго --resume идут не по косинусу (ревью задачи 3)
+        cos = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=tail["steps"])
+        cos.load_state_dict(state["sched"])
+        for g, last in zip(opt.param_groups, cos.get_last_lr(), strict=True):
+            g["lr"] = last
+    return cos, tail, tail["steps"]
 
 
 def loss_fn(logits: torch.Tensor, target: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
@@ -216,41 +282,20 @@ def main() -> None:
     model = UNet().to(device)
     params = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
-    steps = args.epochs * (args.per_epoch // args.batch)
-    sched = torch.optim.lr_scheduler.OneCycleLR(
-        opt, max_lr=args.lr, total_steps=steps, pct_start=0.05, anneal_strategy="cos"
-    )
+    renders = args.per_epoch // TILES_PER_RENDER
+    per_epoch = steps_per_epoch(renders, args.workers, args.batch)
     args.work.mkdir(parents=True, exist_ok=True)
     ckpt = args.work / f"seed{args.seed}.pt"
-    start = 0
-    tail = None  # косинусный хвост, если план эпох сократили на ходу
+    start, state = 0, None
     if args.resume and ckpt.exists():
         state = torch.load(ckpt, map_location=device)
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
         start = state["epoch"] + 1
-        tail = state.get("tail")
-        if tail is None and args.epochs < state.get("epochs", 30):
-            # план сокращён (D-076: обратный проход свёртки на MPS медленный, эпоха до
-            # 37 мин): от текущего шага обучения косинус до нуля за оставшиеся эпохи
-            sched.load_state_dict(state["sched"])
-            per_epoch = args.per_epoch // args.batch
-            tail = {"lr": sched.get_last_lr()[0], "steps": (args.epochs - start) * per_epoch}
-            fresh = True
-        else:
-            fresh = False
-        if tail is not None:
-            for g in opt.param_groups:
-                g["lr"] = g["initial_lr"] = tail["lr"]
-            sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=tail["steps"])
-            if not fresh:
-                sched.load_state_dict(state["sched"])
-        else:
-            sched.load_state_dict(state["sched"])
-    limit = tail["steps"] if tail else steps - 1
+    sched, tail, limit = make_schedule(opt, args.lr, args.epochs, per_epoch, state)
+    total_steps = getattr(sched, "total_steps", None)
     weights = class_weights().to(device)
     print(f"params {params}, device {device}, weights {weights.tolist()}", flush=True)
-    renders = args.per_epoch // TILES_PER_RENDER
     t_start = time.time()
     for epoch in range(start, args.epochs):
         t0 = time.time()
@@ -281,6 +326,7 @@ def main() -> None:
                 "epoch": epoch,
                 "epochs": args.epochs,
                 "tail": tail,
+                "total_steps": total_steps,
             },
             ckpt,
         )
@@ -301,6 +347,16 @@ def main() -> None:
     row = {
         "date": datetime.now(UTC).strftime("%Y-%m-%d %H:%M"),
         "commit": commit,
+        # дерево могло быть грязным, а скрипт меняться между запусками (ревью задачи 3)
+        "dirty": bool(
+            subprocess.run(  # noqa: S603 (git с постоянными аргументами)
+                [shutil.which("git") or "git", "status", "--porcelain"],
+                capture_output=True,
+                text=True,
+                check=False,
+            ).stdout.strip()
+        ),
+        "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16],
         "seed": args.seed,
         "epochs": args.epochs,
         "per_epoch": args.per_epoch,
