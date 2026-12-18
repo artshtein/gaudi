@@ -17,6 +17,8 @@ import math
 from typing import Any
 
 import numpy as np
+from shapely.geometry import LineString, box
+from shapely.ops import unary_union
 
 from app.domain.apartment.builder import build
 from app.domain.apartment.model import ApartmentModel, Fixed, Opening, Point, Size, Wall
@@ -327,6 +329,38 @@ def _busy(model: ApartmentModel, w: Wall) -> list[tuple[float, float]]:
     return out
 
 
+def _oblique_wall(w: Wall) -> bool:
+    return w.start.x != w.end.x and w.start.y != w.end.y
+
+
+def wall_body(model: ApartmentModel) -> Any:
+    """Тело стен (мм). Осевая продлевается за конец на полутолщину поперечной стены, в
+    которую упирается: угол закрыт, а толстая стена не протыкает тонкую насквозь. Косые
+    без продления."""
+    pieces = []
+    for w in model.walls:
+        ax, ay, bx, by = _axis(w)
+        length = math.hypot(bx - ax, by - ay)
+        ux, uy = (bx - ax) / length, (by - ay) / length
+        ext = [0.0, 0.0]
+        if not _oblique_wall(w):
+            for k, (px, py) in enumerate(((ax, ay), (bx, by))):
+                cross = [
+                    o.thickness / 2
+                    for o in model.walls
+                    if o.id != w.id
+                    and not _oblique_wall(o)
+                    and (o.start.x == o.end.x) != (w.start.x == w.end.x)
+                    and _on_segment(o, px, py) is not None
+                ]
+                ext[k] = max(cross, default=0.0)
+        line = LineString(
+            [(ax - ux * ext[0], ay - uy * ext[0]), (bx + ux * ext[1], by + uy * ext[1])]
+        )
+        pieces.append(line.buffer(w.thickness / 2, cap_style="flat"))
+    return unary_union(pieces)
+
+
 def _fit_openings(model: ApartmentModel) -> None:
     """Проём сдвигается и сужается внутрь свободного куска своей стены, иначе выпадает."""
     walls = {w.id: w for w in model.walls}
@@ -437,6 +471,7 @@ def _fixed(model: ApartmentModel, rng: np.random.Generator) -> None:
     rooms = [r for r in model.rooms if r.type not in ("balcony", "loggia")]
     oblique = [w for w in model.walls if w.start.x != w.end.x and w.start.y != w.end.y]
     taken: set[tuple[int, int]] = set()
+    body = wall_body(model)
     for k in range(int(rng.integers(FIXED_N[0], FIXED_N[1] + 1))):
         room = rooms[int(rng.integers(len(rooms)))]
         xs = sorted({p.x for p in room.polygon})
@@ -460,11 +495,14 @@ def _fixed(model: ApartmentModel, rng: np.random.Generator) -> None:
         fy = cy + sy * (_face(model, cx + sx * 300, cy) + fd / 2)
         if fw > (xs[-1] - xs[0]) / 3 or fd > (ys[-1] - ys[0]) / 3:
             continue
+        px_, py_ = int(round(fx / 5) * 5), int(round(fy / 5) * 5)
+        if body.intersection(box(px_ - fw / 2, py_ - fd / 2, px_ + fw / 2, py_ + fd / 2)).area > fw:
+            continue  # заходит на стену глубже 1 мм (ступень толщины у угла)
         model.fixed.append(
             Fixed(
                 id=f"x{k + 1}",
                 type=typ,  # type: ignore[arg-type]
-                position=Point(x=int(round(fx / 5) * 5), y=int(round(fy / 5) * 5)),
+                position=Point(x=px_, y=py_),
                 size=Size(w=fw, d=fd),
                 room_id=room.id,
             )
