@@ -606,7 +606,8 @@ def _fit_arc(
     # ARC_TOP забивают десятки копий окружности вдоль полотна
     seen: set[tuple[int, int, int]] = set()
     order = []
-    for k in np.argsort(-near.sum(1)):
+    # stable: порядок равных одинаков на всех платформах (D-075 п. 6)
+    for k in np.argsort(-near.sum(1), kind="stable"):
         key = (
             round(cen[k, 0] / ARC_SAME_PX),
             round(cen[k, 1] / ARC_SAME_PX),
