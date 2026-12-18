@@ -1,0 +1,5 @@
+subset: raster
+from: vector-03
+dpi: 150
+variant: photo
+note: растр из vector-03 (photo), фото листа с телефона, стены заливкой; ревью R2.1 задачи 2

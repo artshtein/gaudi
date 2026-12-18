@@ -126,6 +126,22 @@ def test_raster_cases_render_from_source():
     assert abs(mm - 25.4 / 150 * 35) < 1e-9  # vector-02 в 1:35
 
 
+def test_photo_variant_is_grey_noisy_and_stable():
+    """Вариант `photo` (R2.1, задача 3): JPEG, бумага серая и неровная, рендер не меняется
+    от прогона к прогону (eval сравнивает с базовой линией)."""
+    import numpy as np
+
+    data, _ = render(DATASET / "raster-11")
+    assert data[:2] == b"\xff\xd8"  # JPEG
+    assert render(DATASET / "raster-11")[0] == data
+    a = np.asarray(Image.open(io.BytesIO(data)).convert("L"), dtype=float)
+    h, w = a.shape
+    paper = np.median(a[h // 3 : h // 2, w // 3 : w // 2])
+    corner = np.median(a[: h // 10, -w // 10 :])
+    assert 215 <= paper <= 235 and corner < paper - 5
+    assert a[h // 3 : h // 2, w // 3 : w // 2].std() >= 3  # шум
+
+
 def _blob_photo(mean=200, grid=200, blur=15, noise=3, seed=2) -> bytes:
     """Фото со светлым фоном и крупными размытыми пятнами: доля маски и вершины ниже
     порогов, а сетка R1 огромная (ревью: 53 с)."""
