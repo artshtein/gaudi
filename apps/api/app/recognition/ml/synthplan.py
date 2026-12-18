@@ -1,16 +1,25 @@
 """Случайные планировки для обучения модели (R3, задача 1, D-076).
 
 Контур режется на прямоугольники помещений, иногда без угла (Г-образная квартира) и с
-балконом. Двери по дереву смежности помещений, окна на наружных сторонах, толщины стен
-случайные. Сборка через `builder.build`, как у демо-шаблонов. Все размеры кратны 5 мм.
+балконом. Двери по дереву смежности помещений, окна на наружных сторонах. Сборка через
+`builder.build`, как у демо-шаблонов, потом:
+- толщины по стенам: наружная по сторонам разная, перегородки каждая своя (в наборе до 13
+  толщин на план, перегородки от 50 мм);
+- иногда косая перегородка через угол помещения;
+- проёмы сдвигаются и сужаются, чтобы не заходить на тело примыкающих стен (толщины
+  назначаются после `build`, а отступ JAMB считался от осевой линии), иначе выпадают;
+- шахты, стояки и колонны в `fixed` у граней стен: на картинке они похожи на стены, но
+  в эталонах набора стенами не считаются.
+Все размеры кратны 5 мм.
 """
 
+import math
 from typing import Any
 
 import numpy as np
 
 from app.domain.apartment.builder import build
-from app.domain.apartment.model import ApartmentModel
+from app.domain.apartment.model import ApartmentModel, Fixed, Opening, Point, Size, Wall
 
 STEP = 50  # шаг сетки контура и разрезов, мм
 SIDE = (4500, 12000)  # стороны контура, мм
@@ -27,9 +36,19 @@ WINDOW_W = (600, 2100)
 JAMB = 150  # от проёма до угла помещения не меньше
 EXT_T = (200, 640)
 SPINE_T = (160, 250)
-PART_T = (80, 160)
+PART_T = (50, 160)
 FENCE_T = (80, 200)
 SMALL_M2 = 4.5  # помещение меньше: санузел или кладовая
+EXT_SIDE_SHARE = 0.4  # доля наружных стен с толщиной не как у остальных
+OBLIQUE_SHARE = 0.12  # доля планировок с косой перегородкой
+OBLIQUE_LEG = (900, 2200)  # катеты косой перегородки от угла помещения
+MIN_W = {"window": 500, "door": 600, "balcony_door": 600, "arch": 600}
+FIXED_N = (0, 3)
+FIXED_SIZE = {
+    "vent_shaft": ((400, 900), (300, 600)),
+    "column": ((300, 600), (300, 600)),
+    "riser_sewer": ((150, 300), (150, 300)),
+}
 
 
 def _snap(v: float, step: int = STEP) -> int:
@@ -55,9 +74,12 @@ def _split(rects: list[list[int]], n: int, rng: np.random.Generator) -> list[lis
             # разрез рядом с линией соседнего помещения встаёт на неё: иначе между ними
             # стена в пару сантиметров (зерно 33)
             grid = {v for r in rects for v in ((r[0], r[2]) if along_x else (r[1], r[3]))}
-            near = [g for g in grid if abs(g - cut) < GRID_SNAP and lo <= g <= hi]
+            near = [g for g in grid if abs(g - cut) < GRID_SNAP]
             if near:
-                cut = min(near, key=lambda g: abs(g - cut))
+                ok = [g for g in near if lo <= g <= hi]
+                if not ok:
+                    continue  # к линии не подтянуть: стена вышла бы в пару сантиметров
+                cut = min(ok, key=lambda g: abs(g - cut))
             if along_x:
                 rects[i : i + 1] = [[x0, y0, cut, y1], [cut, y0, x1, y1]]
             else:
@@ -143,7 +165,7 @@ def _shift(rng: np.random.Generator, side: int, width: int) -> int:
 def _spec(seed: int) -> dict[str, Any]:
     rng = np.random.default_rng(seed)
     while True:
-        w, h = _snap(rng.uniform(*SIDE)), _snap(rng.uniform(SIDE[0], 10000))
+        w, h = _snap(rng.uniform(*SIDE)), _snap(rng.uniform(*SIDE))
         if AREA[0] <= w * h / 1e6 <= AREA[1]:
             break
     n = int(rng.integers(ROOMS[0], ROOMS[1] + 1))
@@ -261,11 +283,87 @@ def _spec(seed: int) -> dict[str, Any]:
     return {"rooms": rooms, "openings": openings, "seed_rng": rng}
 
 
-def random_plan(seed: int) -> ApartmentModel:
-    """Случайная планировка по зерну: одно зерно даёт одну и ту же модель."""
-    spec = _spec(seed)
-    rng: np.random.Generator = spec.pop("seed_rng")
-    model = build(spec)
+def _axis(w: Wall) -> tuple[float, float, float, float]:
+    return w.start.x, w.start.y, w.end.x, w.end.y
+
+
+def _on_segment(w: Wall, x: float, y: float, tol: float = 1.0) -> float | None:
+    """Расстояние вдоль `w` от её начала до точки, если точка на осевой `w`."""
+    ax, ay, bx, by = _axis(w)
+    length = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    t = (x - ax) * ux + (y - ay) * uy
+    if not -tol <= t <= length + tol:
+        return None
+    if abs((x - ax) * uy - (y - ay) * ux) > tol:
+        return None
+    return t
+
+
+def _busy(model: ApartmentModel, w: Wall) -> list[tuple[float, float]]:
+    """Куски осевой `w`, занятые телом примыкающих стен, с запасом JAMB."""
+    ax, ay, bx, by = _axis(w)
+    length = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    out = []
+    for c in model.walls:
+        if c.id == w.id:
+            continue
+        cx0, cy0, cx1, cy1 = _axis(c)
+        cl = math.hypot(cx1 - cx0, cy1 - cy0)
+        dx, dy = (cx1 - cx0) / cl, (cy1 - cy0) / cl
+        sin = abs(ux * dy - uy * dx)
+        if sin < 0.05:
+            continue  # на той же прямой: продолжение, не поперечная
+        cos = abs(ux * dx + uy * dy)
+        half = c.thickness / (2 * sin) + w.thickness / 2 * cos / sin + JAMB
+        # конец поперечной стены на осевой `w` (угол, примыкание буквой Т) или конец `w`
+        # на осевой поперечной
+        hits = [_on_segment(w, px, py) for px, py in ((cx0, cy0), (cx1, cy1))]
+        for px, py in ((ax, ay), (bx, by)):
+            if _on_segment(c, px, py) is not None:
+                hits.append((px - ax) * ux + (py - ay) * uy)
+        out += [(t - half, t + half) for t in hits if t is not None]
+    return out
+
+
+def _fit_openings(model: ApartmentModel) -> None:
+    """Проём сдвигается и сужается внутрь свободного куска своей стены, иначе выпадает."""
+    walls = {w.id: w for w in model.walls}
+    kept: list[Opening] = []
+    for o in model.openings:
+        w = walls[o.wall_id]
+        ax, ay, bx, by = _axis(w)
+        length = math.hypot(bx - ax, by - ay)
+        busy = sorted(_busy(model, w) + [(t0, t1) for t0, t1 in ((-1e9, 50), (length - 50, 1e9))])
+        busy += [(k.offset - JAMB, k.offset + k.width + JAMB) for k in kept if k.wall_id == w.id]
+        busy.sort()
+        free, pos = [], 0.0
+        for b0, b1 in busy:
+            if b0 > pos:
+                free.append((pos, b0))
+            pos = max(pos, b1)
+        if pos < length:
+            free.append((pos, length))
+        mid = o.offset + o.width / 2
+        best = min(
+            free,
+            key=lambda f: 0 if f[0] <= mid <= f[1] else min(abs(mid - f[0]), abs(mid - f[1])),
+            default=None,
+        )
+        if best is None:
+            continue
+        lo = math.ceil(best[0] / 5) * 5
+        hi = math.floor(best[1] / 5) * 5
+        width = min(o.width, hi - lo)
+        if width < MIN_W[o.type]:
+            continue
+        offset = min(max(int(round((mid - width / 2) / 5) * 5), lo), hi - width)
+        kept.append(o.model_copy(update={"offset": offset, "width": width}))
+    model.openings = kept
+
+
+def _thicknesses(model: ApartmentModel, rng: np.random.Generator) -> None:
     ext = _snap(rng.uniform(*EXT_T), 10)
     spine = _snap(rng.uniform(*SPINE_T), 10)
     part = _snap(rng.uniform(*PART_T), 10)
@@ -275,9 +373,111 @@ def random_plan(seed: int) -> ApartmentModel:
             t = fence
         elif wall.kind == "exterior":
             t = ext
+            if rng.random() < EXT_SIDE_SHARE:
+                t = _snap(min(max(ext * rng.uniform(0.6, 1.3), EXT_T[0]), EXT_T[1]), 10)
         elif wall.kind == "interior":
-            t = spine
+            t = _snap(spine * rng.uniform(0.85, 1.15), 10)
         else:
-            t = part if rng.random() < 0.8 else spine
+            t = _snap(min(max(part * rng.uniform(0.7, 1.4), PART_T[0]), PART_T[1]), 5)
         model.walls[k] = wall.model_copy(update={"thickness": t})
+
+
+def _oblique(model: ApartmentModel, rng: np.random.Generator) -> None:
+    """Косая перегородка через угол помещения: концы на двух его стенах."""
+    rooms = [r for r in model.rooms if r.type not in ("balcony", "loggia")]
+    for r in rng.permutation(len(rooms)):
+        room = rooms[int(r)]
+        xs = sorted({p.x for p in room.polygon})
+        ys = sorted({p.y for p in room.polygon})
+        x0, x1, y0, y1 = xs[0], xs[-1], ys[0], ys[-1]
+        if min(x1 - x0, y1 - y0) < 2 * OBLIQUE_LEG[0]:
+            continue
+        cx, cy = (x0, x1)[int(rng.integers(2))], (y0, y1)[int(rng.integers(2))]
+        lx = _snap(rng.uniform(OBLIQUE_LEG[0], min(OBLIQUE_LEG[1], (x1 - x0) / 2)))
+        ly = _snap(rng.uniform(OBLIQUE_LEG[0], min(OBLIQUE_LEG[1], (y1 - y0) / 2)))
+        a = (cx + (lx if cx == x0 else -lx), cy)
+        b = (cx, cy + (ly if cy == y0 else -ly))
+        hosts = [
+            w
+            for w in model.walls
+            if _on_segment(w, *a) is not None or _on_segment(w, *b) is not None
+        ]
+        if len(hosts) < 2:
+            continue
+        t = _snap(rng.uniform(*PART_T), 5)
+        model.walls.append(
+            Wall(
+                id=f"w{len(model.walls) + 1}",
+                start=Point(x=a[0], y=a[1]),
+                end=Point(x=b[0], y=b[1]),
+                thickness=t,
+                kind="partition",
+                load_bearing="no",
+                material="gypsum",
+            )
+        )
+        return
+
+
+def _face(model: ApartmentModel, x: float, y: float) -> float:
+    """Полутолщина стены, на осевой которой лежит точка (0, если такой нет)."""
+    return max(
+        (w.thickness / 2 for w in model.walls if _on_segment(w, x, y, tol=2) is not None),
+        default=0.0,
+    )
+
+
+def _fixed(model: ApartmentModel, rng: np.random.Generator) -> None:
+    """Шахты, стояки и колонны в углах помещений, вплотную к граням стен. Радиаторы builder
+    ставит по окнам до сдвига проёмов, поэтому они убираются: под окнами их рисует
+    отрисовка."""
+    model.fixed = [f for f in model.fixed if f.type != "radiator"]
+    rooms = [r for r in model.rooms if r.type not in ("balcony", "loggia")]
+    for k in range(int(rng.integers(FIXED_N[0], FIXED_N[1] + 1))):
+        room = rooms[int(rng.integers(len(rooms)))]
+        xs = sorted({p.x for p in room.polygon})
+        ys = sorted({p.y for p in room.polygon})
+        typ = list(FIXED_SIZE)[int(rng.integers(len(FIXED_SIZE)))]
+        (w0, w1), (d0, d1) = FIXED_SIZE[typ]
+        fw, fd = _snap(rng.uniform(w0, w1), 10), _snap(rng.uniform(d0, d1), 10)
+        cx, cy = (xs[0], xs[-1])[int(rng.integers(2))], (ys[0], ys[-1])[int(rng.integers(2))]
+        sx = 1 if cx == xs[0] else -1
+        sy = 1 if cy == ys[0] else -1
+        # грань стены: от угла по осям на полутолщину соседних стен внутрь помещения
+        fx = cx + sx * (_face(model, cx, cy + sy * 300) + fw / 2)
+        fy = cy + sy * (_face(model, cx + sx * 300, cy) + fd / 2)
+        if fw > (xs[-1] - xs[0]) / 3 or fd > (ys[-1] - ys[0]) / 3:
+            continue
+        model.fixed.append(
+            Fixed(
+                id=f"x{k + 1}",
+                type=typ,  # type: ignore[arg-type]
+                position=Point(x=int(round(fx / 5) * 5), y=int(round(fy / 5) * 5)),
+                size=Size(w=fw, d=fd),
+                room_id=room.id,
+            )
+        )
+
+
+def _placeable(rooms: list[dict[str, Any]], opening: dict[str, Any]) -> bool:
+    try:
+        build({"rooms": rooms, "openings": [opening]})
+    except ValueError:
+        return False
+    return True
+
+
+def random_plan(seed: int) -> ApartmentModel:
+    """Случайная планировка по зерну: одно зерно даёт одну и ту же модель."""
+    spec = _spec(seed)
+    rng: np.random.Generator = spec.pop("seed_rng")
+    # общая сторона помещений бывает разбита на две стены (в узле сходятся три), тогда
+    # builder проём на неё не ставит: такие проёмы выпадают
+    spec["openings"] = [o for o in spec["openings"] if _placeable(spec["rooms"], o)]
+    model = build(spec)
+    _thicknesses(model, rng)
+    if rng.random() < OBLIQUE_SHARE:
+        _oblique(model, rng)
+    _fit_openings(model)
+    _fixed(model, rng)
     return model

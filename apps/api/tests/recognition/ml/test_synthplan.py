@@ -68,3 +68,52 @@ def test_plan_not_dataset():
         w, h = x1 - x0, y1 - y0
         for rw, rh in refs:
             assert not (abs(w - rw) <= 50 and abs(h - rh) <= 50), (s, (w, h), (rw, rh))
+
+
+def _clear_of_cross_walls(m: ApartmentModel) -> list[tuple[str, str]]:
+    """Проёмы, которые заходят на тело примыкающей стены (пара: проём, стена)."""
+    from shapely.geometry import LineString
+
+    walls = {w.id: w for w in m.walls}
+    bad = []
+    for o in m.openings:
+        w = walls[o.wall_id]
+        line = LineString([(w.start.x, w.start.y), (w.end.x, w.end.y)])
+        a, b = line.interpolate(o.offset), line.interpolate(o.offset + o.width)
+        span = LineString([a, b])
+        for c in m.walls:
+            if c.id == w.id:
+                continue
+            body = LineString([(c.start.x, c.start.y), (c.end.x, c.end.y)]).buffer(
+                c.thickness / 2, cap_style="flat"
+            )
+            if span.intersection(body).length > 1:
+                bad.append((o.id, c.id))
+    return bad
+
+
+def test_openings_clear_of_cross_walls():
+    """Проём не врезается в поперечную стену (ревью: 213 из 1776 проёмов заходили на угловые
+    стены, толщины назначались после проёмов)."""
+    for s in SEEDS:
+        m = random_plan(s)
+        assert not _clear_of_cross_walls(m), (s, _clear_of_cross_walls(m))
+
+
+def test_thickness_variety():
+    """Перегородки от 50 мм, у планировки бывает 4 толщины и больше, есть косые стены,
+    шахты и колонны."""
+    plans = [random_plan(s) for s in SEEDS]
+    thin = sum(any(w.kind == "partition" and w.thickness < 70 for w in m.walls) for m in plans)
+    assert thin >= 0.1 * len(plans)
+    many = sum(len({w.thickness for w in m.walls}) >= 4 for m in plans)
+    assert many >= 0.3 * len(plans)
+    oblique = sum(
+        any(w.start.x != w.end.x and w.start.y != w.end.y for w in m.walls) for m in plans
+    )
+    assert 0.05 * len(plans) <= oblique <= 0.2 * len(plans)
+    fixed = sum(
+        any(f.type in ("vent_shaft", "column", "riser_sewer") for f in m.fixed) for m in plans
+    )
+    assert fixed >= 0.3 * len(plans)
+    assert not any(f.type == "radiator" for m in plans for f in m.fixed)
