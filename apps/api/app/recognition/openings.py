@@ -34,6 +34,7 @@ SASH_GAP = 200  # створки одного окна идут через им�
 CAP_MM = 250  # торцевая линия стены внутри разрыва от его края не дальше
 CAP_SHARE = 0.8  # торцевая линия не короче такой доли толщины
 FRAME_INSET = 200  # рама окна внутри проёма отступает от откосов не больше
+HINGE_SNAP_MM = 150  # центр дуги двери от откоса со стороны петли не дальше
 CONF = {"door": 0.9, "window": 0.9, "balcony_door": 0.85, "arch": 0.4}
 
 
@@ -127,10 +128,13 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
                 abs(p_hi - lo) <= FRAME_INSET or abs(p_lo - hi) <= FRAME_INSET
                 for p_lo, p_hi, _ in line.pieces
             )
-            if ok:
-                lo, hi = _gap_around(line, lo, hi, lines, door=True)
-                ok = not line.covered((lo + hi) / 2)
             hinge = "start" if ca < along[0][0] else "end"
+            if ok:
+                gap = _gap_around(line, lo, hi, lines, door=True)
+                if gap == (lo, hi) and arc.fitted:
+                    gap = _hinge_jamb(line, lo, hi, hinge, lines)
+                lo, hi = gap
+                ok = not line.covered((lo + hi) / 2)
             side = "+" if across[0][1] > line.axis else "-"
             # центр внутри своей стены (петля в коробке посередине) лучший кандидат
             cands.append((max(face, 0.0), line, lo, hi, hinge + side, ok))
@@ -140,6 +144,29 @@ def _doors(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, floa
             if best[5]:
                 found.append(best[1:5])
     return found
+
+
+def _hinge_jamb(
+    line: _Line, lo: float, hi: float, hinge: str, lines: list[_Line]
+) -> tuple[float, float]:
+    """Петля двери у откоса: край проёма со стороны петли на торце куска стены, если он
+    ближе HINGE_SNAP_MM. Только для дуги, подобранной по растру: её центр гуляет на
+    десятки мм, и ширина двери балконного блока, у которого другой край на раме окна,
+    гуляла вместе с ним (raster-01 на CI: 640 и 570 мм при эталоне 660). У вектора центр
+    точный, а кусок стены у откоса бывает короче проёма (vector-01: торец на 3723 при
+    откосе 3796). Торец у грани поперечной стены не откос."""
+    faces = _faces(line, lines)
+    at = lo if hinge == "start" else hi
+    ends = [p_hi if hinge == "start" else p_lo for p_lo, p_hi, _ in line.pieces]
+    ends = [
+        e
+        for e in ends
+        if abs(e - at) <= HINGE_SNAP_MM and not any(abs(f - e) <= SAME_MM for f in faces)
+    ]
+    if not ends:
+        return lo, hi
+    e = min(ends, key=lambda x: abs(x - at))
+    return (e, hi) if hinge == "start" else (lo, e)
 
 
 def _faces(line: _Line, lines: list[_Line]) -> list[float]:

@@ -460,11 +460,11 @@ def _merge_arcs(arcs: list[Arc]) -> list[Arc]:
                 break
             gap = (a.start_deg - b.end_deg) % 360
             if gap <= ARC_JOIN_DEG and b_span + gap + a_span <= ARC_SPAN[1]:
-                out[i] = Arc(b.center, (a.radius + b.radius) / 2, b.start_deg, a.end_deg)
+                out[i] = Arc(b.center, (a.radius + b.radius) / 2, b.start_deg, a.end_deg, True)
                 break
             gap = (b.start_deg - a.end_deg) % 360
             if gap <= ARC_JOIN_DEG and b_span + gap + a_span <= ARC_SPAN[1]:
-                out[i] = Arc(b.center, (a.radius + b.radius) / 2, a.start_deg, b.end_deg)
+                out[i] = Arc(b.center, (a.radius + b.radius) / 2, a.start_deg, b.end_deg, True)
                 break
         else:
             out.append(a)
@@ -674,7 +674,7 @@ def _arc_on(on: np.ndarray, cx: float, cy: float, rr: float) -> Arc | None:
     if len(on) < ARC_FILL * rr * np.radians(span):
         return None
     start = float(ang[(g + 1) % len(ang)])
-    return Arc((cx, cy), rr, start, (start + span) % 360)
+    return Arc((cx, cy), rr, start, (start + span) % 360, True)
 
 
 def dark_share(mask: np.ndarray) -> float:
