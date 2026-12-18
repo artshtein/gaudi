@@ -137,6 +137,12 @@ def steps_per_epoch(renders: int, workers: int, batch: int) -> int:
     return sum(-(-n // batch) for n in share)
 
 
+def _git(*args: str) -> str:
+    return subprocess.run(  # noqa: S603 (git с постоянными аргументами)
+        [shutil.which("git") or "git", *args], capture_output=True, text=True, check=False
+    ).stdout.strip()
+
+
 def make_schedule(opt, lr: float, epochs: int, per_epoch: int, state: dict | None):
     """Планировщик и число его шагов до конца плана: OneCycle (разгон 5%, косинус) на
     `epochs`; при --resume с меньшим `epochs`, чем в чекпойнте, от текущего шага обучения
@@ -155,30 +161,39 @@ def make_schedule(opt, lr: float, epochs: int, per_epoch: int, state: dict | Non
     if epochs > saved:
         raise SystemExit(f"план {saved} эпох продлить до {epochs} через --resume нельзя")
     tail = state.get("tail")
+    if tail is not None and epochs != saved:
+        raise SystemExit(f"хвост на {saved} эпох уже идёт, сократить до {epochs} нельзя")
+    # конструкторы планировщиков переписывают в группах lr, initial_lr, max_lr, min_lr и
+    # betas, а load_state_dict планировщика их не возвращает: после сборки группы
+    # восстанавливаются из сохранённого оптимизатора (ревью задачи 3)
     if tail is None:
-        one = torch.optim.lr_scheduler.OneCycleLR(
+        sched = torch.optim.lr_scheduler.OneCycleLR(
             opt,
             max_lr=lr,
             total_steps=state.get("total_steps") or saved * per_epoch,
             pct_start=0.05,
             anneal_strategy="cos",
         )
-        one.load_state_dict(state["sched"])
+        sched.load_state_dict(state["sched"])
+        _restore_groups(opt, state)
         if epochs == saved:
-            return one, None, one.total_steps - 1
-        tail = {"lr": one.get_last_lr()[0], "steps": (epochs - state["epoch"] - 1) * per_epoch}
+            return sched, None, sched.total_steps - 1
+        tail = {"lr": sched.get_last_lr()[0], "steps": (epochs - state["epoch"] - 1) * per_epoch}
         for g in opt.param_groups:
             g["lr"] = g["initial_lr"] = tail["lr"]
         cos = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=tail["steps"])
     else:
-        # конструктор ставит группе lr = initial_lr (начало хвоста), а CosineAnnealing
-        # считает шаг от текущего lr группы: без возврата сохранённого lr шаги после
-        # второго --resume идут не по косинусу (ревью задачи 3)
         cos = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=tail["steps"])
         cos.load_state_dict(state["sched"])
-        for g, last in zip(opt.param_groups, cos.get_last_lr(), strict=True):
-            g["lr"] = last
+        _restore_groups(opt, state)
     return cos, tail, tail["steps"]
+
+
+def _restore_groups(opt, state: dict) -> None:
+    for g, saved in zip(opt.param_groups, state["opt"]["param_groups"], strict=True):
+        for k in ("lr", "betas", "initial_lr", "max_lr", "min_lr"):
+            if k in saved:
+                g[k] = saved[k]
 
 
 def loss_fn(logits: torch.Tensor, target: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
@@ -286,12 +301,21 @@ def main() -> None:
     per_epoch = steps_per_epoch(renders, args.workers, args.batch)
     args.work.mkdir(parents=True, exist_ok=True)
     ckpt = args.work / f"seed{args.seed}.pt"
+    # происхождение запуска до обучения: export ниже перезапишет walls.onnx, и дерево
+    # станет грязным в любом случае (ревью задачи 3)
+    run = {
+        "commit": _git("rev-parse", "--short", "HEAD"),
+        "dirty": bool(_git("status", "--porcelain")),
+        "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16],
+    }
+    runs = [{**run, "from_epoch": 0}]
     start, state = 0, None
     if args.resume and ckpt.exists():
         state = torch.load(ckpt, map_location=device)
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
         start = state["epoch"] + 1
+        runs = [*state.get("runs", []), {**run, "from_epoch": start}]
     sched, tail, limit = make_schedule(opt, args.lr, args.epochs, per_epoch, state)
     total_steps = getattr(sched, "total_steps", None)
     weights = class_weights().to(device)
@@ -327,6 +351,7 @@ def main() -> None:
                 "epochs": args.epochs,
                 "tail": tail,
                 "total_steps": total_steps,
+                "runs": runs,
             },
             ckpt,
         )
@@ -338,25 +363,10 @@ def main() -> None:
     print(f"held-out 500: {final}", flush=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     export(model, args.out)
-    commit = subprocess.run(  # noqa: S603 (git с постоянными аргументами)
-        [shutil.which("git") or "git", "rev-parse", "--short", "HEAD"],
-        capture_output=True,
-        text=True,
-        check=False,
-    ).stdout.strip()
     row = {
         "date": datetime.now(UTC).strftime("%Y-%m-%d %H:%M"),
-        "commit": commit,
-        # дерево могло быть грязным, а скрипт меняться между запусками (ревью задачи 3)
-        "dirty": bool(
-            subprocess.run(  # noqa: S603 (git с постоянными аргументами)
-                [shutil.which("git") or "git", "status", "--porcelain"],
-                capture_output=True,
-                text=True,
-                check=False,
-            ).stdout.strip()
-        ),
-        "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16],
+        "commit": runs[0]["commit"],
+        "runs": runs,  # по запуску: коммит, грязное ли дерево, хэш скрипта, с какой эпохи
         "seed": args.seed,
         "epochs": args.epochs,
         "per_epoch": args.per_epoch,

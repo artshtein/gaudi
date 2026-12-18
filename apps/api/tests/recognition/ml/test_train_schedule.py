@@ -32,6 +32,22 @@ def _run(mod, opt, sched, limit, epochs_from, epochs_to, per_epoch, lrs):
             lrs.append(sched.get_last_lr()[0])
 
 
+def _resume(mod, state, epochs, per):
+    """Как main: оптимизатор из чекпойнта, потом планировщик. Шаг идёт с lr и betas групп,
+    поэтому они должны совпасть с сохранёнными, а не с тем, что поставил конструктор."""
+    opt = _opt()
+    opt.load_state_dict(state["opt"])
+    sched, tail, limit = mod.make_schedule(opt, 1e-3, epochs, per, state)
+    saved = state["opt"]["param_groups"][0]
+    g = opt.param_groups[0]
+    assert g["betas"] == saved["betas"]
+    if tail is None or state.get("tail") is not None:
+        assert g["lr"] == pytest.approx(saved["lr"])
+    else:
+        assert g["lr"] == pytest.approx(tail["lr"])
+    return opt, sched, tail, limit
+
+
 def _state(opt, sched, tail, epoch, epochs):
     return {
         "opt": opt.state_dict(),
@@ -55,17 +71,13 @@ def test_tail_survives_second_resume():
     state = _state(opt, sched, tail, 11, 30)
     lr0 = lrs[-1]
 
-    opt = _opt()
-    opt.load_state_dict(state["opt"])
-    sched, tail, limit = mod.make_schedule(opt, 1e-3, 20, per, state)
+    opt, sched, tail, limit = _resume(mod, state, 20, per)
     assert tail == {"lr": pytest.approx(lr0), "steps": 8 * per}
     tail_lrs: list[float] = []
     _run(mod, opt, sched, limit, 12, 16, per, tail_lrs)
     state = _state(opt, sched, tail, 15, 20)
 
-    opt = _opt()
-    opt.load_state_dict(state["opt"])
-    sched, tail2, limit = mod.make_schedule(opt, 1e-3, 20, per, state)
+    opt, sched, tail2, limit = _resume(mod, state, 20, per)
     assert tail2 == tail
     _run(mod, opt, sched, limit, 16, 20, per, tail_lrs)
 
@@ -86,9 +98,7 @@ def test_resume_same_plan_keeps_onecycle():
     got: list[float] = []
     _run(mod, opt, sched, limit, 0, 3, per, got)
     state = _state(opt, sched, tail, 2, 6)
-    opt = _opt()
-    opt.load_state_dict(state["opt"])
-    sched, tail, limit = mod.make_schedule(opt, 1e-3, 6, per, state)
+    opt, sched, tail, limit = _resume(mod, state, 6, per)
     assert tail is None
     _run(mod, opt, sched, limit, 3, 6, per, got)
     assert got == pytest.approx(ref)
@@ -107,3 +117,16 @@ def test_steps_per_epoch_counts_partial_batches():
     mod = _module()
     assert mod.steps_per_epoch(3000, 8, 16) == 8 * 94
     assert mod.steps_per_epoch(3000, 0, 16) == 750
+
+
+def test_cannot_shorten_running_tail():
+    """Хвост уже идёт на 20 эпох: сокращение до 18 оборвало бы его на lr больше нуля."""
+    mod = _module()
+    per = 10
+    opt = _opt()
+    sched, tail, limit = mod.make_schedule(opt, 1e-3, 30, per, None)
+    _run(mod, opt, sched, limit, 0, 12, per, [])
+    opt, sched, tail, limit = _resume(mod, _state(opt, sched, tail, 11, 30), 20, per)
+    _run(mod, opt, sched, limit, 12, 14, per, [])
+    with pytest.raises(SystemExit):
+        _resume(mod, _state(opt, sched, tail, 13, 20), 18, per)
