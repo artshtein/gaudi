@@ -400,3 +400,24 @@ def test_arc_without_leaf_is_not_door():
     остаётся аркой."""
     found = _openings(lambda d: (_room_gaps(d), _door(d, leaf=False)))
     assert "door" not in [t for t, _ in found]
+
+
+def test_wall_mask_joins_pixel_gaps(monkeypatch):
+    """Перегородку из ячеек штриховки рвут перемычки в 1-2 px (сглаживание при уменьшении
+    300 dpi, raster-09: 0,11 → 0,59): итоговая маска их сшивает, а разрыв шире 4 px
+    (проём) остаётся (R2.1, ревью задачи 1)."""
+    import numpy as np
+    from scipy import ndimage as ndi
+
+    from app.recognition import raster
+
+    bar = np.zeros((600, 800), bool)
+    bar[120:480, 390:400] = True
+    bar[200:202, 390:400] = False  # перемычка 2 px
+    bar[300:301, 390:400] = False  # 1 px
+    bar[400:410, 390:400] = False  # 10 px: проём, не сшивается
+    monkeypatch.setattr(raster, "hatch_mask", lambda img, mm=None: bar.copy())
+    m = raster.wall_mask(Image.new("L", (800, 600), 255))
+    pieces = ndi.label(m[:, 390:400])[1]
+    assert pieces == 2
+    assert m[200:202, 390:400].all() and not m[403:407, 390:400].any()

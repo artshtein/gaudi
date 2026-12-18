@@ -26,6 +26,7 @@ SKEW_MAX_DEG = 3.0  # наклон скана ищется в этих пред�
 SKEW_MIN_DEG = 0.2  # меньше не поворачиваем: шум поиска
 SKEW_SIDE_PX = 1200  # поиск наклона на уменьшенной копии
 # штриховка (задача 3): белые ячейки между штрихами и контуром стены
+MASK_JOIN_PX = 2  # закрытие итоговой маски, около 17 мм при 150 dpi
 HATCH_LIGHT = 235  # граница ячеек: серые штрихи светлее порога тёмного, но ячейку замыкают
 CELL_AREA = (12, 3000)  # площадь ячейки, px: дырки букв меньше, комнаты больше
 CELL_MAX_W = 16  # ширина косой ячейки, px: шаг штриховки монолита
@@ -151,7 +152,10 @@ def wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
     g = img.point(lambda v: 0 if v < t else 255)
     g = g.filter(ImageFilter.MaxFilter(OPEN_PX)).filter(ImageFilter.MinFilter(OPEN_PX))
     g = g.filter(ImageFilter.MinFilter(CLOSE_PX)).filter(ImageFilter.MaxFilter(CLOSE_PX))
-    return (np.asarray(g) < 128) | hatch_mask(img, mm_per_px)
+    m = (np.asarray(g) < 128) | hatch_mask(img, mm_per_px)
+    # перемычки в 1-2 px от сглаживания рвут тонкую перегородку на обрывки, и R1 собирает
+    # из них меньше стен (raster-09, 300 dpi после уменьшения: 0,11 → 0,59; ревью R2.1)
+    return m | ndi.binary_closing(m, structure=np.ones((3, 3), bool), iterations=MASK_JOIN_PX)
 
 
 def _cells(bar: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -251,8 +255,8 @@ def _family(strip: np.ndarray, side: list[np.ndarray]) -> np.ndarray:
 def hatch_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
     """Стены контуром со штриховкой: ячейки штриховки, разращённые до линий вокруг них.
     Пороги в пикселях подобраны под лист A3 около 150 dpi (raster-01): при 100 dpi
-    (raster-07) штриховка не находится, при 210 dpi (raster-08) находится. Подбор
-    плотности по числу ячеек не сработал (D-074 п. 6).
+    (raster-07) штриховка не находится, при 210 dpi (raster-08) и 300 dpi после
+    уменьшения (raster-09) находится. Подбор плотности не сработал (D-074 п. 6, D-075).
     Кусок с меньше чем HATCH_MIN_CELLS ячейками не стена (значок, буква). С известным
     масштабом отбрасывается штриховка зон пола (мокрая зона штрихуется так же, как
     монолит): кусок, больше чем наполовину лежащий в ZONE_NEAR_MM от косой полосы между
