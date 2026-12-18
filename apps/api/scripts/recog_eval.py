@@ -3,6 +3,7 @@
     uv run python scripts/recog_eval.py            # таблица + строка в eval/history.jsonl
     uv run python scripts/recog_eval.py --check    # только сравнить с последней строкой (CI)
     uv run python scripts/recog_eval.py --only vector-01 -v
+    uv run python scripts/recog_eval.py --model -v     # растр маской модели R3, без записи
 
 Набор: tests/recognition/dataset/<id>/{source.pdf, expected.json, meta.yaml}.
 meta.yaml: subset (synthetic | vector), page (с 0), scale (знаменатель 1:N), note.
@@ -17,6 +18,7 @@ meta.yaml: subset (synthetic | vector), page (с 0), scale (знаменател
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -27,6 +29,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.core.config import get_settings
 from app.domain.apartment.model import ApartmentModel
 from app.recognition.dataset import render
 from app.recognition.dataset import source as raster_source
@@ -37,6 +40,7 @@ from app.recognition.metrics import (
     match_rooms,
     scale_error,
     wall_iou,
+    wall_iou_shift,
 )
 from app.recognition.pipeline import Result, recognize_image, recognize_pdf
 from app.recognition.raster import load, straighten, to_prims
@@ -99,6 +103,7 @@ def evaluate(case: Path) -> dict:
         "id": case.name,
         "subset": meta["subset"],
         "wall_iou": round(wall_iou(expected, got), 4),
+        "wall_iou_shift": round(wall_iou_shift(expected, got), 4),
         "door_p": round(dp, 4),
         "door_r": round(dr, 4),
         "window_p": round(wp, 4),
@@ -121,7 +126,7 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
         part = [r for r in rows if r["subset"] == subset]
         out[subset] = {
             k: round(sum(r[k] for r in part) / len(part), 4)
-            for k in (*HIGHER, *LOWER, "confidence", "ms")
+            for k in (*HIGHER, *LOWER, "wall_iou_shift", "confidence", "ms")
         }
         out[subset]["n"] = len(part)
     return out
@@ -168,7 +173,15 @@ def main() -> None:
     )
     ap.add_argument("--only", help="один случай набора")
     ap.add_argument("-v", action="store_true", help="подробно по случаям")
+    ap.add_argument(
+        "--model",
+        action="store_true",
+        help="маска стен растра от модели R3 при выключенной настройке; история не пишется",
+    )
     a = ap.parse_args()
+    if a.model:
+        os.environ["RECOGNITION_MODEL"] = "true"
+        get_settings.cache_clear()
     cases = sorted(p for p in DATASET.iterdir() if (p / "meta.yaml").exists())
     if a.only:
         cases = [c for c in cases if c.name == a.only]
@@ -177,7 +190,7 @@ def main() -> None:
         for r in rows:
             print(json.dumps(r, ensure_ascii=False))
     summary = summarize(rows)
-    cols = ("n", *HIGHER, *LOWER, "confidence", "ms")
+    cols = ("n", *HIGHER, "wall_iou_shift", *LOWER, "confidence", "ms")
     print("subset    " + " ".join(f"{c:>9}" for c in cols))
     for subset, m in summary.items():
         print(f"{subset:<9} " + " ".join(f"{m[c]:>9}" for c in cols))
@@ -194,7 +207,7 @@ def main() -> None:
     if bad:
         print("Регресс больше 1 п.п.:\n  " + "\n  ".join(bad))
     # строку с регрессом не пишем: иначе следующий --check сравнит с уже ухудшенной
-    if not a.check and (not bad or a.accept):
+    if not a.check and not a.model and (not bad or a.accept):
         HISTORY.parent.mkdir(exist_ok=True)
         line = {
             "date": datetime.now(UTC).isoformat(timespec="seconds"),

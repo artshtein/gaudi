@@ -146,7 +146,7 @@
 - Создать: `apps/api/app/recognition/ml/infer.py`
 - Изменить:
   - `app/recognition/raster.py:wall_mask`: при включённой модели маска от неё, иначе классика;
-  - `app/core/config.py`: `recognition_model: bool = True`.
+  - `app/core/config.py`: `recognition_model: bool = False` до задачи 5: с моделью по случаям регресс (D-076).
 - Тест: `apps/api/tests/recognition/ml/test_infer.py`
 
 **Интерфейс:**
@@ -155,15 +155,15 @@
   - `wall_mask` берёт `probs[1] > SEG_WALL_P`, `SEG_WALL_P = 0.5`, затем закрытие `MASK_JOIN_PX`, как у классики.
 - Сессия onnxruntime создаётся один раз на процесс, два потока.
 
-- [ ] Тесты:
+- [x] Тесты (`test_infer.py`, плюс битый файл, выключенный флаг, стык тайлов, мелкие пятна):
   - `test_missing_model_falls_back`: путь к модели подменён на несуществующий, `wall_mask` даёт маску классики;
   - `test_small_and_long_images`: 600×400 и 3000×600 дают маски той же формы;
   - `test_not_a_plan_still_rejected`: `_blob_photo()` из test_raster по-прежнему `NotAPlan`;
   - `test_hatched_room_by_model`: `_hatched_plan()` из test_raster распознаётся в 4 стены;
   - `test_inference_time`: лист 2500×1768 за ≤ 4 с (помечен `slow`, только локально).
-- [ ] В `make recog-eval-linux` замерить время вывода и число пикселей, где маска стен на Mac и Linux различается (ядра onnxruntime на ARM и x86 различаются в последних знаках, а R1 ломается от перемычек в 1-2 px). Записать в D-076.
-- [ ] Реализация. Прогоны `recog_eval --check -v` и `make recog-eval-linux`. Результат сравнить с целями. Регрессы по случаям записать в D-076.
-- [ ] Коммит, базовая линия на чистом коммите.
+- [x] Замерить (`scripts/seg_masks.py`, маски Mac и Linux совпали до пикселя) время вывода и число пикселей, где маска стен на Mac и Linux различается (ядра onnxruntime на ARM и x86 различаются в последних знаках, а R1 ломается от перемычек в 1-2 px). Записать в D-076.
+- [x] Реализация. Фильтр пятен меньше 0,4 м². Растр с моделью 0,697, классика 0,689, по случаям регресс, флаг выключен (D-076). Прогоны `recog_eval --check -v` и `make recog-eval-linux`. Результат сравнить с целями. Регрессы по случаям записать в D-076.
+- [x] Коммит. Базовая линия не менялась: флаг выключен, `--check` и `make recog-eval-linux` зелёные.
 
 ### Задача 5. Подгонка данных под цели
 

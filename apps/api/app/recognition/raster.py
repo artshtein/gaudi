@@ -15,7 +15,9 @@ from scipy import ndimage as ndi
 from shapely.geometry import MultiLineString, Polygon, box
 from shapely.ops import split, unary_union
 
+from app.core.config import get_settings
 from app.recognition.budget import check
+from app.recognition.ml.infer import seg_probs
 from app.recognition.types import Arc, Poly, Prims, Seg
 
 MAX_PX = 2500  # большая сторона после уменьшения: фото с телефона 4000×3000
@@ -23,6 +25,10 @@ DARK_RANGE = (140, 180)  # порог тёмного по Оцу в этих п�
 CLOSE_PX = 5  # закрыть светлые щели внутри заливки
 OPEN_PX = 5  # убрать тонкие линии (размеры, мебель, текст тоньше этого)
 MASK_JOIN_PX = 2  # закрытие итоговой маски стен, около 17 мм при 150 dpi
+SEG_WALL_P = 0.5  # порог вероятности стены у модели сегментации (R3, D-076)
+# пятна маски модели меньше не стены: подписи, значки легенды, углы рамки. Без фильтра
+# одно такое пятно сдвигает начало координат плана (raster-02: 0,21 → 0,78, D-076)
+SEG_MIN_MM2 = 400_000
 SKEW_MAX_DEG = 3.0  # наклон скана ищется в этих пределах
 SKEW_MIN_DEG = 0.2  # меньше не поворачиваем: шум поиска
 SKEW_SIDE_PX = 1200  # поиск наклона на уменьшенной копии
@@ -147,9 +153,36 @@ def straighten(img: Image.Image) -> tuple[Image.Image, float]:
 
 
 def wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
-    """Маска стен: заливки и штриховка. Заливка: сначала открытие (тонкие линии, текст и
-    штрихи букв уходят), потом закрытие (щели внутри заливки). В обратном порядке закрытие
-    сливало буквы подписи в пятно, оно оставалось ложной стеной (raster-03: 0,16 → 0,92)."""
+    """Маска стен. При включённой модели (R3, D-076) это пиксели с вероятностью стены выше
+    SEG_WALL_P, без файла модели или с выключенной `recognition_model` классика."""
+    if get_settings().recognition_model:
+        probs = seg_probs(img)
+        if probs is not None:
+            m = probs[1] > SEG_WALL_P
+            if mm_per_px:
+                m = _drop_small(m, SEG_MIN_MM2 / mm_per_px**2)
+            return m | ndi.binary_closing(
+                m, structure=np.ones((3, 3), bool), iterations=MASK_JOIN_PX
+            )
+    return classic_wall_mask(img, mm_per_px)
+
+
+def _drop_small(m: np.ndarray, min_px: float) -> np.ndarray:
+    """Маска без связных пятен площадью меньше `min_px`."""
+    lab, n = ndi.label(m)
+    if n == 0:
+        return m
+    area = ndi.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1))
+    keep = np.zeros(n + 1, bool)
+    keep[1:] = area >= min_px
+    return keep[lab]
+
+
+def classic_wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
+    """Маска стен без модели: заливки и штриховка. Заливка: сначала открытие (тонкие линии,
+    текст и штрихи букв уходят), потом закрытие (щели внутри заливки). В обратном порядке
+    закрытие сливало буквы подписи в пятно, оно оставалось ложной стеной (raster-03:
+    0,16 → 0,92)."""
     t = otsu(img)
     g = img.point(lambda v: 0 if v < t else 255)
     g = g.filter(ImageFilter.MaxFilter(OPEN_PX)).filter(ImageFilter.MinFilter(OPEN_PX))

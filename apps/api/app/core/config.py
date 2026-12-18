@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     # растр, фото и PDF без векторов распознаются черновиком для инженера (R2.0, D-074);
     # выключение возвращает R0: сразу инженеру без черновика
     recognition_raster: bool = True
+    # маска стен растра от своей модели сегментации (R3, D-076); без walls.onnx классика.
+    # Выключена, пока модель на наборе хуже классики (план R3, задача 5)
+    recognition_model: bool = False
     llm_record: bool = False  # с deepseek пишет ответы в фикстуры replay (make llm-record)
 
     login_ip_limit_per_minute: int = 10

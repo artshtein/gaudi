@@ -1,0 +1,110 @@
+"""Вывод модели сегментации и маска стен от неё (план R3, задача 4)."""
+
+import logging
+import os
+import time
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from app.core.config import get_settings
+from app.recognition import raster
+from app.recognition.ml import infer
+from app.recognition.pipeline import recognize_image
+from tests.recognition.test_raster import MM_PER_PX, _blob_photo, _hatched_plan
+
+
+@pytest.fixture
+def model_on(monkeypatch):
+    monkeypatch.setattr(get_settings(), "recognition_model", True)
+
+
+def _img(data: bytes) -> Image.Image:
+    return raster.load(data)[0]
+
+
+def test_missing_model_falls_back(model_on, monkeypatch, caplog):
+    monkeypatch.setattr(infer, "MODEL_PATH", infer.MODEL_PATH.with_name("missing.onnx"))
+    img = _img(_hatched_plan())
+    with caplog.at_level(logging.WARNING, logger=infer.__name__):
+        assert infer.seg_probs(img) is None
+        m = raster.wall_mask(img, MM_PER_PX)
+    assert np.array_equal(m, raster.classic_wall_mask(img, MM_PER_PX))
+    assert sum("recognition model unavailable" in r.message for r in caplog.records) == 1
+
+
+def test_broken_model_falls_back(model_on, monkeypatch, tmp_path):
+    bad = tmp_path / "walls.onnx"
+    bad.write_bytes(b"not a model")
+    monkeypatch.setattr(infer, "MODEL_PATH", bad)
+    img = _img(_hatched_plan())
+    assert np.array_equal(
+        raster.wall_mask(img, MM_PER_PX), raster.classic_wall_mask(img, MM_PER_PX)
+    )
+
+
+def test_setting_off_is_classic(monkeypatch):
+    monkeypatch.setattr(get_settings(), "recognition_model", False)
+    monkeypatch.setattr(infer, "seg_probs", lambda img: pytest.fail("модель вызвана"))
+    img = _img(_hatched_plan())
+    assert np.array_equal(
+        raster.wall_mask(img, MM_PER_PX), raster.classic_wall_mask(img, MM_PER_PX)
+    )
+
+
+@pytest.mark.parametrize("size", [(600, 400), (3000, 600), (513, 1100)])
+def test_small_and_long_images(size):
+    img = Image.new("L", size, 255)
+    p = infer.seg_probs(img)
+    assert p is not None
+    assert p.shape == (infer.CLASS_COUNT, size[1], size[0])
+    assert p.dtype == np.float32
+    assert np.allclose(p.sum(0), 1, atol=1e-4)
+    assert (p[1] > raster.SEG_WALL_P).mean() < 0.01  # чистый лист без стен
+
+
+def test_tiles_agree_on_seams():
+    """Стык тайлов не даёт ступеньки: сдвиг картинки на полтайла почти не меняет маску."""
+    img = _img(_hatched_plan()).resize((1800, 1400))
+    a = infer.seg_probs(img)[1] > raster.SEG_WALL_P
+    shift = infer.TILE // 2
+    moved = Image.new("L", (img.width + shift, img.height), 255)
+    moved.paste(img, (shift, 0))
+    b = (infer.seg_probs(moved)[1] > raster.SEG_WALL_P)[:, shift:]
+    assert (a != b).mean() < 0.002
+
+
+def test_not_a_plan_still_rejected(model_on):
+    r = recognize_image(_blob_photo())
+    assert r.model is None and [i["code"] for i in r.issues] in (["not_a_plan"], ["too_complex"])
+
+
+def test_hatched_room_by_model(model_on):
+    img = _img(_hatched_plan())
+    m = raster.wall_mask(img, MM_PER_PX)
+    assert m[112, 300] and m[300, 112] and m[487, 300] and m[300, 687]  # четыре наружные
+    assert not m[300, 250]  # пол комнаты
+    r = recognize_image(_hatched_plan(), MM_PER_PX)
+    assert r.model is not None
+    assert sum(1 for w in r.model.walls if 220 <= w.thickness <= 280) >= 4
+
+
+@pytest.mark.skipif(bool(os.environ.get("CI")), reason="время меряется только локально")
+def test_inference_time():
+    img = Image.new("L", (2500, 1768), 255)
+    infer.seg_probs(Image.new("L", (64, 64), 255))  # сессия создана
+    t0 = time.perf_counter()
+    infer.seg_probs(img)
+    assert time.perf_counter() - t0 <= 4.0
+
+
+def test_small_blobs_dropped(model_on, monkeypatch):
+    """Пятно меньше SEG_MIN_MM2 (подпись, значок) не попадает в маску стен."""
+    p = np.zeros((infer.CLASS_COUNT, 400, 400), np.float32)
+    p[0] = 1
+    p[:, 50:350, 50:80] = [[[0]], [[1]], [[0]], [[0]]]  # стена 3000×300 мм при 10 мм/px
+    p[:, 200:240, 200:240] = [[[0]], [[1]], [[0]], [[0]]]  # пятно 400×400 мм
+    monkeypatch.setattr(raster, "seg_probs", lambda img: p)
+    m = raster.wall_mask(Image.new("L", (400, 400), 255), MM_PER_PX)
+    assert m[200, 65] and not m[220, 220]
