@@ -22,6 +22,7 @@ MAX_PX = 2500  # большая сторона после уменьшения: 
 DARK_RANGE = (140, 180)  # порог тёмного по Оцу в этих пределах: лучший на наборе (0,704)
 CLOSE_PX = 5  # закрыть светлые щели внутри заливки
 OPEN_PX = 5  # убрать тонкие линии (размеры, мебель, текст тоньше этого)
+MASK_JOIN_PX = 2  # закрытие итоговой маски стен, около 17 мм при 150 dpi
 SKEW_MAX_DEG = 3.0  # наклон скана ищется в этих пределах
 SKEW_MIN_DEG = 0.2  # меньше не поворачиваем: шум поиска
 SKEW_SIDE_PX = 1200  # поиск наклона на уменьшенной копии
@@ -49,9 +50,11 @@ FRAME_SPAN = 0.8  # рамка листа охватывает не меньше
 FRAME_MAX_PX = 12  # и тоньше этого: линия рамки 1-2 мм
 FRAME_HOLE_SHARE = 0.6  # и пустота внутри не меньше этой доли габарита
 FILL = (0.2, 0.2, 0.2)  # заливка `Poly`: тёмная, как у стен в векторе
-LINE_DARK = 200  # тонкая линия темнее (серые линии рамы окна в обмерах около 150)
+LINE_DARK = 200  # тёмные рамы и линии; светлые ищет второй проход, LINE_PALE
 LINE_MIN_PX = 12  # линия длиннее (окно 300 мм в 1:100 при 150 dpi около 18 px)
 LINE_MAX_W = 4  # и тоньше поперёк оси
+LINE_PALE = 245  # светлые рамы окон (raster-02 до 235, raster-05 233-236)
+LINE_PALE_GAP = 2  # светлая линия не ближе к тёмной, px
 ARC_MIN_PX, ARC_MAX_PX = 15, 400  # радиус дуги двери (500-1300 мм при 1:50-1:100)
 ARC_TRIES = 4000  # троек точек на кусок при подборе окружности
 ARC_WORK = 1_500_000
@@ -151,7 +154,10 @@ def wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
     g = img.point(lambda v: 0 if v < t else 255)
     g = g.filter(ImageFilter.MaxFilter(OPEN_PX)).filter(ImageFilter.MinFilter(OPEN_PX))
     g = g.filter(ImageFilter.MinFilter(CLOSE_PX)).filter(ImageFilter.MaxFilter(CLOSE_PX))
-    return (np.asarray(g) < 128) | hatch_mask(img, mm_per_px)
+    m = (np.asarray(g) < 128) | hatch_mask(img, mm_per_px)
+    # перемычки в 1-2 px от сглаживания рвут тонкую перегородку на обрывки, и R1 собирает
+    # из них меньше стен (raster-09, 300 dpi после уменьшения: 0,11 → 0,59; ревью R2.1)
+    return m | ndi.binary_closing(m, structure=np.ones((3, 3), bool), iterations=MASK_JOIN_PX)
 
 
 def _cells(bar: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -251,8 +257,8 @@ def _family(strip: np.ndarray, side: list[np.ndarray]) -> np.ndarray:
 def hatch_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
     """Стены контуром со штриховкой: ячейки штриховки, разращённые до линий вокруг них.
     Пороги в пикселях подобраны под лист A3 около 150 dpi (raster-01): при 100 dpi
-    (raster-07) штриховка не находится, при 210 dpi (raster-08) находится. Подбор
-    плотности по числу ячеек не сработал (D-074 п. 6).
+    (raster-07) штриховка не находится, при 210 dpi (raster-08) и 300 dpi после
+    уменьшения (raster-09) находится. Подбор плотности не сработал (D-074 п. 6, D-075).
     Кусок с меньше чем HATCH_MIN_CELLS ячейками не стена (значок, буква). С известным
     масштабом отбрасывается штриховка зон пола (мокрая зона штрихуется так же, как
     монолит): кусок, больше чем наполовину лежащий в ZONE_NEAR_MM от косой полосы между
@@ -365,21 +371,12 @@ def mask_polys(mask: np.ndarray) -> list[list[tuple[float, float]]]:
     return out
 
 
-def thin_lines(
-    img: Image.Image, walls: np.ndarray, mm_per_px: float | None = None
-) -> tuple[list[Seg], list[Arc]]:
-    """Тонкие линии вне стен (задача 4). По осям в `Seg`: рама и стекло окна, подоконник,
-    размерные и выносные линии. Открытие отрезком LINE_MIN_PX вдоль оси оставляет линии
-    и убирает буквы; кусок толще LINE_MAX_W поперёк оси не линия. Остальные штрихи,
-    похожие на дугу окружности, в `Arc`: открывание двери."""
-    a = np.asarray(img)
-    ink = (a < LINE_DARK) & ~ndi.binary_dilation(walls, iterations=1)
-    out = []
-    axis = np.zeros(ink.shape, bool)
+def _axis_segs(ink: np.ndarray, out: list[Seg]) -> None:
+    """Линии по осям из `ink` в `out`. Открытие отрезком LINE_MIN_PX
+    вдоль оси оставляет линии и убирает буквы; кусок толще LINE_MAX_W поперёк не линия."""
     for hor in (True, False):
         st = np.ones((1, LINE_MIN_PX) if hor else (LINE_MIN_PX, 1), bool)
         lines = ndi.binary_opening(ink, structure=st)
-        axis |= lines
         lab, _ = ndi.label(lines, structure=np.ones((3, 3), bool))
         for b in ndi.find_objects(lab):
             y0, y1, x0, x1 = b[0].start, b[0].stop, b[1].start, b[1].stop
@@ -392,6 +389,26 @@ def thin_lines(
             else:
                 xc = (x0 + x1 - 1) / 2
                 out.append(Seg((xc, float(y0)), (xc, float(y1 - 1)), float(across), None))
+
+
+def thin_lines(
+    img: Image.Image, walls: np.ndarray, mm_per_px: float | None = None
+) -> tuple[list[Seg], list[Arc]]:
+    """Тонкие линии вне стен (задача 4). По осям в `Seg`: рама и стекло окна, подоконник,
+    размерные и выносные линии. Открытие отрезком LINE_MIN_PX вдоль оси оставляет линии
+    и убирает буквы; кусок толще LINE_MAX_W поперёк оси не линия. Светлые рамы (до
+    LINE_PALE) ищет второй проход вдали от тёмных линий. Остальные штрихи, похожие на
+    дугу окружности, в `Arc`: открывание двери."""
+    a = np.asarray(img)
+    off_walls = ~ndi.binary_dilation(walls, iterations=1)
+    ink = (a < LINE_DARK) & off_walls
+    out: list[Seg] = []
+    _axis_segs(ink, out)
+    # рамы окон в части обмеров светло-серые (raster-02: 200-235). Светлый порог сразу
+    # для всего листа сглаживанием утолщает тёмные рамы за LINE_MAX_W (raster-09 терял
+    # окно), поэтому второй проход берёт только светлые линии вдали от тёмных
+    pale = (a < LINE_PALE) & off_walls & ~ndi.binary_dilation(ink, iterations=LINE_PALE_GAP)
+    _axis_segs(pale, out)
     # дуги открывания в обмерах рисуют тонкой серой линией: порог светлее, чем у рам.
     # Прямые убираются только длинные: у дуги радиусом 70 px почти вертикальный кусок
     # около 24 px, при LINE_MIN_PX он уходил в прямые
@@ -443,11 +460,11 @@ def _merge_arcs(arcs: list[Arc]) -> list[Arc]:
                 break
             gap = (a.start_deg - b.end_deg) % 360
             if gap <= ARC_JOIN_DEG and b_span + gap + a_span <= ARC_SPAN[1]:
-                out[i] = Arc(b.center, (a.radius + b.radius) / 2, b.start_deg, a.end_deg)
+                out[i] = Arc(b.center, (a.radius + b.radius) / 2, b.start_deg, a.end_deg, True)
                 break
             gap = (b.start_deg - a.end_deg) % 360
             if gap <= ARC_JOIN_DEG and b_span + gap + a_span <= ARC_SPAN[1]:
-                out[i] = Arc(b.center, (a.radius + b.radius) / 2, a.start_deg, b.end_deg)
+                out[i] = Arc(b.center, (a.radius + b.radius) / 2, a.start_deg, b.end_deg, True)
                 break
         else:
             out.append(a)
@@ -589,7 +606,8 @@ def _fit_arc(
     # ARC_TOP забивают десятки копий окружности вдоль полотна
     seen: set[tuple[int, int, int]] = set()
     order = []
-    for k in np.argsort(-near.sum(1)):
+    # stable: порядок равных одинаков на всех платформах (D-075 п. 6)
+    for k in np.argsort(-near.sum(1), kind="stable"):
         key = (
             round(cen[k, 0] / ARC_SAME_PX),
             round(cen[k, 1] / ARC_SAME_PX),
@@ -657,7 +675,7 @@ def _arc_on(on: np.ndarray, cx: float, cy: float, rr: float) -> Arc | None:
     if len(on) < ARC_FILL * rr * np.radians(span):
         return None
     start = float(ang[(g + 1) % len(ang)])
-    return Arc((cx, cy), rr, start, (start + span) % 360)
+    return Arc((cx, cy), rr, start, (start + span) % 360, True)
 
 
 def dark_share(mask: np.ndarray) -> float:

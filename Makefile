@@ -3,7 +3,7 @@ COMPOSE := docker compose -f infra/docker-compose.yml
 API := cd apps/api &&
 WEB := cd apps/web &&
 
-.PHONY: help install up down logs dev-api dev-web gen check check-api check-web test-api e2e migrate migration recog-eval llm-record gen-eval
+.PHONY: help install up down logs dev-api dev-web gen check check-api check-web test-api e2e migrate migration recog-eval recog-eval-linux llm-record gen-eval
 
 help:
 	@echo "install   поставить зависимости (uv + pnpm)"
@@ -65,6 +65,10 @@ migration:
 
 recog-eval:
 	$(API) uv run python scripts/recog_eval.py $(ARGS)
+
+# то же --check в Linux amd64, как в CI; перед пушем правок распознавания (нужен Docker)
+recog-eval-linux:
+	apps/api/scripts/recog_eval_linux.sh $(ARGS)
 
 
 llm-record:

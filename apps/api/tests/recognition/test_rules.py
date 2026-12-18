@@ -596,6 +596,21 @@ def test_arc_does_not_move_to_side_wall_end():
     assert not [o for o in ops if o.type in ("door", "balcony_door")]
 
 
+@pytest.mark.parametrize(("fitted", "width"), [(True, 980), (False, 900)])
+def test_fitted_arc_hinge_snaps_to_jamb(fitted, width):
+    """Дуга, подобранная по растру, сдвинута от откоса на 80 мм (центр гуляет от прогона к
+    прогону, raster-01 на CI): край проёма со стороны петли встаёт на торец стены. Дуга из
+    вектора точная, её не двигаем (vector-01: кусок стены у откоса короче проёма)."""
+    walls = [
+        WallCand((0, 1000), (2000, 1000), 200, "fill", 1.0),
+        WallCand((3000, 1000), (5000, 1000), 200, "fill", 1.0),
+    ]
+    arc = Arc((2080 / K, 1000 / K), 900 / K, 0, 90, fitted)
+    ops = detect_openings(Prims(arcs=[arc], page_w=842, page_h=595), walls, SCALE)
+    doors = [o for o in ops if o.type == "door"]
+    assert len(doors) == 1 and doors[0].width == width
+
+
 def test_arc_prefers_wall_with_gap_on_tie():
     """Входная дверь: центр дуги на грани и тонкой стены, и толстой соседней. Дверь идёт
     на ту, где у дуги есть откос, а не на ту, что выше по списку."""

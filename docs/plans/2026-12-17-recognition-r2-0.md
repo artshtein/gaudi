@@ -148,4 +148,4 @@ IoU стен raster-01 0,68 → 0,80. Не находятся окна свет�
 
 - [x] D-074, PROGRESS, `make check` (api 916 passed, web 35), `make recog-eval --check`; e2e в CI на PR.
 - [x] Ревью всей ветки одобрено (срок прогона набора отвязан от боевого, D-074 п. 8).
-- [ ] PR в develop, слияние после завершения всех проверок CI.
+- [x] PR #19 в develop слит после зелёного CI (api, web, e2e).

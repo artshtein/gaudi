@@ -28,6 +28,7 @@ class Arc:
     radius: float
     start_deg: float  # углы в видимых координатах, ось y вниз
     end_deg: float
+    fitted: bool = False  # окружность подобрана по пикселям растра: центр гуляет на px
 
 
 @dataclass(frozen=True)
