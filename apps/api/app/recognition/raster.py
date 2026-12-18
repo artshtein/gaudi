@@ -53,6 +53,8 @@ FILL = (0.2, 0.2, 0.2)  # заливка `Poly`: тёмная, как у сте�
 LINE_DARK = 200  # тонкая линия темнее (серые линии рамы окна в обмерах около 150)
 LINE_MIN_PX = 12  # линия длиннее (окно 300 мм в 1:100 при 150 dpi около 18 px)
 LINE_MAX_W = 4  # и тоньше поперёк оси
+LINE_PALE = 245  # светлые рамы окон (raster-02 до 235, raster-05 233-236)
+LINE_PALE_GAP = 2  # светлая линия не ближе к тёмной, px
 ARC_MIN_PX, ARC_MAX_PX = 15, 400  # радиус дуги двери (500-1300 мм при 1:50-1:100)
 ARC_TRIES = 4000  # троек точек на кусок при подборе окружности
 ARC_WORK = 1_500_000
@@ -369,21 +371,12 @@ def mask_polys(mask: np.ndarray) -> list[list[tuple[float, float]]]:
     return out
 
 
-def thin_lines(
-    img: Image.Image, walls: np.ndarray, mm_per_px: float | None = None
-) -> tuple[list[Seg], list[Arc]]:
-    """Тонкие линии вне стен (задача 4). По осям в `Seg`: рама и стекло окна, подоконник,
-    размерные и выносные линии. Открытие отрезком LINE_MIN_PX вдоль оси оставляет линии
-    и убирает буквы; кусок толще LINE_MAX_W поперёк оси не линия. Остальные штрихи,
-    похожие на дугу окружности, в `Arc`: открывание двери."""
-    a = np.asarray(img)
-    ink = (a < LINE_DARK) & ~ndi.binary_dilation(walls, iterations=1)
-    out = []
-    axis = np.zeros(ink.shape, bool)
+def _axis_segs(ink: np.ndarray, out: list[Seg]) -> None:
+    """Линии по осям из `ink` в `out`. Открытие отрезком LINE_MIN_PX
+    вдоль оси оставляет линии и убирает буквы; кусок толще LINE_MAX_W поперёк не линия."""
     for hor in (True, False):
         st = np.ones((1, LINE_MIN_PX) if hor else (LINE_MIN_PX, 1), bool)
         lines = ndi.binary_opening(ink, structure=st)
-        axis |= lines
         lab, _ = ndi.label(lines, structure=np.ones((3, 3), bool))
         for b in ndi.find_objects(lab):
             y0, y1, x0, x1 = b[0].start, b[0].stop, b[1].start, b[1].stop
@@ -396,6 +389,25 @@ def thin_lines(
             else:
                 xc = (x0 + x1 - 1) / 2
                 out.append(Seg((xc, float(y0)), (xc, float(y1 - 1)), float(across), None))
+
+
+def thin_lines(
+    img: Image.Image, walls: np.ndarray, mm_per_px: float | None = None
+) -> tuple[list[Seg], list[Arc]]:
+    """Тонкие линии вне стен (задача 4). По осям в `Seg`: рама и стекло окна, подоконник,
+    размерные и выносные линии. Открытие отрезком LINE_MIN_PX вдоль оси оставляет линии
+    и убирает буквы; кусок толще LINE_MAX_W поперёк оси не линия. Остальные штрихи,
+    похожие на дугу окружности, в `Arc`: открывание двери."""
+    a = np.asarray(img)
+    off_walls = ~ndi.binary_dilation(walls, iterations=1)
+    ink = (a < LINE_DARK) & off_walls
+    out: list[Seg] = []
+    _axis_segs(ink, out)
+    # рамы окон в части обмеров светло-серые (raster-02: 200-235). Светлый порог сразу
+    # для всего листа сглаживанием утолщает тёмные рамы за LINE_MAX_W (raster-09 терял
+    # окно), поэтому второй проход берёт только светлые линии вдали от тёмных
+    pale = (a < LINE_PALE) & off_walls & ~ndi.binary_dilation(ink, iterations=LINE_PALE_GAP)
+    _axis_segs(pale, out)
     # дуги открывания в обмерах рисуют тонкой серой линией: порог светлее, чем у рам.
     # Прямые убираются только длинные: у дуги радиусом 70 px почти вертикальный кусок
     # около 24 px, при LINE_MIN_PX он уходил в прямые

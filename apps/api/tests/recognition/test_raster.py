@@ -354,9 +354,9 @@ def _room_gaps(d: ImageDraw.ImageDraw) -> None:
     d.rectangle((300, 480, 390, 500), fill=255)
 
 
-def _window(d: ImageDraw.ImageDraw) -> None:
+def _window(d: ImageDraw.ImageDraw, ink: int = 0) -> None:
     for y in (104, 110, 116):  # рама, стекло, подоконник тонкими линиями
-        d.line((300, y, 420, y), fill=0, width=1)
+        d.line((300, y, 420, y), fill=ink, width=1)
 
 
 def _door(d: ImageDraw.ImageDraw, dashed: bool = False, leaf: bool = True) -> None:
@@ -379,6 +379,31 @@ def _openings(draw) -> list:
 
 def test_window_from_thin_lines_in_gap():
     found = _openings(lambda d: (_room_gaps(d), _window(d)))
+    windows = [w for t, w in found if t == "window"]
+    assert len(windows) == 1 and abs(windows[0] - 1200) <= 100
+
+
+def test_window_from_pale_grey_lines():
+    """Рамы окна светло-серые, как в части обмеров (raster-05: 233-236): окно находится
+    вторым проходом по светлым линиям (R2.1, задача 2)."""
+    found = _openings(lambda d: (_room_gaps(d), _window(d, ink=235)))
+    windows = [w for t, w in found if t == "window"]
+    assert len(windows) == 1 and abs(windows[0] - 1200) <= 100
+
+
+def test_dark_frame_with_pale_halo_still_line():
+    """Тёмная рама со светлым ореолом сглаживания (300 dpi после уменьшения) остаётся
+    тонкой линией: ореол не утолщает её за LINE_MAX_W (raster-09 терял окно при общем
+    светлом пороге)."""
+
+    def halo(d: ImageDraw.ImageDraw) -> None:
+        _room_gaps(d)
+        for y in (104, 110, 116):
+            d.line((300, y - 2, 420, y - 2), fill=240, width=2)
+            d.line((300, y + 1, 420, y + 1), fill=240, width=2)
+        _window(d)
+
+    found = _openings(halo)
     windows = [w for t, w in found if t == "window"]
     assert len(windows) == 1 and abs(windows[0] - 1200) <= 100
 
