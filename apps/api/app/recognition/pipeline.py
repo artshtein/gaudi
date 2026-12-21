@@ -9,6 +9,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 
+from app.core.config import get_settings
 from app.domain.apartment.model import ApartmentModel
 from app.recognition.assemble import assemble
 from app.recognition.budget import Overtime, check, limit
@@ -92,7 +93,10 @@ def recognize_image(
     машины CI."""
     clock = _Clock()
     try:
-        with limit(RASTER_BUDGET_S if budget_s is None else budget_s):
+        if budget_s is None:
+            # медленная машина (демо-стенд, D-077) задаёт свой срок настройкой
+            budget_s = get_settings().recognition_raster_budget_s or RASTER_BUDGET_S
+        with limit(budget_s):
             return _image(data, mm_per_px, clock)
     except Overtime:
         log.warning("raster recognition over budget: %s", clock.timings)

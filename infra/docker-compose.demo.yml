@@ -39,9 +39,14 @@ services:
       # все запросы приходят через web с одного адреса: предел входов общий на всех
       LOGIN_IP_LIMIT_PER_MINUTE: 60
       DEV_STAFF_EMAILS: "[]"
+      # CPU сервера медленнее Mac: план набора считается 15-20 с вместо 10
+      RECOGNITION_RASTER_BUDGET_S: 45
       LLM_PROVIDER: ${LLM_PROVIDER:-deepseek}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-    volumes: [storage:/data/storage]
+    # картинки концепций для листов 8-11: генератор берёт их из apps/web/public рядом с packages
+    volumes:
+      - storage:/data/storage
+      - ../apps/web/public/concepts:/apps/web/public/concepts:ro
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
@@ -52,7 +57,10 @@ services:
     build: *api-build
     command: ["python", "-m", "app.workers.worker"]
     environment: *api-env
-    volumes: [storage:/data/storage]
+    # картинки концепций для листов 8-11: генератор берёт их из apps/web/public рядом с packages
+    volumes:
+      - storage:/data/storage
+      - ../apps/web/public/concepts:/apps/web/public/concepts:ro
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
