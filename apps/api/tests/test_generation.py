@@ -258,8 +258,9 @@ def _pages_by_sheet(pdf: bytes) -> dict[int, str]:
 
 
 def test_moodboard_and_collages() -> None:
-    """Листы 8-11: палитра с кодами NCS, материалы, рамки вместо картинок, три коллажа."""
+    """Листы 8-11 без фотографий: палитра с кодами NCS, материалы, рамки, три коллажа."""
     pkg = build_case("demo-2k-54", "family_2kids_cat")
+    pkg["concept"] = {**pkg["concept"], "images": {}}
     r = generate(pkg, LlmClient(NO_LLM))
     pages = _pages_by_sheet(r.pdf)
     assert {8, 9, 10, 11} <= set(pages)

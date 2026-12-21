@@ -23,8 +23,11 @@ def _confirmed_project(c) -> str:
 def test_config_public_shape(client):
     cfg = client.get(f"{API}/brief/config").json()
     assert cfg["version"] == 1 and len(cfg["palette"]) == 24
-    q = next(q for b in cfg["blocks"] for q in b["questions"] if q["id"] == "q_style_like")
-    assert len(q["options"]) == 10
+    images = {s["id"]: s["image"] for s in cfg["styles"]}
+    assert len(images) == 10 and all(images.values())
+    questions = {q["id"]: q for b in cfg["blocks"] for q in b["questions"]}
+    for key in ("q_style_like", "q_style_dislike"):
+        assert {o["id"]: o["image"] for o in questions[key]["options"]} == images
 
 
 def test_brief_flow_statuses_and_profile(client):

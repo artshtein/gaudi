@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react"
 
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 
 /** Число в мм: применяется по Enter или при уходе с поля. */
 export function NumField({
@@ -75,18 +75,13 @@ export function SelectField<T extends string>({
       <Label htmlFor={id} className="text-xs text-muted-foreground">
         {label}
       </Label>
-      <NativeSelect
+      <Select
         id={id}
         value={value}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value as T)}
-      >
-        {entries.map(([k, l]) => (
-          <option key={k} value={k}>
-            {l}
-          </option>
-        ))}
-      </NativeSelect>
+        onValueChange={(next) => onChange(next as T)}
+        items={entries.map(([value, label]) => ({ value, label }))}
+      />
     </div>
   )
 }

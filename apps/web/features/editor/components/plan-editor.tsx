@@ -5,7 +5,7 @@ import { toast } from "sonner"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { errorMessage } from "@/lib/http"
 import { cn } from "@/lib/utils"
 
@@ -30,7 +30,7 @@ const TOOLS: { id: Tool; label: string; key: string; desktopOnly?: boolean }[] =
   { id: "wall", label: "Стена", key: "W", desktopOnly: true },
   { id: "door", label: "Дверь", key: "D", desktopOnly: true },
   { id: "window", label: "Окно", key: "O", desktopOnly: true },
-  { id: "fixed", label: "Стояк, щит…", key: "F", desktopOnly: true },
+  { id: "fixed", label: "Стояки и щиты", key: "F", desktopOnly: true },
 ]
 
 export function PlanEditor({
@@ -40,9 +40,11 @@ export function PlanEditor({
   readOnly,
   footer,
   operator = false,
+  showZoom,
 }: {
   projectId: string
   operator?: boolean
+  showZoom?: boolean
   underlayUrl?: string | null
   recognitionMarks?: string[]
   readOnly?: boolean
@@ -63,7 +65,12 @@ export function PlanEditor({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA" || readOnly)
+      if (
+        t.tagName === "INPUT" ||
+        t.closest('[role="combobox"], [role="listbox"], [role="option"]') ||
+        t.tagName === "TEXTAREA" ||
+        readOnly
+      )
         return
       const s = useEditor.getState()
       const mod = e.ctrlKey || e.metaKey
@@ -149,75 +156,69 @@ export function PlanEditor({
       )}
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Инструменты">
-          {TOOLS.map((t) => (
+          <div data-slot="editor-tools" className="flex items-center gap-1">
+            {TOOLS.map((t) => (
+              <Button
+                key={t.id}
+                size="sm"
+                aria-pressed={tool === t.id}
+                variant={tool === t.id ? "default" : "outline"}
+                className={cn(t.desktopOnly && "hidden md:inline-flex")}
+                onClick={() => st.setTool(t.id)}
+                title={`${t.label} (${t.key})`}
+              >
+                {t.label}
+              </Button>
+            ))}
+            {tool === "wall" && (
+              <Select
+                aria-label="Тип новой стены"
+                className="hidden w-40 md:flex"
+                value={wallKind}
+                onValueChange={(next) => st.set({ wallKind: next as WallKind })}
+                items={Object.entries(WALL_KIND_LABELS).map(([value, label]) => ({ value, label }))}
+              />
+            )}
+            {tool === "fixed" && (
+              <Select
+                aria-label="Что поставить"
+                className="hidden w-60 md:flex"
+                value={fixedType}
+                onValueChange={(next) => st.set({ fixedType: next as FixedType })}
+                items={Object.entries(FIXED_LABELS).map(([value, label]) => ({ value, label }))}
+              />
+            )}
+          </div>
+          <div data-slot="editor-actions" className="ml-auto flex items-center gap-1">
             <Button
-              key={t.id}
               size="sm"
-              variant={tool === t.id ? "default" : "outline"}
-              className={cn(t.desktopOnly && "hidden md:inline-flex")}
-              onClick={() => st.setTool(t.id)}
-              title={`${t.label} (${t.key})`}
+              variant="ghost"
+              disabled={!past}
+              onClick={() => st.undo()}
+              title="Отменить (Ctrl+Z)"
             >
-              {t.label}
+              Отменить
             </Button>
-          ))}
-          {tool === "wall" && (
-            <NativeSelect
-              aria-label="Тип новой стены"
-              className="hidden w-40 md:block"
-              value={wallKind}
-              onChange={(e) => st.set({ wallKind: e.target.value as WallKind })}
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!future}
+              onClick={() => st.redo()}
+              title="Повторить (Ctrl+Shift+Z)"
             >
-              {Object.entries(WALL_KIND_LABELS).map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
-          {tool === "fixed" && (
-            <NativeSelect
-              aria-label="Что поставить"
-              className="hidden w-48 md:block"
-              value={fixedType}
-              onChange={(e) => st.set({ fixedType: e.target.value as FixedType })}
+              Повторить
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="hidden md:inline-flex"
+              disabled={findingRooms}
+              onClick={findRooms}
             >
-              {Object.entries(FIXED_LABELS).map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
-          <span className="mx-1 hidden h-6 w-px bg-border md:block" />
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!past}
-            onClick={() => st.undo()}
-            title="Отменить (Ctrl+Z)"
-          >
-            Отменить
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!future}
-            onClick={() => st.redo()}
-            title="Повторить (Ctrl+Shift+Z)"
-          >
-            Повторить
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="hidden md:inline-flex"
-            disabled={findingRooms}
-            onClick={findRooms}
-          >
-            {findingRooms ? "Ищем…" : "Найти помещения"}
-          </Button>
-          <span className="ml-auto text-xs text-muted-foreground" aria-live="polite">
+              {findingRooms ? "Ищем…" : "Найти помещения"}
+            </Button>
+          </div>
+          <span className="text-xs text-muted-foreground" aria-live="polite">
             {dirty ? "Есть несохранённые изменения" : "Сохранено"}
           </span>
         </div>
@@ -225,9 +226,13 @@ export function PlanEditor({
       <p className="text-xs text-muted-foreground md:hidden">
         На телефоне можно поправить размеры и типы помещений. Рисовать стены удобнее на компьютере.
       </p>
-      <div className="grid gap-3 lg:grid-cols-[1fr_280px]">
-        <div className="h-[60vh] min-h-[360px] overflow-hidden rounded-lg border">
+      <div data-slot="editor-workspace" className="grid gap-3 lg:grid-cols-[1fr_280px]">
+        <div
+          data-slot="editor-paper"
+          className="h-[60vh] min-h-[360px] overflow-hidden rounded-lg border"
+        >
           <EditorCanvas
+            showZoom={showZoom}
             underlayUrl={underlayUrl}
             readOnly={readOnly}
             focus={focus}

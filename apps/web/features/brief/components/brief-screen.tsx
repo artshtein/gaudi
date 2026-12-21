@@ -1,17 +1,18 @@
 "use client"
 
+import { ArrowLeft, ArrowRight } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { Progress } from "@/components/ui/progress"
+import { StepNavigation } from "@/components/step-navigation"
+import step from "@/components/project-step.module.css"
 import { ApiError, errorMessage } from "@/lib/http"
 
 import { context, isAnswered, resolve } from "../logic"
 import { useAnswers, useCompleteBrief } from "../model/hooks"
 import type { Answers, BriefConfig, PlanVars } from "../types"
+import s from "./brief.module.css"
 import { QuestionView } from "./question"
 
 const SUMMARY = "summary"
@@ -61,8 +62,9 @@ export function BriefScreen({
     )
     return b?.id ?? screens[0]
   }
-  const current =
-    search.get("b") && screens.includes(search.get("b")!) ? search.get("b")! : firstOpen()
+  const target = search.get("b")
+  const requested = target === "last" ? screens.at(-1) : target
+  const current = requested && screens.includes(requested) ? requested : firstOpen()
   const i = screens.indexOf(current)
   const block = blocks.find((b) => b.id === current)
   const questions = block ? block.questions.filter((q) => vis.has(q.id)) : []
@@ -102,53 +104,84 @@ export function BriefScreen({
   const d = ctx.derived
   const roomsCount = plan.rooms_count as number | undefined
 
+  const leave = async (href: string) => {
+    if (await flush()) router.push(href)
+    else toast.error("Не получилось сохранить ответы. Проверьте их и попробуйте ещё раз")
+  }
+
   return (
-    <section className="max-w-3xl space-y-6">
-      <div className="space-y-2">
-        <div className="flex items-baseline justify-between gap-2 text-sm text-muted-foreground">
+    <section className={step.step}>
+      <div className={step.intro}>
+        <h2 className={step.title} key={`title-${current}`}>
+          {current === SUMMARY ? "Что мы поняли про вашу квартиру" : block?.title}
+        </h2>
+        <div className={s.stats}>
           <span>
             Раздел {i + 1} из {screens.length}
           </span>
           <span aria-live="polite">
             Ответов {answered} из {visible.length}
-            {status === "saving" ? " · сохраняем" : status === "error" ? " · не сохранилось" : ""}
           </span>
         </div>
-        <Progress value={(answered / Math.max(1, visible.length)) * 100} aria-label="Заполнено" />
-      </div>
-
-      {current === SUMMARY ? (
-        <div className="space-y-4">
-          <h2 className="text-xl font-medium">Что мы поняли про вашу квартиру</h2>
-          <ul className="space-y-1">
-            <li>
-              Живут: {d.people_count} {plural(d.people_count, "человек", "человека", "человек")}
-              {d.kids_count ? `, из них детей: ${d.kids_count}` : ""}
-            </li>
-            <li>Нужно отдельных комнат, включая гостиную: {d.rooms_needed}</li>
-            <li>
-              {roomsCount == null ? "План ещё проверяется" : `Жилых комнат в плане: ${roomsCount}`}
-            </li>
-          </ul>
-          {roomsCount != null && d.rooms_needed > roomsCount && (
-            <Alert>
-              <AlertDescription>
-                Комнат в плане меньше, чем нужно. Это решаемо: зонирование, перегородки,
-                мебель-трансформер. Варианты покажем после анкеты, а пока продолжим.
-              </AlertDescription>
-            </Alert>
-          )}
-          <p className="text-sm text-muted-foreground">
-            Дальше про стиль, потом про быт в каждой комнате.
-          </p>
+        <div
+          className={s.meter}
+          role="progressbar"
+          aria-label="Разделы анкеты"
+          aria-valuenow={i + 1}
+          aria-valuemin={1}
+          aria-valuemax={screens.length}
+        >
+          {screens.map((id, index) => (
+            <span key={id} data-filled={index <= i} />
+          ))}
         </div>
-      ) : (
-        block && (
-          <div className="space-y-8">
-            <h2 className="text-xl font-medium">{block.title}</h2>
-            {questions.map((q) => (
+        <div className={s.save}>
+          <button
+            type="button"
+            className={step.link}
+            disabled={status === "saving" || complete.isPending}
+            onClick={() => leave("/app")}
+          >
+            Сохранить и выйти
+          </button>
+          <span role="status">
+            {status === "saving"
+              ? "Сохраняем…"
+              : status === "error"
+                ? "Не сохранилось"
+                : status === "saved"
+                  ? "Сохранено"
+                  : ""}
+          </span>
+        </div>
+      </div>
+      <div key={current} className={step.body}>
+        {current === SUMMARY ? (
+          <div className={s.summary}>
+            <ul>
+              <li>
+                Живут {d.people_count} {plural(d.people_count, "человек", "человека", "человек")}
+                {d.kids_count ? `, из них детей: ${d.kids_count}` : ""}
+              </li>
+              <li>Нужно отдельных комнат, включая гостиную: {d.rooms_needed}</li>
+              <li>
+                {roomsCount == null
+                  ? "План ещё проверяется"
+                  : `Жилых комнат в плане: ${roomsCount}`}
+              </li>
+            </ul>
+            {roomsCount != null && d.rooms_needed > roomsCount && (
+              <p className={s.warning} role="note">
+                Комнат меньше, чем нужно. После анкеты покажем, где помогут перегородки, зонирование
+                или мебель-трансформер.
+              </p>
+            )}
+            <p>Дальше поговорим о стиле и о том, как вы будете пользоваться каждой комнатой.</p>
+          </div>
+        ) : (
+          questions.map((q) => (
+            <div className={step.item} key={q.id}>
               <QuestionView
-                key={q.id}
                 q={q}
                 cfg={cfg}
                 ctx={ctx}
@@ -156,21 +189,29 @@ export function BriefScreen({
                 onChange={(v) => set(q.id, v)}
                 error={showErrors && missing.includes(q) ? "Ответьте на этот вопрос" : undefined}
               />
-            ))}
-          </div>
-        )
-      )}
-
-      <div className="sticky bottom-0 flex gap-2 border-t bg-background py-3">
-        {i > 0 && (
-          <Button variant="outline" onClick={() => go(screens[i - 1])}>
-            Назад
-          </Button>
+            </div>
+          ))
         )}
-        <Button className="ml-auto" onClick={next} disabled={complete.isPending}>
-          {i < screens.length - 1 ? "Дальше" : complete.isPending ? "Сохраняем…" : "Готово"}
-        </Button>
       </div>
+      <StepNavigation
+        current={2}
+        back={
+          <button
+            type="button"
+
+            disabled={complete.isPending || (i === 0 && status === "saving")}
+            onClick={() => (i > 0 ? go(screens[i - 1]) : leave(`/app/p/${projectId}/plan/review`))}
+          >
+            <ArrowLeft size={17} aria-hidden /> Назад
+          </button>
+        }
+        next={
+          <button type="button" onClick={next} disabled={complete.isPending}>
+            {i < screens.length - 1 ? "Дальше" : complete.isPending ? "Сохраняем…" : "Готово"}
+            <ArrowRight size={19} aria-hidden />
+          </button>
+        }
+      />
     </section>
   )
 }

@@ -1,15 +1,15 @@
 "use client"
 
+import { ArrowRight } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { use, useState } from "react"
 
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { useManualPlan, useMeasurerRequest, usePlan } from "@/features/plan/model/hooks"
 import { errorMessage } from "@/lib/http"
+
+import frame from "../choice.module.css"
+import { PlanLink, PlanNext } from "../plan-link"
+import s from "./measure.module.css"
 
 const GUIDE = [
   [
@@ -48,115 +48,114 @@ export default function NoPlanPage({ params }: { params: Promise<{ id: string }>
   const [form, setForm] = useState({ phone: "", address: "", preferred_time: "", comment: "" })
 
   return (
-    <section className="grid gap-6 lg:grid-cols-2">
-      <div className="space-y-4">
-        <h2 className="text-xl font-medium">Как обмерить квартиру самому</h2>
-        <ol className="space-y-3">
-          {GUIDE.map(([t, d], i) => (
-            <li key={t} className="text-sm">
-              <span className="font-medium">
-                {i + 1}. {t}.
-              </span>{" "}
-              <span className="text-muted-foreground">{d}</span>
-            </li>
-          ))}
-        </ol>
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => router.push(`/app/p/${id}/plan/upload`)}>
+    <section className={frame.choice}>
+      <div className={frame.copy}>
+        <h2>Как обмерить квартиру самому</h2>
+        <details className={s.guide}>
+          <summary>Пошаговая инструкция</summary>
+          <ol>
+            {GUIDE.map(([title, text]) => (
+              <li key={title}>
+                <strong>{title}</strong>
+                {text}
+              </li>
+            ))}
+          </ol>
+        </details>
+        <div className={s.actions}>
+          <PlanLink className={frame.link} href={`/app/p/${id}/plan/upload`}>
             Загрузить фото схемы
-          </Button>
-          <Button
-            variant="outline"
+          </PlanLink>
+          <button
+            type="button"
+            className={frame.link}
             disabled={manual.isPending}
             onClick={() =>
               manual.mutate(false, { onSuccess: () => router.push(`/app/p/${id}/plan/review`) })
             }
           >
             Нарисовать план самому
-          </Button>
+          </button>
         </div>
+        {manual.error && <p role="alert">{errorMessage(manual.error)}</p>}
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Вызвать обмерщика</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {plan.data?.measurer_request || req.isSuccess ? (
-            <Alert>
-              <AlertDescription>
-                Заявка принята. Мы позвоним, чтобы договориться о времени. Пока можно заполнить
-                анкету.
-                <Button
-                  className="mt-3"
-                  size="sm"
-                  onClick={() => router.push(`/app/p/${id}/brief`)}
-                >
-                  Перейти к анкете
-                </Button>
-              </AlertDescription>
-            </Alert>
-          ) : (
-            <form
-              className="space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                req.mutate({
-                  phone: form.phone,
-                  address: form.address,
-                  preferred_time: form.preferred_time || null,
-                  comment: form.comment || null,
-                })
-              }}
-            >
-              <div className="space-y-1">
-                <Label htmlFor="phone">Телефон</Label>
-                <Input
-                  id="phone"
-                  type="tel"
-                  autoComplete="tel"
-                  required
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="address">Адрес квартиры</Label>
-                <Input
-                  id="address"
-                  required
-                  value={form.address}
-                  onChange={(e) => setForm({ ...form, address: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="time">Когда удобно</Label>
-                <Input
-                  id="time"
-                  placeholder="Например, будни после 18:00"
-                  value={form.preferred_time}
-                  onChange={(e) => setForm({ ...form, preferred_time: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="comment">Комментарий</Label>
-                <Input
-                  id="comment"
-                  value={form.comment}
-                  onChange={(e) => setForm({ ...form, comment: e.target.value })}
-                />
-              </div>
-              {req.error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{errorMessage(req.error)}</AlertDescription>
-                </Alert>
-              )}
-              <Button type="submit" disabled={req.isPending}>
-                Отправить заявку
-              </Button>
-            </form>
-          )}
-        </CardContent>
-      </Card>
+      <div className={frame.panel}>
+        <h3 className={s.title}>Вызвать обмерщика</h3>
+        {plan.data?.measurer_request || req.isSuccess ? (
+          <div className={s.sent} role="status">
+            <p>
+              Заявка принята. Мы позвоним, чтобы договориться о времени. Пока можно заполнить
+              анкету.
+            </p>
+            <PlanNext>
+              <button
+                type="button"
+
+                onClick={() => router.push(`/app/p/${id}/brief`)}
+              >
+                Перейти к анкете
+                <ArrowRight size={19} aria-hidden />
+              </button>
+            </PlanNext>
+          </div>
+        ) : (
+          <form
+            className={`${frame.fields} ${s.form}`}
+            onSubmit={(e) => {
+              e.preventDefault()
+              req.mutate({
+                phone: form.phone,
+                address: form.address,
+                preferred_time: form.preferred_time || null,
+                comment: form.comment || null,
+              })
+            }}
+          >
+            <div>
+              <label htmlFor="phone">Телефон</label>
+              <input
+                id="phone"
+                type="tel"
+                autoComplete="tel"
+                required
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="address">Адрес квартиры</label>
+              <input
+                id="address"
+                required
+                value={form.address}
+                onChange={(e) => setForm({ ...form, address: e.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="time">Когда удобно</label>
+              <input
+                id="time"
+                placeholder="Например, будни после 18:00"
+                value={form.preferred_time}
+                onChange={(e) => setForm({ ...form, preferred_time: e.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="comment">Комментарий</label>
+              <input
+                id="comment"
+                value={form.comment}
+                onChange={(e) => setForm({ ...form, comment: e.target.value })}
+              />
+            </div>
+
+            {req.error && <p role="alert">{errorMessage(req.error)}</p>}
+            <button className={frame.action} type="submit" disabled={req.isPending}>
+              {req.isPending ? "Отправляем…" : "Отправить заявку"}
+            </button>
+          </form>
+        )}
+      </div>
     </section>
   )
 }
