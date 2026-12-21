@@ -12,7 +12,8 @@ def _default_packages() -> Path:
     return parents[4] / "packages" if len(parents) > 4 else Path("/packages")
 
 
-LOCAL_STORAGE_ENVS = ("dev", "test", "e2e")
+# demo: стенд для показа на одной машине без S3 (D-077), не прод с клиентами
+LOCAL_STORAGE_ENVS = ("dev", "test", "e2e", "demo")
 
 
 class Settings(BaseSettings):

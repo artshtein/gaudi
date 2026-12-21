@@ -50,7 +50,7 @@ export default function OrderReview({ params }: { params: Promise<{ id: string }
       </div>
       <JobState view={v} />
       {v.design ? (
-        <DesignReview view={v} design={v.design} />
+        <DesignReview orderId={id} view={v} design={v.design} />
       ) : (
         !BUSY.includes(v.order_status) && (
           <EmptyState title="Версий пока нет" text="Запустите генерацию, чтобы получить проект." />
@@ -100,7 +100,7 @@ function Regenerate({ orderId, view }: { orderId: string; view: View }) {
   )
 }
 
-function DesignReview({ view, design }: { view: View; design: Design }) {
+function DesignReview({ orderId, view, design }: { orderId: string; view: View; design: Design }) {
   const patch = usePatchDesign(view.order_id, design.version)
   const approve = useApproveDesign(view.order_id, design.version)
   const [note, setNote] = useState(design.note)
@@ -132,6 +132,9 @@ function DesignReview({ view, design }: { view: View; design: Design }) {
             Открыть PDF
           </a>
         )}
+        <Link href={`/admin/orders/${orderId}/3d?version=${design.version}`} className={s.action}>
+          3D-вид
+        </Link>
       </div>
 
       {design.previews.length > 0 ? (

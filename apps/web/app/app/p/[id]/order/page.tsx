@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowLeft, Check, Clock3, Download, Maximize2, Plus, X } from "lucide-react"
+import { ArrowLeft, Box, Check, Clock3, Download, Maximize2, Plus, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { use, useEffect, useRef, useState } from "react"
@@ -108,6 +108,9 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
                 <a href={order.pdf_url} download className={gallery.choose}>
                   <Download size={19} aria-hidden /> Скачать проект (PDF)
                 </a>
+                <Link href={`/app/p/${id}/3d`} className={s.view3d}>
+                  <Box size={19} aria-hidden /> Квартира в 3D
+                </Link>
               </>
             ) : (
               <p>

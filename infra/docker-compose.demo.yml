@@ -1,0 +1,73 @@
+# Демо-стенд для показа (D-077): одна машина, без S3, файлы на диске API.
+# Запуск на сервере: infra/deploy-demo.sh (с Mac) или
+#   docker compose -f infra/docker-compose.demo.yml --env-file ../.env up -d --build
+# В ../.env (рядом с папкой исходников, не в git): POSTGRES_PASSWORD, JWT_SECRET, DEEPSEEK_API_KEY.
+# Наружу смотрит только web на 127.0.0.1:${WEB_PORT}, его публикует Tailscale Funnel.
+name: gaudi-demo
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gaudi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD в .env}
+      POSTGRES_DB: gaudi
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gaudi"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  api:
+    build: &api-build
+      context: ../apps/api
+      additional_contexts:
+        packages: ../packages
+    environment: &api-env
+      ENV: demo
+      DATABASE_URL: postgresql+psycopg://gaudi:${POSTGRES_PASSWORD}@postgres:5432/gaudi
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_DIR: /data/storage
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET в .env}
+      COOKIE_SECURE: "true"
+      # все запросы приходят через web с одного адреса: предел входов общий на всех
+      LOGIN_IP_LIMIT_PER_MINUTE: 60
+      DEV_STAFF_EMAILS: "[]"
+      LLM_PROVIDER: ${LLM_PROVIDER:-deepseek}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    volumes: [storage:/data/storage]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    restart: unless-stopped
+
+  # распознавание и генерация PDF; файлы пишет в тот же том, что читает API
+  worker:
+    build: *api-build
+    command: ["python", "-m", "app.workers.worker"]
+    environment: *api-env
+    volumes: [storage:/data/storage]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    ports: ["127.0.0.1:${WEB_PORT:-3200}:3000"]
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  storage:
