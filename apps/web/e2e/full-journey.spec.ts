@@ -192,6 +192,10 @@ test("сквозной путь: заказ, проверка в админке,
   expect(file.status()).toBe(200)
   expect(file.headers()["content-type"]).toBe("application/pdf")
   expect((await file.body()).subarray(0, 4).toString()).toBe("%PDF")
+  await expect(page.getByRole("link", { name: "Квартира в 3D" })).toHaveAttribute(
+    "href",
+    `/app/p/${projectId}/3d`,
+  )
   await shot(page, "client-delivered", testInfo.project.name)
   await page.getByRole("link", { name: "К моим проектам" }).click()
   await expect(page.getByText("Проект готов", { exact: true })).toBeVisible()
