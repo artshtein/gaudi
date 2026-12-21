@@ -1,16 +1,17 @@
 "use client"
 
-import { Minus, Plus } from "lucide-react"
+import { Check, Minus, Plus } from "lucide-react"
 import { useId } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
 import { AUTO, pickPairs, visibleOptions, visibleRows, type Derived } from "../logic"
 import type { BriefConfig, Option, Person, Question } from "../types"
 import { Choice } from "./choice"
+import s from "./question.module.css"
 
 type Props = {
   q: Question
@@ -21,8 +22,7 @@ type Props = {
   error?: string
 }
 
-const grid = (images?: boolean) =>
-  cn("grid gap-2", images ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" : "sm:grid-cols-2")
+const grid = (images?: boolean) => (images ? s.imageGrid : s.grid)
 
 function Single({ q, value, onChange, ctx }: Props) {
   const opts = visibleOptions(q, ctx)
@@ -98,11 +98,7 @@ function Palette({ q, value, onChange }: Props) {
   const cur = Array.isArray(value) ? (value as string[]) : []
   const full = cur.length >= (q.limit ?? 5)
   return (
-    <div
-      role="group"
-      aria-labelledby={`${q.id}-t`}
-      className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8"
-    >
+    <div role="group" aria-labelledby={`${q.id}-t`} className={s.palette}>
       {(q.options ?? []).map((o) => {
         const on = cur.includes(o.id)
         return (
@@ -114,17 +110,11 @@ function Palette({ q, value, onChange }: Props) {
             aria-label={o.label}
             disabled={full && !on}
             onClick={() => onChange(on ? cur.filter((x) => x !== o.id) : [...cur, o.id])}
-            className={cn(
-              "flex flex-col items-center gap-1 rounded-lg p-1 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-              on && "ring-2 ring-primary",
-              full && !on && "opacity-40",
-            )}
           >
-            <span
-              className="aspect-square w-full rounded-md border"
-              style={{ background: o.hex }}
-            />
-            <span className="truncate">{o.label}</span>
+            <span className={s.color} style={{ background: o.hex }}>
+              {on && <Check size={16} aria-hidden />}
+            </span>
+            {o.label}
           </button>
         )
       })}
@@ -133,9 +123,10 @@ function Palette({ q, value, onChange }: Props) {
 }
 
 function Scale({ q, value, onChange }: Props) {
+  const images = q.images && q.options?.map((option) => option.image)
   return (
-    <div className="space-y-1">
-      <div role="radiogroup" aria-labelledby={`${q.id}-t`} className="flex gap-2">
+    <div className={cn(s.scale, images && s.visualScale)}>
+      <div role="radiogroup" aria-labelledby={`${q.id}-t`}>
         {[1, 2, 3, 4, 5].map((n) => (
           <Button
             key={n}
@@ -143,15 +134,18 @@ function Scale({ q, value, onChange }: Props) {
             role="radio"
             aria-checked={value === n}
             aria-label={`${n} из 5`}
-            variant={value === n ? "default" : "outline"}
-            className="size-11"
+            className={s.control}
             onClick={() => onChange(n)}
           >
+            {images && images[n - 1] && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={images[n - 1] ?? undefined} alt="" className={s.picture} />
+            )}
             {n}
           </Button>
         ))}
       </div>
-      <div className="flex max-w-[15.5rem] justify-between text-xs text-muted-foreground">
+      <div className={s.range}>
         <span>{q.min_label}</span>
         <span>{q.max_label}</span>
       </div>
@@ -168,16 +162,15 @@ function People({ value, onChange }: Props) {
   const upd = (i: number, patch: Partial<Person>) =>
     onChange(list.map((p, k) => (k === i ? { ...p, ...patch } : p)))
   return (
-    <div className="space-y-3">
-      <ul className="space-y-2">
+    <div>
+      <ul>
         {list.map((p, i) => (
-          <li key={i} className="flex flex-wrap items-end gap-2 rounded-lg border p-2">
-            <span className="min-w-28 self-center font-medium">{ROLE_LABEL[p.role]}</span>
-            <label className="space-y-1 text-xs text-muted-foreground" htmlFor={`${id}-age-${i}`}>
+          <li key={i} className={s.person}>
+            <span className={s.role}>{ROLE_LABEL[p.role]}</span>
+            <label className={s.detail} htmlFor={`${id}-age-${i}`}>
               Возраст
               <Input
                 id={`${id}-age-${i}`}
-                className="w-20"
                 inputMode="numeric"
                 value={p.age ?? ""}
                 onChange={(e) => {
@@ -187,25 +180,27 @@ function People({ value, onChange }: Props) {
               />
             </label>
             {p.role === "child" && (
-              <label className="space-y-1 text-xs text-muted-foreground" htmlFor={`${id}-g-${i}`}>
-                Пол
-                <NativeSelect
+              <div className={s.detail}>
+                <label className="block" htmlFor={`${id}-g-${i}`}>
+                  Пол
+                </label>
+                <Select
                   id={`${id}-g-${i}`}
-                  className="w-32"
                   value={p.gender ?? ""}
-                  onChange={(e) => upd(i, { gender: (e.target.value || null) as Person["gender"] })}
-                >
-                  <option value="">Не важно</option>
-                  <option value="f">Девочка</option>
-                  <option value="m">Мальчик</option>
-                </NativeSelect>
-              </label>
+                  onValueChange={(value) => upd(i, { gender: (value || null) as Person["gender"] })}
+                  items={[
+                    { value: "", label: "Не важно" },
+                    { value: "f", label: "Девочка" },
+                    { value: "m", label: "Мальчик" },
+                  ]}
+                />
+              </div>
             )}
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="ml-auto"
+              className={s.remove}
               aria-label={`Убрать: ${ROLE_LABEL[p.role]}`}
               onClick={() => onChange(list.filter((_, k) => k !== i))}
             >
@@ -219,8 +214,7 @@ function People({ value, onChange }: Props) {
           <Button
             key={role}
             type="button"
-            variant="outline"
-            size="sm"
+            className={s.control}
             disabled={list.length >= 12}
             onClick={() => onChange([...list, role === "child" ? { role, age: null } : { role }])}
           >
@@ -236,17 +230,11 @@ function Rooms({ q, value, onChange, ctx }: Props) {
   const rows = visibleRows(q, ctx)
   const cur = { ...ctx.derived.rooms, ...((value as Record<string, string> | undefined) ?? {}) }
   return (
-    <div className="space-y-2">
+    <div className={s.rooms}>
       {rows.map((r) => (
-        <div key={r.id} className="grid items-center gap-2 sm:grid-cols-[12rem_1fr]">
-          <span id={`${q.id}-${r.id}`} className="text-sm font-medium">
-            {r.label}
-          </span>
-          <div
-            role="radiogroup"
-            aria-labelledby={`${q.id}-${r.id}`}
-            className="grid grid-cols-3 gap-1.5"
-          >
+        <div key={r.id} className={s.row}>
+          <span id={`${q.id}-${r.id}`}>{r.label}</span>
+          <div role="radiogroup" aria-labelledby={`${q.id}-${r.id}`}>
             {(q.values ?? []).map((v) => (
               <Choice
                 key={v.id}
@@ -270,12 +258,7 @@ function Pairs({ q, value, onChange, ctx, cfg }: Props) {
   return (
     <div className="space-y-3">
       {pairs.map((pair, i) => (
-        <div
-          key={i}
-          role="radiogroup"
-          aria-label={`Пара ${i + 1}`}
-          className="grid grid-cols-2 gap-2 sm:max-w-xl"
-        >
+        <div key={i} role="radiogroup" aria-label={`Пара ${i + 1}`} className={s.pair}>
           {pair.map((s) => (
             <Choice
               key={s}
@@ -307,9 +290,9 @@ function Text({ q, value, onChange }: Props) {
         maxLength={max}
         rows={5}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-input bg-transparent p-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        className={s.text}
       />
-      <p className="text-right text-xs text-muted-foreground">
+      <p className={s.count}>
         {v.length} / {max}
       </p>
     </div>
@@ -334,29 +317,25 @@ export function QuestionView(props: Props) {
   const hasAutoOption = (q.options ?? []).some((o) => o.id === AUTO)
   const canAuto = !q.required && !hasAutoOption && q.type !== "text" && q.type !== "people"
   return (
-    <fieldset className="space-y-3" data-question={q.id}>
-      <legend id={`${q.id}-t`} className="text-base font-medium">
+    <fieldset className={s.question} data-question={q.id}>
+      <legend id={`${q.id}-t`} className={s.title}>
         {q.text}
-        {q.required && <span className="text-muted-foreground"> *</span>}
+        {q.required && <span> *</span>}
       </legend>
-      {q.hint && <p className="-mt-1 text-sm text-muted-foreground">{q.hint}</p>}
-      <R {...props} value={value === AUTO ? undefined : value} />
+      {q.hint && <p className={s.hint}>{q.hint}</p>}
+      <R {...props} value={value === AUTO && !hasAutoOption ? undefined : value} />
       {canAuto && (
         <button
           type="button"
           aria-pressed={value === AUTO}
           onClick={() => onChange(value === AUTO ? undefined : AUTO)}
-          className={cn(
-            "rounded-full border px-3 py-1 text-sm",
-            value === AUTO
-              ? "border-primary bg-primary/5"
-              : "text-muted-foreground hover:bg-muted/60",
-          )}
+          className={cn(s.control, s.auto)}
         >
+          {value === AUTO && <Check size={15} aria-hidden />}
           На усмотрение дизайнера
         </button>
       )}
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && <p className={s.error}>{error}</p>}
     </fieldset>
   )
 }

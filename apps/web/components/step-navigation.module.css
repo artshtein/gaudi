@@ -1,0 +1,131 @@
+.navigation {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 15;
+  display: grid;
+  grid-template-rows: 1fr 54px;
+  height: var(--step-nav-height);
+  padding: 0 var(--edge) env(safe-area-inset-bottom, 0px);
+  color: var(--ink);
+  background: linear-gradient(110deg, #5f4230c9, #37251ae8);
+  backdrop-filter: blur(26px);
+  box-shadow: inset 0 1px var(--line);
+}
+.navigation[data-step-nav="immersive"] {
+  position: relative;
+  z-index: auto;
+  inset: auto;
+  width: 100%;
+  flex: none;
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.controls,
+.back > :is(button, a),
+.next :is(button, a) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.controls {
+  justify-content: space-between;
+  min-width: 0;
+}
+.back {
+  flex-shrink: 0;
+}
+.back > :is(button, a) {
+  font-size: clamp(13px, 1vw, 17px);
+  min-height: 44px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: #fff8;
+  text-underline-offset: 0.48em;
+}
+.back > :is(button, a):hover {
+  text-decoration-color: currentColor;
+}
+.next {
+  min-width: 0;
+}
+.next :is(button, a) {
+  min-width: min(184px, 100%);
+  max-width: 100%;
+  min-height: 54px;
+  border-radius: 60px;
+  justify-content: center;
+  padding: 12px 26px;
+  text-align: center;
+  line-height: 1.35;
+  font-size: clamp(14px, 1vw, 18px);
+  font-weight: 510;
+  letter-spacing: -0.02em;
+  color: #2b1f18;
+  background: linear-gradient(145deg, #fffef7ae, #fffcf242 56%, #fffaf58a), #fff6e8df;
+  box-shadow:
+    inset 0 2px 7px #fffc,
+    inset 0 -2px 7px #fff6,
+    0 5px 16px #1109042b;
+  cursor: pointer;
+}
+.next :is(button, a):hover {
+  background-color: #fff9f0;
+}
+.navigation button:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+.navigation svg {
+  flex: none;
+}
+.progress {
+  composes: progress from "../app/app/p/[id]/plan/choice.module.css";
+  margin-top: 0;
+  align-self: stretch;
+}
+.progress li {
+  padding-top: 10px;
+}
+@media (max-width: 900px) {
+  .navigation {
+    grid-template-rows: 1fr 42px;
+  }
+  .controls {
+    gap: 8px;
+  }
+  .next :is(button, a) {
+    min-height: 46px;
+    min-width: min(136px, 100%);
+    padding: 8px 16px;
+    font-size: 13px;
+    gap: 9px;
+  }
+  .back > :is(button, a) {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .progress li {
+    padding-top: 8px;
+  }
+}
+@media (max-width: 400px) {
+  .next :is(button, a) {
+    font-size: 12px;
+    padding-inline: 12px;
+  }
+}
+@media (max-height: 519px) {
+  .navigation {
+    grid-template-rows: 1fr 25px;
+  }
+  .next :is(button, a) {
+    min-height: 42px;
+    padding-block: 6px;
+    font-size: 12px;
+  }
+  .progress li {
+    padding-top: 3px;
+    font-size: 10px;
+  }
+}

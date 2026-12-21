@@ -3,43 +3,53 @@
   "styles": [
     {
       "id": "minimal",
-      "label": "Минимализм"
+      "label": "Минимализм",
+      "image": "/brief/styles/minimal.webp"
     },
     {
       "id": "scandi",
-      "label": "Скандинавский"
+      "label": "Скандинавский",
+      "image": "/brief/styles/scandi.webp"
     },
     {
       "id": "japandi",
-      "label": "Джапанди"
+      "label": "Джапанди",
+      "image": "/brief/styles/japandi.webp"
     },
     {
       "id": "modern",
-      "label": "Современный"
+      "label": "Современный",
+      "image": "/brief/styles/modern.webp"
     },
     {
       "id": "neoclassic",
-      "label": "Неоклассика"
+      "label": "Неоклассика",
+      "image": "/brief/styles/neoclassic.webp"
     },
     {
       "id": "classic",
-      "label": "Классика"
+      "label": "Классика",
+      "image": "/brief/styles/classic.webp"
     },
     {
       "id": "loft",
-      "label": "Лофт"
+      "label": "Лофт",
+      "image": "/brief/styles/loft.webp"
     },
     {
       "id": "eco",
-      "label": "Эко"
+      "label": "Эко",
+      "image": "/brief/styles/eco.webp"
     },
     {
       "id": "boho",
-      "label": "Бохо"
+      "label": "Бохо",
+      "image": "/brief/styles/boho.webp"
     },
     {
       "id": "artdeco",
-      "label": "Ар-деко"
+      "label": "Ар-деко",
+      "image": "/brief/styles/artdeco.webp"
     }
   ],
   "style_pairs": [
@@ -212,23 +222,23 @@
           "options": [
             {
               "id": "no_finish",
-              "label": "Без отделки, бетон",
-              "image": null
+              "image": "/brief/finish/concrete.webp",
+              "label": "Без отделки, бетон"
             },
             {
               "id": "white_box",
-              "label": "White box, предчистовая отделка",
-              "image": null
+              "image": "/brief/finish/white-box.webp",
+              "label": "White box, предчистовая отделка"
             },
             {
               "id": "developer",
-              "label": "С отделкой от застройщика",
-              "image": null
+              "image": "/brief/finish/developer.webp",
+              "label": "С отделкой от застройщика"
             },
             {
               "id": "secondary",
-              "label": "Вторичка, ремонт под замену",
-              "image": null
+              "image": "/brief/finish/secondary.webp",
+              "label": "Вторичка, ремонт под замену"
             }
           ],
           "maps_to": "object.finish_state"
@@ -414,27 +424,27 @@
               "id": "none",
               "label": "Нет",
               "exclusive": true,
-              "image": null
+              "image": "/brief/q_pets/none.webp"
             },
             {
               "id": "cat",
               "label": "Кошка",
-              "image": null
+              "image": "/brief/q_pets/cat.webp"
             },
             {
               "id": "small_dog",
               "label": "Маленькая собака",
-              "image": null
+              "image": "/brief/q_pets/small_dog.webp"
             },
             {
               "id": "big_dog",
               "label": "Крупная собака",
-              "image": null
+              "image": "/brief/q_pets/big_dog.webp"
             },
             {
               "id": "other",
               "label": "Другое: птица, грызун, аквариум",
-              "image": null
+              "image": "/brief/q_pets/other.webp"
             }
           ],
           "default": [],
@@ -664,52 +674,52 @@
             {
               "id": "reading",
               "label": "Чтение",
-              "image": null
+              "image": "/brief/q_hobbies/reading.webp"
             },
             {
               "id": "cooking",
               "label": "Готовка",
-              "image": null
+              "image": "/brief/q_hobbies/cooking.webp"
             },
             {
               "id": "sport",
               "label": "Спорт",
-              "image": null
+              "image": "/brief/q_hobbies/sport.webp"
             },
             {
               "id": "music",
               "label": "Музыка, инструмент",
-              "image": null
+              "image": "/brief/q_hobbies/music.webp"
             },
             {
               "id": "crafts",
               "label": "Рисование, рукоделие",
-              "image": null
+              "image": "/brief/q_hobbies/crafts.webp"
             },
             {
               "id": "videogames",
               "label": "Видеоигры",
-              "image": null
+              "image": "/brief/q_hobbies/videogames.webp"
             },
             {
               "id": "boardgames",
               "label": "Настольные игры",
-              "image": null
+              "image": "/brief/q_hobbies/boardgames.webp"
             },
             {
               "id": "plants",
               "label": "Растения",
-              "image": null
+              "image": "/brief/q_hobbies/plants.webp"
             },
             {
               "id": "collections",
               "label": "Коллекции",
-              "image": null
+              "image": "/brief/q_hobbies/collections.webp"
             },
             {
               "id": "movies",
               "label": "Кино",
-              "image": null
+              "image": "/brief/q_hobbies/movies.webp"
             }
           ],
           "default": [],
@@ -724,27 +734,27 @@
             {
               "id": "mat",
               "label": "Коврик, йога",
-              "image": null
+              "image": "/brief/q_sport/mat.webp"
             },
             {
               "id": "dumbbells",
               "label": "Гантели",
-              "image": null
+              "image": "/brief/q_sport/dumbbells.webp"
             },
             {
               "id": "pullup",
               "label": "Турник",
-              "image": null
+              "image": "/brief/q_sport/pullup.webp"
             },
             {
               "id": "cardio",
               "label": "Беговая дорожка или велотренажёр",
-              "image": null
+              "image": "/brief/q_sport/cardio.webp"
             },
             {
               "id": "wall_bars",
               "label": "Шведская стенка",
-              "image": null
+              "image": "/brief/q_sport/wall_bars.webp"
             }
           ],
           "default": [
@@ -778,27 +788,27 @@
             {
               "id": "room",
               "label": "Отдельная комната",
-              "image": null
+              "image": "/brief/q_privacy_place/room.webp"
             },
             {
               "id": "armchair_window",
               "label": "Кресло у окна",
-              "image": null
+              "image": "/brief/q_privacy_place/armchair_window.webp"
             },
             {
               "id": "bedroom_corner",
               "label": "Уголок в спальне",
-              "image": null
+              "image": "/brief/q_privacy_place/bedroom_corner.webp"
             },
             {
               "id": "balcony",
               "label": "Место на балконе или лоджии",
-              "image": null
+              "image": "/brief/q_privacy_place/balcony.webp"
             },
             {
               "id": "auto",
               "label": "На усмотрение дизайнера",
-              "image": null
+              "image": "/brief/designer.webp"
             }
           ],
           "default": "auto",
@@ -919,22 +929,22 @@
             {
               "id": "separate",
               "label": "Отдельная",
-              "image": null
+              "image": "/brief/q_kitchen_type/separate.webp"
             },
             {
               "id": "kitchen_living",
               "label": "Объединённая с гостиной",
-              "image": null
+              "image": "/brief/q_kitchen_type/kitchen_living.webp"
             },
             {
               "id": "as_plan",
               "label": "Как в плане",
-              "image": null
+              "image": "/brief/q_kitchen_type/as_plan.webp"
             },
             {
               "id": "auto",
               "label": "На усмотрение дизайнера",
-              "image": null
+              "image": "/brief/designer.webp"
             }
           ],
           "default": "as_plan",
@@ -1030,52 +1040,52 @@
             {
               "id": "minimal",
               "label": "Минимализм",
-              "image": null
+              "image": "/brief/styles/minimal.webp"
             },
             {
               "id": "scandi",
               "label": "Скандинавский",
-              "image": null
+              "image": "/brief/styles/scandi.webp"
             },
             {
               "id": "japandi",
               "label": "Джапанди",
-              "image": null
+              "image": "/brief/styles/japandi.webp"
             },
             {
               "id": "modern",
               "label": "Современный",
-              "image": null
+              "image": "/brief/styles/modern.webp"
             },
             {
               "id": "neoclassic",
               "label": "Неоклассика",
-              "image": null
+              "image": "/brief/styles/neoclassic.webp"
             },
             {
               "id": "classic",
               "label": "Классика",
-              "image": null
+              "image": "/brief/styles/classic.webp"
             },
             {
               "id": "loft",
               "label": "Лофт",
-              "image": null
+              "image": "/brief/styles/loft.webp"
             },
             {
               "id": "eco",
               "label": "Эко",
-              "image": null
+              "image": "/brief/styles/eco.webp"
             },
             {
               "id": "boho",
               "label": "Бохо",
-              "image": null
+              "image": "/brief/styles/boho.webp"
             },
             {
               "id": "artdeco",
               "label": "Ар-деко",
-              "image": null
+              "image": "/brief/styles/artdeco.webp"
             }
           ]
         },
@@ -1090,52 +1100,52 @@
             {
               "id": "minimal",
               "label": "Минимализм",
-              "image": null
+              "image": "/brief/styles/minimal.webp"
             },
             {
               "id": "scandi",
               "label": "Скандинавский",
-              "image": null
+              "image": "/brief/styles/scandi.webp"
             },
             {
               "id": "japandi",
               "label": "Джапанди",
-              "image": null
+              "image": "/brief/styles/japandi.webp"
             },
             {
               "id": "modern",
               "label": "Современный",
-              "image": null
+              "image": "/brief/styles/modern.webp"
             },
             {
               "id": "neoclassic",
               "label": "Неоклассика",
-              "image": null
+              "image": "/brief/styles/neoclassic.webp"
             },
             {
               "id": "classic",
               "label": "Классика",
-              "image": null
+              "image": "/brief/styles/classic.webp"
             },
             {
               "id": "loft",
               "label": "Лофт",
-              "image": null
+              "image": "/brief/styles/loft.webp"
             },
             {
               "id": "eco",
               "label": "Эко",
-              "image": null
+              "image": "/brief/styles/eco.webp"
             },
             {
               "id": "boho",
               "label": "Бохо",
-              "image": null
+              "image": "/brief/styles/boho.webp"
             },
             {
               "id": "artdeco",
               "label": "Ар-деко",
-              "image": null
+              "image": "/brief/styles/artdeco.webp"
             }
           ]
         },
@@ -1156,22 +1166,22 @@
             {
               "id": "light",
               "label": "Светлый",
-              "image": null
+              "image": "/brief/q_light_dark/light.webp"
             },
             {
               "id": "medium",
               "label": "Средний",
-              "image": null
+              "image": "/brief/q_light_dark/medium.webp"
             },
             {
               "id": "dark",
               "label": "Тёмный",
-              "image": null
+              "image": "/brief/q_light_dark/dark.webp"
             },
             {
               "id": "contrast",
               "label": "Контрастный",
-              "image": null
+              "image": "/brief/q_light_dark/contrast.webp"
             }
           ],
           "default": "light",
@@ -1181,6 +1191,33 @@
           "id": "q_detail",
           "type": "scale",
           "images": true,
+          "options": [
+            {
+              "id": "1",
+              "label": "1",
+              "image": "/brief/q_detail/1.webp"
+            },
+            {
+              "id": "2",
+              "label": "2",
+              "image": "/brief/q_detail/2.webp"
+            },
+            {
+              "id": "3",
+              "label": "3",
+              "image": "/brief/q_detail/3.webp"
+            },
+            {
+              "id": "4",
+              "label": "4",
+              "image": "/brief/q_detail/4.webp"
+            },
+            {
+              "id": "5",
+              "label": "5",
+              "image": "/brief/q_detail/5.webp"
+            }
+          ],
           "text": "Минимализм или детали?",
           "min_label": "Пусто и чисто",
           "max_label": "Много вещей, декора, картин",
@@ -1455,17 +1492,17 @@
             {
               "id": "none",
               "label": "Не нужны",
-              "image": null
+              "image": "/brief/q_accents/none.webp"
             },
             {
               "id": "some",
               "label": "Немного: текстиль, картина",
-              "image": null
+              "image": "/brief/q_accents/some.webp"
             },
             {
               "id": "bold",
               "label": "Смело: цветная стена, мебель",
-              "image": null
+              "image": "/brief/q_accents/bold.webp"
             }
           ],
           "default": "some",
@@ -1480,42 +1517,42 @@
             {
               "id": "light_wood",
               "label": "Светлое дерево",
-              "image": null
+              "image": "/brief/q_materials/light_wood.webp"
             },
             {
               "id": "dark_wood",
               "label": "Тёмное дерево",
-              "image": null
+              "image": "/brief/q_materials/dark_wood.webp"
             },
             {
               "id": "stone",
               "label": "Камень, мрамор",
-              "image": null
+              "image": "/brief/q_materials/stone.webp"
             },
             {
               "id": "metal",
               "label": "Металл",
-              "image": null
+              "image": "/brief/q_materials/metal.webp"
             },
             {
               "id": "glass",
               "label": "Стекло",
-              "image": null
+              "image": "/brief/q_materials/glass.webp"
             },
             {
               "id": "concrete",
               "label": "Бетон, микроцемент",
-              "image": null
+              "image": "/brief/q_materials/concrete.webp"
             },
             {
               "id": "rattan_linen",
               "label": "Ротанг, лён",
-              "image": null
+              "image": "/brief/q_materials/rattan_linen.webp"
             },
             {
               "id": "ceramics",
               "label": "Керамика",
-              "image": null
+              "image": "/brief/q_materials/ceramics.webp"
             }
           ],
           "default": [],
@@ -1530,22 +1567,22 @@
             {
               "id": "paint",
               "label": "Краска",
-              "image": null
+              "image": "/brief/q_walls/paint.webp"
             },
             {
               "id": "wallpaper",
               "label": "Обои",
-              "image": null
+              "image": "/brief/q_walls/wallpaper.webp"
             },
             {
               "id": "plaster",
               "label": "Декоративная штукатурка",
-              "image": null
+              "image": "/brief/q_walls/plaster.webp"
             },
             {
               "id": "panels",
               "label": "Панели, рейки",
-              "image": null
+              "image": "/brief/q_walls/panels.webp"
             }
           ],
           "default": [],
@@ -1560,27 +1597,27 @@
             {
               "id": "laminate",
               "label": "Ламинат",
-              "image": null
+              "image": "/brief/q_floor/laminate.webp"
             },
             {
               "id": "engineered_wood",
               "label": "Инженерная доска, паркет",
-              "image": null
+              "image": "/brief/q_floor/engineered_wood.webp"
             },
             {
               "id": "lvt",
               "label": "Кварцвинил",
-              "image": null
+              "image": "/brief/q_floor/lvt.webp"
             },
             {
               "id": "tile",
               "label": "Плитка",
-              "image": null
+              "image": "/brief/q_floor/tile.webp"
             },
             {
               "id": "auto",
               "label": "На усмотрение дизайнера",
-              "image": null
+              "image": "/brief/designer.webp"
             }
           ],
           "default": "auto",
@@ -1595,22 +1632,22 @@
             {
               "id": "stretch_matte",
               "label": "Натяжной матовый",
-              "image": null
+              "image": "/brief/q_ceiling/stretch_matte.webp"
             },
             {
               "id": "painted",
               "label": "Окрашенный, ровный",
-              "image": null
+              "image": "/brief/q_ceiling/painted.webp"
             },
             {
               "id": "drywall_lit",
               "label": "Гипсокартон с подсветкой",
-              "image": null
+              "image": "/brief/q_ceiling/drywall_lit.webp"
             },
             {
               "id": "auto",
               "label": "На усмотрение дизайнера",
-              "image": null
+              "image": "/brief/designer.webp"
             }
           ],
           "default": "stretch_matte",
@@ -1625,27 +1662,27 @@
             {
               "id": "hidden_niche",
               "label": "Скрытая ниша для штор в потолке",
-              "image": null
+              "image": "/brief/q_curtains/hidden_niche.webp"
             },
             {
               "id": "wall_rod",
               "label": "Карниз на стене",
-              "image": null
+              "image": "/brief/q_curtains/wall_rod.webp"
             },
             {
               "id": "electric",
               "label": "Электрокарниз",
-              "image": null
+              "image": "/brief/q_curtains/electric.webp"
             },
             {
               "id": "roller",
               "label": "Рулонные шторы на створках",
-              "image": null
+              "image": "/brief/q_curtains/roller.webp"
             },
             {
               "id": "none",
               "label": "Без штор",
-              "image": null
+              "image": "/brief/q_curtains/none.webp"
             }
           ],
           "default": "hidden_niche",
@@ -1666,17 +1703,17 @@
             {
               "id": "small",
               "label": "Мало: до 6 вещей и 10 пар",
-              "image": null
+              "image": "/brief/q_hall_storage/small.webp"
             },
             {
               "id": "medium",
               "label": "Средне: 6-12 вещей, 10-20 пар",
-              "image": null
+              "image": "/brief/q_hall_storage/medium.webp"
             },
             {
               "id": "large",
               "label": "Много",
-              "image": null
+              "image": "/brief/q_hall_storage/large.webp"
             }
           ],
           "default_if": {
@@ -1713,32 +1750,32 @@
             {
               "id": "seat",
               "label": "Сесть и обуться",
-              "image": null
+              "image": "/brief/q_hall_extra/seat.webp"
             },
             {
               "id": "mirror",
               "label": "Зеркало в полный рост",
-              "image": null
+              "image": "/brief/q_hall_extra/mirror.webp"
             },
             {
               "id": "keys",
               "label": "Место для ключей и мелочей",
-              "image": null
+              "image": "/brief/q_hall_extra/keys.webp"
             },
             {
               "id": "stroller",
               "label": "Коляска",
-              "image": null
+              "image": "/brief/q_hall_extra/stroller.webp"
             },
             {
               "id": "scooter",
               "label": "Самокат или велосипед",
-              "image": null
+              "image": "/brief/q_hall_extra/scooter.webp"
             },
             {
               "id": "shoe_dryer",
               "label": "Сушилка для обуви",
-              "image": null
+              "image": "/brief/q_hall_extra/shoe_dryer.webp"
             }
           ],
           "default": [
@@ -1813,42 +1850,42 @@
             {
               "id": "fridge",
               "label": "Холодильник обычный",
-              "image": null
+              "image": "/brief/q_appliances/fridge.webp"
             },
             {
               "id": "fridge_sbs",
               "label": "Холодильник side-by-side",
-              "image": null
+              "image": "/brief/q_appliances/fridge_sbs.webp"
             },
             {
               "id": "fridge_builtin",
               "label": "Встроенный холодильник",
-              "image": null
+              "image": "/brief/q_appliances/fridge_builtin.webp"
             },
             {
               "id": "dw45",
               "label": "Посудомойка 45 см",
-              "image": null
+              "image": "/brief/q_appliances/dw45.webp"
             },
             {
               "id": "dw60",
               "label": "Посудомойка 60 см",
-              "image": null
+              "image": "/brief/q_appliances/dw60.webp"
             },
             {
               "id": "oven",
               "label": "Духовой шкаф",
-              "image": null
+              "image": "/brief/q_appliances/oven.webp"
             },
             {
               "id": "microwave_builtin",
               "label": "Встроенная микроволновка",
-              "image": null
+              "image": "/brief/q_appliances/microwave_builtin.webp"
             },
             {
               "id": "washer_kitchen",
               "label": "Стиральная машина на кухне",
-              "image": null
+              "image": "/brief/q_appliances/washer_kitchen.webp"
             }
           ],
           "default": [
@@ -1896,42 +1933,42 @@
             {
               "id": "kettle",
               "label": "Чайник",
-              "image": null
+              "image": "/brief/q_small_appliances/kettle.webp"
             },
             {
               "id": "coffee",
               "label": "Кофемашина",
-              "image": null
+              "image": "/brief/q_small_appliances/coffee.webp"
             },
             {
               "id": "multicooker",
               "label": "Мультиварка",
-              "image": null
+              "image": "/brief/q_small_appliances/multicooker.webp"
             },
             {
               "id": "airfryer",
               "label": "Аэрогриль",
-              "image": null
+              "image": "/brief/q_small_appliances/airfryer.webp"
             },
             {
               "id": "toaster",
               "label": "Тостер",
-              "image": null
+              "image": "/brief/q_small_appliances/toaster.webp"
             },
             {
               "id": "blender",
               "label": "Блендер",
-              "image": null
+              "image": "/brief/q_small_appliances/blender.webp"
             },
             {
               "id": "breadmaker",
               "label": "Хлебопечка",
-              "image": null
+              "image": "/brief/q_small_appliances/breadmaker.webp"
             },
             {
               "id": "water_filter",
               "label": "Фильтр для воды под мойкой",
-              "image": null
+              "image": "/brief/q_small_appliances/water_filter.webp"
             }
           ],
           "default": [
@@ -1981,17 +2018,17 @@
             {
               "id": "yes",
               "label": "Да",
-              "image": null
+              "image": "/brief/q_island/yes.webp"
             },
             {
               "id": "if_fits",
               "label": "Если поместится",
-              "image": null
+              "image": "/brief/q_island/if_fits.webp"
             },
             {
               "id": "no",
               "label": "Нет",
-              "image": null
+              "image": "/brief/q_island/no.webp"
             }
           ],
           "default": "if_fits",
@@ -2014,17 +2051,17 @@
             {
               "id": "closed",
               "label": "Всё закрыто фасадами",
-              "image": null
+              "image": "/brief/q_kitchen_storage/closed.webp"
             },
             {
               "id": "some",
               "label": "Немного открытых полок",
-              "image": null
+              "image": "/brief/q_kitchen_storage/some.webp"
             },
             {
               "id": "many",
               "label": "Много открытых полок",
-              "image": null
+              "image": "/brief/q_kitchen_storage/many.webp"
             }
           ],
           "default": "some",
@@ -2107,22 +2144,22 @@
             {
               "id": "tv55",
               "label": "Телевизор до 55\"",
-              "image": null
+              "image": "/brief/q_screen/tv55.webp"
             },
             {
               "id": "tv65",
               "label": "Телевизор 65\" и больше",
-              "image": null
+              "image": "/brief/q_screen/tv65.webp"
             },
             {
               "id": "projector",
               "label": "Проектор",
-              "image": null
+              "image": "/brief/q_screen/projector.webp"
             },
             {
               "id": "none",
               "label": "Ничего",
-              "image": null
+              "image": "/brief/q_screen/none.webp"
             }
           ],
           "default": "tv55",
@@ -2171,30 +2208,30 @@
               "id": "140",
               "label": "140 см",
               "value": 1400,
-              "image": null
+              "image": "/brief/q_bed/140.webp"
             },
             {
               "id": "160",
               "label": "160 см",
               "value": 1600,
-              "image": null
+              "image": "/brief/q_bed/160.webp"
             },
             {
               "id": "180",
               "label": "180 см",
               "value": 1800,
-              "image": null
+              "image": "/brief/q_bed/180.webp"
             },
             {
               "id": "200",
               "label": "200 см",
               "value": 2000,
-              "image": null
+              "image": "/brief/q_bed/200.webp"
             },
             {
               "id": "auto",
               "label": "На усмотрение дизайнера",
-              "image": null
+              "image": "/brief/designer.webp"
             }
           ],
           "default_if": {
@@ -2222,17 +2259,17 @@
             {
               "id": "both",
               "label": "С двух сторон, две тумбы",
-              "image": null
+              "image": "/brief/q_bed_access/both.webp"
             },
             {
               "id": "one_side",
               "label": "С одной стороны",
-              "image": null
+              "image": "/brief/q_bed_access/one_side.webp"
             },
             {
               "id": "auto",
               "label": "На усмотрение дизайнера",
-              "image": null
+              "image": "/brief/designer.webp"
             }
           ],
           "default_if": {
@@ -2281,22 +2318,22 @@
             {
               "id": "tv",
               "label": "Телевизор",
-              "image": null
+              "image": "/brief/q_bedroom_extra/tv.webp"
             },
             {
               "id": "vanity",
               "label": "Туалетный столик",
-              "image": null
+              "image": "/brief/q_bedroom_extra/vanity.webp"
             },
             {
               "id": "blackout",
               "label": "Блэкаут-шторы, полная темнота",
-              "image": null
+              "image": "/brief/q_bedroom_extra/blackout.webp"
             },
             {
               "id": "armchair",
               "label": "Кресло для чтения",
-              "image": null
+              "image": "/brief/q_bedroom_extra/armchair.webp"
             }
           ],
           "default": [
@@ -2348,7 +2385,7 @@
             {
               "id": "play",
               "label": "Игровая зона",
-              "image": null
+              "image": "/brief/q_kids_zones/play.webp"
             },
             {
               "id": "desk",
@@ -2361,22 +2398,22 @@
                   5
                 ]
               },
-              "image": null
+              "image": "/brief/q_kids_zones/desk.webp"
             },
             {
               "id": "sport",
               "label": "Спортивный уголок",
-              "image": null
+              "image": "/brief/q_kids_zones/sport.webp"
             },
             {
               "id": "creative",
               "label": "Творчество",
-              "image": null
+              "image": "/brief/q_kids_zones/creative.webp"
             },
             {
               "id": "guest",
               "label": "Место для гостей ребёнка",
-              "image": null
+              "image": "/brief/q_kids_zones/guest.webp"
             }
           ],
           "default_if": {
@@ -2474,7 +2511,7 @@
             {
               "id": "regular",
               "label": "Обычная",
-              "image": null
+              "image": "/brief/q_kids_bed/regular.webp"
             },
             {
               "id": "bunk",
@@ -2487,17 +2524,17 @@
                   2
                 ]
               },
-              "image": null
+              "image": "/brief/q_kids_bed/bunk.webp"
             },
             {
               "id": "loft",
               "label": "Кровать-чердак",
-              "image": null
+              "image": "/brief/q_kids_bed/loft.webp"
             },
             {
               "id": "auto",
               "label": "На усмотрение дизайнера",
-              "image": null
+              "image": "/brief/designer.webp"
             }
           ],
           "default": "auto",
@@ -2518,16 +2555,17 @@
             {
               "id": "bath",
               "label": "Ванна",
-              "image": null
+              "image": "/brief/q_bath/bath.webp"
             },
             {
               "id": "shower",
               "label": "Душ",
-              "image": null
+              "image": "/brief/q_bath/shower.webp"
             },
             {
               "id": "both",
               "label": "И то и другое",
+              "image": "/brief/q_bath/both.webp",
               "show_if": {
                 "or": [
                   {
@@ -2547,13 +2585,12 @@
                     ]
                   }
                 ]
-              },
-              "image": null
+              }
             },
             {
               "id": "auto",
               "label": "На усмотрение дизайнера",
-              "image": null
+              "image": "/brief/designer.webp"
             }
           ],
           "default": "auto",
@@ -2569,13 +2606,13 @@
               "id": "one",
               "label": "Одна",
               "value": 1,
-              "image": null
+              "image": "/brief/q_sink/one.webp"
             },
             {
               "id": "two",
               "label": "Две",
               "value": 2,
-              "image": null
+              "image": "/brief/q_sink/two.webp"
             }
           ],
           "default": "one",
@@ -2598,17 +2635,17 @@
             {
               "id": "wall_hung",
               "label": "Подвесной",
-              "image": null
+              "image": "/brief/q_toilet/wall_hung.webp"
             },
             {
               "id": "floor",
               "label": "Напольный",
-              "image": null
+              "image": "/brief/q_toilet/floor.webp"
             },
             {
               "id": "auto",
               "label": "На усмотрение дизайнера",
-              "image": null
+              "image": "/brief/designer.webp"
             }
           ],
           "default": "wall_hung",
@@ -2671,27 +2708,27 @@
             {
               "id": "dryer",
               "label": "Сушильная машина",
-              "image": null
+              "image": "/brief/q_drying/dryer.webp"
             },
             {
               "id": "washer_dryer_column",
               "label": "Колонна: стиральная и сушильная машины",
-              "image": null
+              "image": "/brief/q_drying/washer_dryer_column.webp"
             },
             {
               "id": "floor_rack",
               "label": "Напольная сушилка",
-              "image": null
+              "image": "/brief/q_drying/floor_rack.webp"
             },
             {
               "id": "balcony",
               "label": "На балконе",
-              "image": null
+              "image": "/brief/q_drying/balcony.webp"
             },
             {
               "id": "ceiling_rack",
               "label": "Потолочная сушилка",
-              "image": null
+              "image": "/brief/q_drying/ceiling_rack.webp"
             }
           ],
           "default": "floor_rack",
@@ -2739,17 +2776,17 @@
             {
               "id": "few",
               "label": "Немного, хватает одного шкафа",
-              "image": null
+              "image": "/brief/q_clothes/few.webp"
             },
             {
               "id": "medium",
               "label": "Средне",
-              "image": null
+              "image": "/brief/q_clothes/medium.webp"
             },
             {
               "id": "many",
               "label": "Много, нужна гардеробная",
-              "image": null
+              "image": "/brief/q_clothes/many.webp"
             }
           ],
           "default": "medium",
@@ -2764,57 +2801,57 @@
             {
               "id": "suitcases",
               "label": "Чемоданы",
-              "image": null
+              "image": "/brief/q_store_items/suitcases.webp"
             },
             {
               "id": "seasonal",
               "label": "Сезонные вещи",
-              "image": null
+              "image": "/brief/q_store_items/seasonal.webp"
             },
             {
               "id": "sport",
               "label": "Спортинвентарь",
-              "image": null
+              "image": "/brief/q_store_items/sport.webp"
             },
             {
               "id": "bike",
               "label": "Велосипед",
-              "image": null
+              "image": "/brief/q_store_items/bike.webp"
             },
             {
               "id": "xmas",
               "label": "Ёлка и украшения",
-              "image": null
+              "image": "/brief/q_store_items/xmas.webp"
             },
             {
               "id": "tools",
               "label": "Инструменты",
-              "image": null
+              "image": "/brief/q_store_items/tools.webp"
             },
             {
               "id": "ironing_board",
               "label": "Гладильная доска",
-              "image": null
+              "image": "/brief/q_store_items/ironing_board.webp"
             },
             {
               "id": "vacuum",
               "label": "Пылесос",
-              "image": null
+              "image": "/brief/q_store_items/vacuum.webp"
             },
             {
               "id": "documents_safe",
               "label": "Документы, сейф",
-              "image": null
+              "image": "/brief/q_store_items/documents_safe.webp"
             },
             {
               "id": "chemicals",
               "label": "Запасы бытовой химии",
-              "image": null
+              "image": "/brief/q_store_items/chemicals.webp"
             },
             {
               "id": "books",
               "label": "Много книг",
-              "image": null
+              "image": "/brief/q_store_items/books.webp"
             }
           ],
           "default": [
@@ -2854,17 +2891,17 @@
             {
               "id": "builtin",
               "label": "Встроенные до потолка",
-              "image": null
+              "image": "/brief/q_builtin/builtin.webp"
             },
             {
               "id": "freestanding",
               "label": "Отдельно стоящие",
-              "image": null
+              "image": "/brief/q_builtin/freestanding.webp"
             },
             {
               "id": "auto",
               "label": "На усмотрение дизайнера",
-              "image": null
+              "image": "/brief/designer.webp"
             }
           ],
           "default": "auto",
@@ -2924,17 +2961,17 @@
             {
               "id": "bright",
               "label": "Яркий",
-              "image": null
+              "image": "/brief/q_light_level/bright.webp"
             },
             {
               "id": "dim",
               "label": "Приглушённый",
-              "image": null
+              "image": "/brief/q_light_level/dim.webp"
             },
             {
               "id": "mixed",
               "label": "Разный по ситуации",
-              "image": null
+              "image": "/brief/q_light_level/mixed.webp"
             }
           ],
           "default": "mixed",
@@ -2953,7 +2990,7 @@
                 "rest": 2700,
                 "work": 3000
               },
-              "image": null
+              "image": "/brief/q_light_temp/warm.webp"
             },
             {
               "id": "neutral",
@@ -2962,7 +2999,7 @@
                 "rest": 4000,
                 "work": 4000
               },
-              "image": null
+              "image": "/brief/q_light_temp/neutral.webp"
             },
             {
               "id": "mixed",
@@ -2971,7 +3008,7 @@
                 "rest": 2700,
                 "work": 4000
               },
-              "image": null
+              "image": "/brief/q_light_temp/mixed.webp"
             }
           ],
           "default": "mixed",
@@ -2986,28 +3023,28 @@
             {
               "id": "chandeliers",
               "label": "Люстры и подвесы",
-              "image": null
+              "image": "/brief/q_ceiling_light/chandeliers.webp"
             },
             {
               "id": "spots",
               "label": "Точечные светильники",
-              "image": null
+              "image": "/brief/q_ceiling_light/spots.webp"
             },
             {
               "id": "tracks",
               "label": "Трековые системы",
-              "image": null
+              "image": "/brief/q_ceiling_light/tracks.webp"
             },
             {
               "id": "hidden",
               "label": "Скрытая подсветка",
-              "image": null
+              "image": "/brief/q_ceiling_light/hidden.webp"
             },
             {
               "id": "lamps_only",
               "label": "Без верхнего света, только лампы",
               "exclusive": true,
-              "image": null
+              "image": "/brief/q_ceiling_light/lamps_only.webp"
             }
           ],
           "default": [],
@@ -3085,27 +3122,27 @@
             {
               "id": "bed",
               "label": "У кровати",
-              "image": null
+              "image": "/brief/q_charging/bed.webp"
             },
             {
               "id": "kitchen",
               "label": "На кухне",
-              "image": null
+              "image": "/brief/q_charging/kitchen.webp"
             },
             {
               "id": "hall",
               "label": "В прихожей",
-              "image": null
+              "image": "/brief/q_charging/hall.webp"
             },
             {
               "id": "sofa",
               "label": "У дивана",
-              "image": null
+              "image": "/brief/q_charging/sofa.webp"
             },
             {
               "id": "desk",
               "label": "На рабочем месте",
-              "image": null
+              "image": "/brief/q_charging/desk.webp"
             }
           ],
           "default": [
@@ -3144,37 +3181,37 @@
             {
               "id": "console",
               "label": "Игровая приставка",
-              "image": null
+              "image": "/brief/q_devices/console.webp"
             },
             {
               "id": "pc",
               "label": "Компьютер",
-              "image": null
+              "image": "/brief/q_devices/pc.webp"
             },
             {
               "id": "humidifier",
               "label": "Увлажнитель или очиститель",
-              "image": null
+              "image": "/brief/q_devices/humidifier.webp"
             },
             {
               "id": "curtain_motors",
               "label": "Электрокарнизы",
-              "image": null
+              "image": "/brief/q_devices/curtain_motors.webp"
             },
             {
               "id": "aquarium",
               "label": "Аквариум",
-              "image": null
+              "image": "/brief/q_devices/aquarium.webp"
             },
             {
               "id": "garlands",
               "label": "Гирлянды, ёлка",
-              "image": null
+              "image": "/brief/q_devices/garlands.webp"
             },
             {
               "id": "scooter_charging",
               "label": "Зарядка самоката",
-              "image": null
+              "image": "/brief/q_devices/scooter_charging.webp"
             }
           ],
           "default": [],
@@ -3195,33 +3232,33 @@
             {
               "id": "bathroom",
               "label": "Санузел",
-              "image": null
+              "image": "/brief/q_warm_floor/bathroom.webp"
             },
             {
               "id": "kitchen",
               "label": "Кухня",
-              "image": null
+              "image": "/brief/q_warm_floor/kitchen.webp"
             },
             {
               "id": "hallway",
               "label": "Прихожая",
-              "image": null
+              "image": "/brief/q_warm_floor/hallway.webp"
             },
             {
               "id": "balcony",
               "label": "Лоджия или балкон",
-              "image": null
+              "image": "/brief/q_warm_floor/balcony.webp"
             },
             {
               "id": "kids",
               "label": "Детская",
-              "image": null
+              "image": "/brief/q_warm_floor/kids.webp"
             },
             {
               "id": "none",
               "label": "Нигде",
               "exclusive": true,
-              "image": null
+              "image": "/brief/q_warm_floor/none.webp"
             }
           ],
           "default": [
@@ -3327,17 +3364,17 @@
             {
               "id": "budget",
               "label": "Доступный: Hoff, Лемана ПРО, маркетплейсы",
-              "image": null
+              "image": "/brief/q_tier/budget.webp"
             },
             {
               "id": "mid",
               "label": "Средний: Divan.ru, Askona, российские фабрики",
-              "image": null
+              "image": "/brief/q_tier/mid.webp"
             },
             {
               "id": "premium",
               "label": "Выше среднего: европейские бренды, мебель на заказ",
-              "image": null
+              "image": "/brief/q_tier/premium.webp"
             }
           ],
           "maps_to": "budget.tier"
@@ -3518,7 +3555,7 @@
             },
             {
               "id": "no_rush",
-              "label": "Не горит"
+              "label": "С переездом не спешим"
             }
           ],
           "default": "3_6",
@@ -3535,7 +3572,7 @@
             },
             {
               "id": "searching",
-              "label": "Ищем"
+              "label": "Ищем бригаду"
             },
             {
               "id": "self",
