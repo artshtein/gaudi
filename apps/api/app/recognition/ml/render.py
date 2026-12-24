@@ -18,6 +18,12 @@
 Стили по сверке с листами набора: окно замкнутой рамкой (vector-01), четверти у откосов,
 тёмная мебель и сантехника (в метке фон), ограждение балкона тонкой серой линией, плотные
 размерные цепочки с засечками на откосах.
+
+Задача 5, по ошибкам первой модели на raster-01..11: план занимает лишь часть листа, вокруг
+экспликация, легенда с образцами стен, штамп, аксонометрия и пустое поле (`_sheet`);
+светло-серые стены с редкой штриховкой (`pale`), перегородки своим стилем; штриховка пола
+мокрой зоны; окна с импостами и у наружной грани; проёмы без полотна и с приоткрытой
+дверью; выноски в рамках; шахта чёрным треугольником; выносные линии размеров.
 """
 
 import io
@@ -28,7 +34,7 @@ from functools import cache
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
@@ -37,7 +43,7 @@ from app.recognition.ml.synthplan import random_plan, wall_body
 
 CLASSES = ("bg", "wall", "window", "door")
 BG, WALL, WINDOW, DOOR = range(4)
-WALL_STYLES = ("fill", "grey", "hatch", "cross", "outline")
+WALL_STYLES = ("fill", "grey", "pale", "hatch", "cross", "outline")
 FONTS = Path(__file__).resolve().parents[5] / "packages" / "drawing" / "fonts"
 SS = 2  # рисуем вдвое крупнее и уменьшаем: сглаживание как у рендера PDF
 MM_PER_PX = (4.0, 15.0)  # от 300 dpi после уменьшения до скриншота 100 dpi
@@ -65,7 +71,17 @@ class Style:
     fence_thin: bool  # ограждение балкона тонкой серой линией, а не стилем стен
     dark_furniture: float  # доля мебели и сантехники с тёмной заливкой
     clutter: float  # 0..1: доля помех
-    sheet: bool  # рамка листа и таблица
+    sheet: bool  # лист с рамкой, таблицами, легендой и пустым полем вокруг плана
+    part_walls: str  # "" как у наружных или свой стиль перегородок
+    outline_ink: int  # яркость контура стен
+    seams: bool  # диагонали и швы на стыках стен, как у слоёв CAD
+    floor_hatch: float  # доля помещений со штриховкой пола
+    window_side: bool  # рама у наружной грани, а не по всей толщине
+    mullions: int  # импосты окна
+    leaf: str  # "arc", "ajar" приоткрытое полотно, "none" пустой проём
+    opening_text: float  # доля проёмов с подписью поверх
+    shaft_mark: bool  # шахта белым коробом с чёрным треугольником
+    callouts: float  # доля проёмов с выноской в рамке
     degrade: bool
     rotate_deg: float
     paper: int
@@ -76,12 +92,13 @@ class Style:
 
 
 def random_style(rng: np.random.Generator) -> Style:
-    walls = str(rng.choice(WALL_STYLES, p=(0.25, 0.15, 0.3, 0.1, 0.2)))
+    walls = str(rng.choice(WALL_STYLES, p=(0.2, 0.15, 0.15, 0.25, 0.08, 0.17)))
     degrade = bool(rng.random() < DEGRADE_SHARE)
+    ink = {"fill": (0, 41), "pale": (165, 226), "hatch": (60, 200)}.get(walls, (60, 170))
     return Style(
         mm_per_px=float(math.exp(rng.uniform(*np.log(MM_PER_PX)))),
         walls=walls,
-        wall_ink=int(rng.integers(0, 41) if walls == "fill" else rng.integers(60, 170)),
+        wall_ink=int(rng.integers(*ink)),
         outline_px=float(rng.uniform(1.0, 3.5)),
         hatch_deg=float(rng.uniform(30, 60) * (1 if rng.random() < 0.8 else -1)),
         hatch_step_mm=float(rng.uniform(40, 150)),
@@ -96,7 +113,7 @@ def random_style(rng: np.random.Generator) -> Style:
         fence_thin=bool(rng.random() < 0.4),
         dark_furniture=float(rng.uniform(0, 0.5)) if rng.random() < 0.5 else 0.0,
         clutter=float(rng.uniform(0.2, 1.0)),
-        sheet=bool(rng.random() < 0.4),
+        sheet=bool(rng.random() < 0.6),
         degrade=degrade,
         rotate_deg=float(rng.uniform(-3, 3)) if degrade and rng.random() < 0.7 else 0.0,
         paper=int(rng.integers(200, 256)) if degrade else 255,
@@ -104,6 +121,16 @@ def random_style(rng: np.random.Generator) -> Style:
         blur=float(rng.uniform(0, 1.2)) if degrade else 0.0,
         noise=float(rng.uniform(0, 8)) if degrade else 0.0,
         jpeg=int(rng.integers(60, 96)) if degrade and rng.random() < 0.8 else 0,
+        part_walls=str(rng.choice(WALL_STYLES)) if rng.random() < 0.3 else "",
+        outline_ink=int(rng.integers(40, 200)) if rng.random() < 0.35 else 0,
+        seams=bool(rng.random() < 0.25),
+        floor_hatch=float(rng.uniform(0.15, 0.7)) if rng.random() < 0.35 else 0.0,
+        window_side=bool(rng.random() < 0.3),
+        mullions=int(rng.integers(0, 4)),
+        leaf=str(rng.choice(("arc", "ajar", "none"), p=(0.6, 0.2, 0.2))),
+        opening_text=float(rng.uniform(0.3, 1)) if rng.random() < 0.35 else 0.0,
+        shaft_mark=bool(rng.random() < 0.5),
+        callouts=float(rng.uniform(0.3, 1)) if rng.random() < 0.3 else 0.0,
     )
 
 
@@ -160,10 +187,16 @@ class _Canvas:
         xs = [p for w in m.walls for p in (w.start.x, w.end.x)]
         ys = [p for w in m.walls for p in (w.start.y, w.end.y)]
         margin = float(rng.uniform(*MARGIN_MM))
-        extra_w = float(rng.uniform(3000, 9000)) if style.sheet else 0.0
-        self.x0, self.y0 = min(xs) - margin, min(ys) - margin
-        w_mm = max(xs) - min(xs) + 2 * margin + extra_w
-        h_mm = max(ys) - min(ys) + 2 * margin
+        # поля листа сверх размеров: справа колонка таблиц, остальные бывают пустыми
+        extra_w = float(rng.uniform(4000, 11000)) if style.sheet else 0.0
+        left, top, bottom = (
+            float(rng.uniform(0, m)) if style.sheet and rng.random() < 0.6 else 0.0
+            for m in (5000, 2500, 6000)
+        )
+        self.x0, self.y0 = min(xs) - margin - left, min(ys) - margin - top
+        w_mm = max(xs) - min(xs) + 2 * margin + extra_w + left
+        h_mm = max(ys) - min(ys) + 2 * margin + top + bottom
+        self.w_mm, self.h_mm, self.bottom_mm = w_mm, h_mm, bottom
         self.mmpp = max(style.mm_per_px, max(w_mm, h_mm) / MAX_SIDE_PX)
         self.w = math.ceil(w_mm / self.mmpp)
         self.h = math.ceil(h_mm / self.mmpp)
@@ -195,7 +228,8 @@ class _Canvas:
 def _polys(g) -> list[Polygon]:
     if g.is_empty:
         return []
-    return list(g.geoms) if hasattr(g, "geoms") else [g]
+    parts = list(g.geoms) if hasattr(g, "geoms") else [g]
+    return [p for p in parts if isinstance(p, Polygon)]
 
 
 def _fill(img: Image.Image, cv: _Canvas, shapes: list[Polygon], ink: int) -> None:
@@ -247,10 +281,22 @@ def _hatch(img: Image.Image, cv: _Canvas, shapes: list[Polygon], style: Style, c
 
 def _walls(img: Image.Image, cv: _Canvas, shapes: list[Polygon], kind: str, st: Style) -> None:
     if kind in ("fill", "grey"):
-        _fill(img, cv, shapes, st.wall_ink if kind == "fill" else max(st.wall_ink, 90))
+        ink = min(st.wall_ink, 40) if kind == "fill" else min(max(st.wall_ink, 90), 180)
+        _fill(img, cv, shapes, ink)
+    elif kind == "pale":  # светлая заливка с редкой тонкой штриховкой (raster-02, 04)
+        base = max(st.wall_ink, 165)
+        _fill(img, cv, shapes, base)
+        if st.hatch_step_mm > 70:
+            sparse = replace(
+                st, wall_ink=base - 60, hatch_step_mm=st.hatch_step_mm * 2.5, hatch_px=0.7
+            )
+            layer = Image.new("L", img.size, 255)
+            _hatch(layer, cv, shapes, sparse, cross=False)
+            img.paste(ImageChops.darker(img, layer), (0, 0))
     elif kind in ("hatch", "cross"):
         _hatch(img, cv, shapes, st, cross=kind == "cross")
-    _outline(img, cv, shapes, 0 if kind != "grey" else st.wall_ink // 2, st.outline_px)
+    line = st.outline_ink or (min(st.wall_ink, 180) // 2 if kind == "grey" else 0)
+    _outline(img, cv, shapes, line, st.outline_px)
 
 
 def _seg(d: ImageDraw.ImageDraw, cv: _Canvas, a, b, ink: int, px: float = 1.0) -> None:
@@ -271,7 +317,7 @@ def _openings(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) 
 
         t0, t1 = o.offset, o.offset + o.width
         for t in (t0, t1):  # откосы: контур стены поперёк
-            _seg(d, cv, at(t, -h), at(t, h), 0, st.outline_px)
+            _seg(d, cv, at(t, -h), at(t, h), st.outline_ink, st.outline_px)
         if o.type in ("window", "balcony_door") and st.window_frame:
             # блок окна: замкнутая рамка с толстой обводкой и стеклом посередине
             frame = [at(t0, -h / 2), at(t1, -h / 2), at(t1, h / 2), at(t0, h / 2)]
@@ -280,9 +326,16 @@ def _openings(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) 
             )
             _seg(d, cv, at(t0, 0), at(t1, 0), 0)
         elif o.type in ("window", "balcony_door"):
-            ns = (-h / 3, h / 3) if st.window_lines == 2 else (-h / 2.5, 0.0, h / 2.5)
+            ns = [-h / 3, h / 3] if st.window_lines == 2 else [-h / 2.5, 0.0, h / 2.5]
+            if st.window_side:  # рама у одной грани, грани проёма тонкими линиями
+                out = 1 if o.offset % 10 else -1
+                ns = [out * h * k for k in (0.95, 0.75, 0.55)[: st.window_lines]]
+                _seg(d, cv, at(t0, -out * h), at(t1, -out * h), st.line_ink)
             for n in ns:
                 _seg(d, cv, at(t0, n), at(t1, n), st.line_ink)
+            for k in range(st.mullions):
+                t = t0 + (t1 - t0) * (k + 1) / (st.mullions + 1)
+                _seg(d, cv, at(t, min(ns)), at(t, max(ns)), st.line_ink, 2.0)
             if rng.random() < 0.5:  # подоконник внутрь
                 side = 1 if rng.random() < 0.5 else -1
                 _seg(d, cv, at(t0 - 50, side * (h + 80)), at(t1 + 50, side * (h + 80)), st.line_ink)
@@ -308,7 +361,23 @@ def _openings(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) 
                 elif r1 - r0 > 300:
                     for n in (h + 120, h + 220):
                         _seg(d, cv, at(r0, side * n), at(r1, side * n), st.line_ink)
-        if o.type in ("door", "balcony_door"):
+        if o.type in ("door", "balcony_door") and st.leaf == "ajar":
+            side = 1 if rng.random() < 0.5 else -1
+            a0 = math.radians(float(rng.uniform(20, 70)))
+            ca, sa, r = math.cos(a0), math.sin(a0) * side, o.width
+            quad = [
+                (0, 0),
+                (r * ca, r * sa),
+                (r * ca - 45 * sa, r * sa + 45 * ca),
+                (-45 * sa, 45 * ca),
+            ]
+            d.polygon(
+                [cv.px(*at(t0 + u, side * h + v)) for u, v in quad],
+                fill=255,
+                outline=st.line_ink // 2,
+                width=SS,
+            )
+        elif o.type in ("door", "balcony_door") and st.leaf == "arc":
             side = 1 if rng.random() < 0.5 else -1
             hinge_t, free_t = (t0, t1) if rng.random() < 0.5 else (t1, t0)
             r = o.width
@@ -340,6 +409,7 @@ def _dims(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) -> N
     ys = sorted({p for w in m.walls for p in (w.start.y, w.end.y)})
     font = _font(round(cv.mm(float(rng.uniform(150, 320)))))
     tick = 120.0
+    ext = rng.random() < 0.5
     for side in ("N", "S", "W", "E"):
         if rng.random() > st.clutter:
             continue
@@ -362,6 +432,14 @@ def _dims(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) -> N
                     p, q = (x, a), (x, b)
                 _seg(d, cv, p, q, st.line_ink)
                 for s in (p, q):
+                    if ext:  # выносная линия от стены к цепочке
+                        wall_end = {
+                            "N": (s[0], ys[0]),
+                            "S": (s[0], ys[-1]),
+                            "W": (xs[0], s[1]),
+                            "E": (xs[-1], s[1]),
+                        }[side]
+                        _seg(d, cv, s, wall_end, st.line_ink)
                     _seg(
                         d,
                         cv,
@@ -463,12 +541,6 @@ def _notes(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) -> 
         d.ellipse((a - SS * 2, b - SS * 2, a + SS * 2, b + SS * 2), fill=st.line_ink)
         label = f"H= {int(rng.integers(20, 300)) * 10}мм"
         d.text((a + dx + SS * 3, b), label, fill=st.line_ink, font=font, anchor="lm")
-    if st.sheet and rng.random() < 0.7:
-        x0 = img.size[0] - cv.mm(cv.extra_mm) + cv.mm(400)
-        y = img.size[1] * float(rng.uniform(0.55, 0.75))
-        for line in NOTES[: int(rng.integers(3, len(NOTES) + 1))]:
-            d.text((x0, y), line, fill=0, font=font, anchor="lm")
-            y += cv.mm(320)
 
 
 def _finish_line(img: Image.Image, cv: _Canvas, body, st: Style) -> None:
@@ -519,29 +591,217 @@ def _labels(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) ->
                     )
 
 
-def _sheet(img: Image.Image, cv: _Canvas, st: Style, rng) -> None:
-    """Рамка листа и таблица экспликации справа от плана."""
+def _seams(img: Image.Image, cv: _Canvas, m: ApartmentModel, body, st: Style) -> None:
+    """Диагонали в углах стен: слои CAD соединяются под 45° (raster-02, 03)."""
     d = ImageDraw.Draw(img)
-    w, h = img.size
-    pad = cv.mm(200)
-    d.rectangle((pad, pad, w - pad, h - pad), outline=0, width=SS * 2)
-    font = _font(round(cv.mm(float(rng.uniform(130, 220)))))
-    x0 = w - cv.mm(cv.extra_mm) + cv.mm(400)
-    y0 = cv.mm(800)
-    rows, cols = int(rng.integers(4, 9)), int(rng.integers(2, 4))
-    rh, cw = cv.mm(450), (w - pad - x0 - cv.mm(300)) / cols
-    for i in range(rows + 1):
-        d.line((x0, y0 + i * rh, x0 + cols * cw, y0 + i * rh), fill=0, width=SS)
-    for j in range(cols + 1):
-        d.line((x0 + j * cw, y0, x0 + j * cw, y0 + rows * rh), fill=0, width=SS)
-    for i in range(rows):
-        d.text(
-            (x0 + cv.mm(80), y0 + i * rh + rh / 2),
-            f"0{i + 1}  Помещение",
-            fill=0,
-            font=font,
-            anchor="lm",
+    ends = {(p.x, p.y, w.thickness) for w in m.walls for p in (w.start, w.end)}
+    for x, y, t in ends:
+        for k in (-1, 1):
+            line = LineString([(x - t / 2, y - k * t / 2), (x + t / 2, y + k * t / 2)])
+            if body.contains(line.centroid):
+                part = line.intersection(body)
+                if part.geom_type == "LineString" and not part.is_empty:
+                    a, b = part.coords[0], part.coords[-1]
+                    _seg(d, cv, a, b, max(st.outline_ink, st.wall_ink // 2), 0.7)
+
+
+def _floor_hatch(img: Image.Image, cv: _Canvas, m: ApartmentModel, body, st: Style, rng) -> None:
+    """Штриховка пола (мокрая зона): тоньше и реже стенной, в метке фон (raster-03, 11)."""
+    for room in m.rooms:
+        if rng.random() > st.floor_hatch:
+            continue
+        zone = Polygon([(p.x, p.y) for p in room.polygon]).difference(body)
+        if rng.random() < 0.3:  # только часть помещения
+            x0, y0, x1, y1 = zone.bounds
+            zone = zone.intersection(box(x0, y0, x0 + (x1 - x0) * 0.6, y0 + (y1 - y0) * 0.6))
+        style = replace(
+            st,
+            wall_ink=int(rng.integers(60, 210)),
+            hatch_step_mm=float(rng.uniform(60, 350)),
+            hatch_px=float(rng.uniform(0.6, 1.5)),
+            hatch_deg=float(rng.choice((30, 45, -45, 60, 0, 90))),
         )
+        _hatch(img, cv, _polys(zone), style, cross=bool(rng.random() < 0.25))
+
+
+def _shaft_marks(img: Image.Image, cv: _Canvas, fixed: list[Polygon], st: Style) -> None:
+    """Вентшахта белым коробом с чёрным треугольником, в метке фон (raster-01, 02, 04)."""
+    d = ImageDraw.Draw(img)
+    for p in fixed:
+        x0, y0, x1, y1 = p.bounds
+        d.polygon([cv.px(*q) for q in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))], fill=255)
+        kx, ky = x0 + (x1 - x0) * 0.8, y0 + (y1 - y0) * 0.8
+        d.polygon(
+            [cv.px(*q) for q in ((x0, y1), (x1, y0), (kx, ky), (x1, y1))], fill=st.outline_ink // 2
+        )
+        _outline(img, cv, [p], st.outline_ink, 1.0)
+
+
+def _opening_notes(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) -> None:
+    """Подписи высоты поверх проёма и выноски в рамках снаружи или внутри."""
+    d = ImageDraw.Draw(img)
+    font = _font(round(cv.mm(float(rng.uniform(130, 230)))))
+    walls = {w.id: w for w in m.walls}
+    for o in m.openings:
+        w = walls[o.wall_id]
+        ux, uy, _ = _unit(w)
+        cx = w.start.x + ux * (o.offset + o.width / 2)
+        cy = w.start.y + uy * (o.offset + o.width / 2)
+        text = f"H= {int(rng.integers(60, 280)) * 10} мм"
+        if rng.random() < st.opening_text:
+            px, py = cv.px(cx, cy)
+            _text(img, (px, py + cv.mm(80)), text, font, st.line_ink // 2, abs(uy) > abs(ux))
+        if rng.random() < st.callouts:
+            side = 1 if rng.random() < 0.5 else -1
+            ax, ay = cv.px(cx - uy * 900 * side, cy + ux * 900 * side)
+            bx, by = cv.px(cx, cy)
+            d.line((bx, by, ax, ay), fill=st.line_ink, width=SS)
+            r = cv.mm(35)
+            d.ellipse((bx - r, by - r, bx + r, by + r), fill=st.line_ink // 2)
+            tw, th = d.textlength(text, font=font) + 6 * SS, font.size * 1.3
+            for k in range(int(rng.integers(1, 3))):
+                y = ay + k * th
+                d.rectangle((ax, y, ax + tw, y + th), fill=255, outline=st.line_ink, width=SS)
+                d.text((ax + 3 * SS, y + th / 2), text, fill=0, font=font, anchor="lm")
+
+
+LEGEND = (
+    "Монолит",
+    "Существующие стены",
+    "Перегородки из блоков",
+    "Радиатор отопления",
+    "Вентиляционная шахта",
+    "Канализация, ХВС и ГВС",
+    "Электрощит",
+    "Демонтируемые перегородки",
+    "Мокрые зоны",
+)
+
+
+def _grid(img: Image.Image, cv: _Canvas, x: float, y: float, cols, rows: int, rh: float, ink: int):
+    """Сетка таблицы в мм от точки (x, y), ширины столбцов `cols`."""
+    d = ImageDraw.Draw(img)
+    w = sum(cols)
+    for i in range(rows + 1):
+        _seg(d, cv, (x, y + i * rh), (x + w, y + i * rh), ink)
+    for c in (0, *itertools.accumulate(cols)):
+        _seg(d, cv, (x + c, y), (x + c, y + rows * rh), ink)
+
+
+def _legend(img: Image.Image, cv: _Canvas, x: float, y: float, w: float, st: Style, rng) -> float:
+    """Легенда с образцами: те же стили стен, но в метке фон. Возвращает высоту, мм."""
+    d = ImageDraw.Draw(img)
+    rh, sw = float(rng.uniform(350, 650)), float(rng.uniform(700, 1500))
+    rows = int(rng.integers(3, len(LEGEND) + 1))
+    font = _font(round(cv.mm(float(rng.uniform(140, 240)))))
+    if rng.random() < 0.6:
+        _grid(img, cv, x, y, (sw, w - sw), rows, rh, st.line_ink // 2)
+    pad = float(rng.uniform(0, 0.25))
+    for i, name in enumerate(rng.permutation(LEGEND)[:rows]):
+        y0 = y + i * rh
+        cell = box(x + sw * pad, y0 + rh * pad, x + sw * (1 - pad), y0 + rh * (1 - pad))
+        if i < 5:
+            kind = st.walls if i == 0 else str(rng.choice(WALL_STYLES))
+            _walls(
+                img,
+                cv,
+                [cell],
+                kind,
+                st if i == 0 else replace(st, wall_ink=int(rng.integers(0, 226))),
+            )
+        elif i == 5:
+            _shaft_marks(img, cv, [cell], st)
+        else:
+            cx, cy = cv.px(x + sw / 2, y0 + rh / 2)
+            r = cv.mm(rh * 0.3)
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=int(rng.integers(0, 256)), outline=0)
+        d.text(cv.px(x + sw + 120, y0 + rh / 2), str(name), fill=0, font=font, anchor="lm")
+    return rows * rh
+
+
+def _axo(
+    img: Image.Image, cv: _Canvas, m: ApartmentModel, x: float, y: float, w: float, rng
+) -> float:
+    """Аксонометрия квартиры серыми гранями: на стены похожа, в метке фон (raster-02)."""
+    d = ImageDraw.Draw(img)
+    pts = [p for wl in m.walls for p in (wl.start, wl.end)]
+    x0, y0 = min(p.x for p in pts), min(p.y for p in pts)
+    dx, dy = max(p.x for p in pts) - x0, max(p.y for p in pts) - y0
+    k = w / ((dx + dy) * 0.87)
+    tones = [int(rng.integers(120, 235)) for _ in range(3)]
+    high = 2700.0
+
+    def iso(px: float, py: float, z: float) -> tuple[float, float]:
+        u, v = px - x0, py - y0
+        return cv.px(x + (u - v + dy) * 0.87 * k, y + ((u + v) * 0.5 + high - z) * k)
+
+    for wl in sorted(m.walls, key=lambda q: q.start.x + q.end.x + q.start.y + q.end.y):
+        ux, uy, _ = _unit(wl)
+        h = wl.thickness / 2
+        c = [
+            (p.x + s * -uy * h, p.y + s * ux * h)
+            for p, s in ((wl.start, 1), (wl.end, 1), (wl.end, -1), (wl.start, -1))
+        ]
+        for i in range(4):
+            a, b = c[i], c[(i + 1) % 4]
+            face = [iso(*a, 0), iso(*b, 0), iso(*b, high), iso(*a, high)]
+            d.polygon(face, fill=tones[i % 2], outline=tones[i % 2] - 40)
+        d.polygon([iso(*q, high) for q in c], fill=tones[2], outline=tones[2] - 40)
+    return ((dx + dy) * 0.5 + high) * k
+
+
+def _sheet(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) -> None:
+    """Рамка листа и колонка справа от плана: экспликация, легенда, аксонометрия, штамп."""
+    d = ImageDraw.Draw(img)
+    x0, y0, x1, y1 = cv.x0, cv.y0, cv.x0 + cv.w_mm, cv.y0 + cv.h_mm
+    pad = float(rng.uniform(100, 500))
+    ink = int(rng.integers(0, 150))
+    px = float(rng.uniform(1.0, 3.5))
+    frame = [(x0 + pad, y0 + pad), (x1 - pad, y0 + pad), (x1 - pad, y1 - pad), (x0 + pad, y1 - pad)]
+    for i in range(4):
+        a, b = frame[i], frame[(i + 1) % 4]
+        if rng.random() < 0.15:  # рамка обрывается: штамп закрыт при обезличивании
+            b = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        _seg(d, cv, a, b, ink, px)
+    cx = x1 - cv.extra_mm + 300
+    cw = x1 - pad - 200 - cx
+    if rng.random() < 0.4:
+        _seg(d, cv, (cx - 200, y0 + pad), (cx - 200, y1 - pad), ink)
+    font = _font(round(cv.mm(float(rng.uniform(140, 260)))))
+    bottom = y1 - pad - 200
+    y = y0 + pad + float(rng.uniform(200, 900))
+    for kind in rng.permutation(("rooms", "legend", "axo", "notes")):
+        if rng.random() < 0.25 or y > bottom - 1500:
+            continue
+        d.text(cv.px(cx, y), "Экспликация помещений", fill=ink, font=font, anchor="lm")
+        y += 350
+        w = cw * float(rng.uniform(0.6, 1))
+        if kind == "rooms":
+            rh, rows = float(rng.uniform(300, 600)), int(rng.integers(3, 9))
+            rows = min(rows, max(1, int((bottom - y) / rh)))
+            _grid(img, cv, cx, y, (w * 0.15, w * 0.6, w * 0.25), rows, rh, st.line_ink // 2)
+            for i in range(rows):
+                ty = y + (i + 0.5) * rh
+                for tx, text in ((0.03, f"{i + 1}"), (0.18, "Помещение"), (0.8, f"{4.5 + i:.1f}")):
+                    d.text(cv.px(cx + w * tx, ty), text, fill=ink, font=font, anchor="lm")
+            y += rows * rh
+        elif kind == "legend":
+            y += _legend(img, cv, cx, y, w, st, rng)
+        elif kind == "axo":
+            y += _axo(img, cv, m, cx, y, w * 0.8, rng)
+        else:
+            for line in NOTES[: int(rng.integers(3, len(NOTES) + 1))]:
+                d.text(cv.px(cx, y), line, fill=ink, font=font, anchor="lm")
+                y += 320
+        y += float(rng.uniform(300, 1200))
+    if cv.bottom_mm > 2500:  # под планом: легенда или штамп
+        bx, by = x0 + pad, y1 - pad - cv.bottom_mm * 0.7
+        if rng.random() < 0.5:
+            _legend(img, cv, bx, by, 4500, st, rng)
+        else:
+            rows = int(rng.integers(2, 5))
+            _grid(img, cv, bx, by, (1500, 3500, 2000), rows, cv.bottom_mm * 0.7 / rows, ink)
+            d.text(cv.px(bx + 1600, by + 300), "Обмерный план", fill=ink, font=font, anchor="lm")
 
 
 def _degrade(
@@ -659,12 +919,25 @@ def render(
     fixed = [_fixed_poly(f) for f in m.fixed if f.type in ("vent_shaft", "column", "riser_sewer")]
     big = Image.new("L", (cv.w * SS, cv.h * SS), 255)
     drawn = body.difference(_quarters(m, st)) if st.quarter_mm else body
-    _walls(big, cv, _polys(drawn), st.walls, st)
+    if st.floor_hatch:
+        _floor_hatch(big, cv, m, body, st, rng)
+    if st.part_walls:  # перегородки своим стилем, монолит своим
+        outer = m.model_copy(update={"walls": [w for w in m.walls if w.kind == "exterior"]})
+        mono = wall_body(outer)
+        ink = {"fill": 20, "pale": 200, "hatch": 150}.get(st.part_walls, 130)
+        _walls(big, cv, _polys(drawn.difference(mono)), st.part_walls, replace(st, wall_ink=ink))
+        _walls(big, cv, _polys(drawn.intersection(mono)), st.walls, st)
+    else:
+        _walls(big, cv, _polys(drawn), st.walls, st)
+    if st.seams:
+        _seams(big, cv, m, drawn, st)
     if st.fence_thin:
         fence = _fence(m).difference(_polys_union(windows + doors))
         _fill(big, cv, _polys(fence), 255)
         _outline(big, cv, _polys(fence), min(st.line_ink, 150), 1.0)
-    if fixed:
+    if fixed and st.shaft_mark:
+        _shaft_marks(big, cv, fixed, st)
+    elif fixed:
         _walls(big, cv, fixed, st.fixed_style, replace(st, hatch_deg=-st.hatch_deg))
     if st.finish_mm and st.walls != "fill":  # на чёрной заливке линии отделки не видно
         _finish_line(big, cv, body, st)
@@ -673,8 +946,9 @@ def render(
     _inner_dims(big, cv, m, st, rng)
     _labels(big, cv, m, st, rng)
     _notes(big, cv, m, st, rng)
+    _opening_notes(big, cv, m, st, rng)
     if st.sheet:
-        _sheet(big, cv, st, rng)
+        _sheet(big, cv, m, st, rng)
     img = big.resize((cv.w, cv.h), Image.Resampling.BOX)
     label = _label(cv, body, windows, doors)
     if st.degrade:

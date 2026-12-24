@@ -41,6 +41,14 @@ def _clean(seed: int, **kw):
         noise=0.0,
         jpeg=0,
         mm_per_px=8.0,
+        part_walls="",
+        outline_ink=0,
+        seams=False,
+        floor_hatch=0.0,
+        leaf="arc",
+        opening_text=0.0,
+        shaft_mark=False,
+        callouts=0.0,
     )
     base.update(kw)
     return replace(st, **base)

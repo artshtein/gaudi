@@ -29,6 +29,10 @@ SEG_WALL_P = 0.5  # порог вероятности стены у модели
 # пятна маски модели меньше не стены: подписи, значки легенды, углы рамки. Без фильтра
 # одно такое пятно сдвигает начало координат плана (raster-02: 0,21 → 0,78, D-076)
 SEG_MIN_MM2 = 400_000
+# пятна дальше этого от главного скопления стен не план: легенда, рамка листа, штамп,
+# аксонометрия. 1500 мм перекрывает проём между кусками стен (задача 5)
+SEG_GAP_MM = 1500
+SEG_CLUSTER_MM = 100  # клетка, на которой ищется скопление
 SKEW_MAX_DEG = 3.0  # наклон скана ищется в этих пределах
 SKEW_MIN_DEG = 0.2  # меньше не поворачиваем: шум поиска
 SKEW_SIDE_PX = 1200  # поиск наклона на уменьшенной копии
@@ -161,6 +165,7 @@ def wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
             m = probs[1] > SEG_WALL_P
             if mm_per_px:
                 m = _drop_small(m, SEG_MIN_MM2 / mm_per_px**2)
+                m = _main_cluster(m, mm_per_px)
             return m | ndi.binary_closing(
                 m, structure=np.ones((3, 3), bool), iterations=MASK_JOIN_PX
             )
@@ -176,6 +181,25 @@ def _drop_small(m: np.ndarray, min_px: float) -> np.ndarray:
     keep = np.zeros(n + 1, bool)
     keep[1:] = area >= min_px
     return keep[lab]
+
+
+def _main_cluster(m: np.ndarray, mm_per_px: float) -> np.ndarray:
+    """Маска без пятен дальше SEG_GAP_MM от самого большого скопления стен. Близость
+    считается на клетках SEG_CLUSTER_MM: на полном листе расширение на сотни px медленное."""
+    k = max(1, round(SEG_CLUSTER_MM / mm_per_px))
+    h, w = m.shape
+    pad = np.pad(m, ((0, -h % k), (0, -w % k)))
+    cells = pad.reshape(pad.shape[0] // k, k, pad.shape[1] // k, k).sum((1, 3))
+    if not cells.any():
+        return m
+    reach = SEG_GAP_MM / 2 / (k * mm_per_px)
+    near = ndi.distance_transform_edt(cells == 0) <= reach
+    lab, n = ndi.label(near)
+    if n == 1:
+        return m
+    area = ndi.sum_labels(cells, lab, np.arange(1, n + 1))
+    keep = lab == 1 + int(np.argmax(area))
+    return m & np.repeat(np.repeat(keep, k, 0), k, 1)[:h, :w]
 
 
 def classic_wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:

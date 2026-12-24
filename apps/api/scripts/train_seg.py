@@ -8,11 +8,17 @@
 идут. Чекпойнт после каждой эпохи в --work (вне git), `--resume` продолжает с него. В
 конце экспорт в ONNX (вход `image` [1,1,H,W] 0..1, выход `logits` [1,4,H,W]) и строка в
 eval/seg_train.jsonl.
+
+На GPU (Colab) узкое место отрисовка, а не сеть: `--sheets N --cache DIR` сначала рисует N
+листов на диск всеми ядрами, потом эпохи берут из них случайные тайлы с отражениями и
+поворотами на 90°. Набор листов и порядок тайлов задаются зерном, как и без кэша.
 """
 
 import argparse
 import hashlib
 import json
+import multiprocessing as mp
+import os
 import shutil
 import subprocess
 import time
@@ -29,7 +35,9 @@ from app.recognition.ml.render import CLASSES, WALL, render_sample
 
 TILE = 384
 TILES_PER_RENDER = 4
-WALL_CENTERED = 0.8  # доля тайлов с центром на случайном пикселе стены, иначе любой
+# доля тайлов у случайного пикселя стены, иначе любой. Было 0,8: сеть почти не видела
+# легенду, штамп и пустой лист и метила их стеной (задача 5)
+WALL_CENTERED = 0.55
 HELD_OUT = range(1_000_000, 1_000_500)
 TRAIN_BASE = 2_000_000
 EVAL_LOG = Path(__file__).resolve().parents[1] / "eval" / "seg_train.jsonl"
@@ -80,8 +88,11 @@ class UNet(nn.Module):
 
 def _tiles(seed: int) -> list[tuple[np.ndarray, np.ndarray]]:
     img, label = render_sample(seed)
-    a = np.asarray(img, dtype=np.float32) / 255
-    rng = np.random.default_rng((seed, 2))
+    return _cut(np.asarray(img), label, np.random.default_rng((seed, 2)))
+
+
+def _cut(img: np.ndarray, label: np.ndarray, rng) -> list[tuple[np.ndarray, np.ndarray]]:
+    a = img.astype(np.float32) / 255
     h, w = a.shape
     if h < TILE or w < TILE:  # маленький лист: дополняем белым
         pa = np.ones((max(h, TILE), max(w, TILE)), np.float32)
@@ -127,6 +138,64 @@ class Tiles(IterableDataset):
                     yield buf.pop(int(rng.integers(len(buf))))
         while buf:
             yield buf.pop(int(rng.integers(len(buf))))
+
+
+def _cache_sheet(job: tuple[int, str]) -> None:
+    seed, folder = job
+    path = Path(folder) / f"{seed}.npz"
+    if path.exists():
+        return
+    img, label = render_sample(seed)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    with tmp.open("wb") as f:
+        np.savez_compressed(f, img=np.asarray(img), label=label)
+    tmp.replace(path)
+
+
+def cache_sheets(folder: Path, seeds: range) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    with mp.get_context("spawn").Pool(os.cpu_count()) as pool:
+        jobs = ((s, str(folder)) for s in seeds)
+        for i, _ in enumerate(pool.imap_unordered(_cache_sheet, jobs, chunksize=8), 1):
+            if i % 500 == 0:
+                print(f"листов {i}/{len(seeds)} {time.time() - t0:.0f}s", flush=True)
+
+
+class CachedTiles(IterableDataset):
+    """Тайлы эпохи из листов на диске: `draws` случайных листов, у каждого тайла своя
+    ориентация из восьми."""
+
+    def __init__(self, folder: Path, seeds: range, draws: int, epoch: int) -> None:
+        self.folder, self.seeds, self.draws, self.epoch = folder, seeds, draws, epoch
+
+    def __iter__(self):
+        info = get_worker_info()
+        k, n = (0, 1) if info is None else (info.id, info.num_workers)
+        rng = np.random.default_rng((self.seeds.start, 4, self.epoch, k))
+        buf: list = []
+        for _ in range(k, self.draws, n):
+            s = self.seeds[int(rng.integers(len(self.seeds)))]
+            with np.load(self.folder / f"{s}.npz") as z:
+                img, label = z["img"], z["label"]
+            for a, lab in _cut(img, label, rng):
+                turn = int(rng.integers(4))
+                a, lab = np.rot90(a, turn), np.rot90(lab, turn)
+                if rng.random() < 0.5:
+                    a, lab = a[:, ::-1], lab[:, ::-1]
+                buf.append(
+                    (torch.from_numpy(a.copy())[None], torch.from_numpy(lab.astype(np.int64)))
+                )
+                if len(buf) >= SHUFFLE_BUFFER:
+                    yield buf.pop(int(rng.integers(len(buf))))
+        while buf:
+            yield buf.pop(int(rng.integers(len(buf))))
+
+
+def pick_device() -> torch.device:
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    return torch.device("mps" if torch.backends.mps.is_available() else "cpu")
 
 
 def steps_per_epoch(renders: int, workers: int, batch: int) -> int:
@@ -286,14 +355,25 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--val", type=int, default=100, help="листов отложенной синтетики за эпоху")
+    ap.add_argument("--final", type=int, default=500, help="листов в итоговой проверке")
     ap.add_argument("--work", type=Path, default=Path.home() / ".cache" / "gaudi-seg")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--sheets", type=int, default=0, help="листов в кэше; 0 рисовать на лету")
+    ap.add_argument("--cache", type=Path, default=Path("/tmp/seg-sheets"))  # noqa: S108
+    ap.add_argument("--log", type=Path, help="куда ещё писать строку журнала (Colab)")
     ap.add_argument("--note", default="")
     args = ap.parse_args()
 
     torch.manual_seed(args.seed)
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    device = pick_device()
+    amp = device.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=amp)
+    sheets = range(0)
+    if args.sheets:
+        base = TRAIN_BASE + args.seed * 100_000_000
+        sheets = range(base, base + args.sheets)
+        cache_sheets(args.cache, sheets)
     model = UNet().to(device)
     params = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
@@ -304,7 +384,8 @@ def main() -> None:
     # происхождение запуска до обучения: export ниже перезапишет walls.onnx, и дерево
     # станет грязным в любом случае (ревью задачи 3)
     run = {
-        "commit": _git("rev-parse", "--short", "HEAD"),
+        # в Colab нет git: коммит передаётся переменной, архив собран из чистого дерева
+        "commit": os.environ.get("GAUDI_COMMIT") or _git("rev-parse", "--short", "HEAD"),
         "dirty": bool(_git("status", "--porcelain")),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16],
     }
@@ -314,30 +395,41 @@ def main() -> None:
         state = torch.load(ckpt, map_location=device)
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
+        if state.get("scaler"):
+            scaler.load_state_dict(state["scaler"])
         start = state["epoch"] + 1
         runs = [*state.get("runs", []), {**run, "from_epoch": start}]
     sched, tail, limit = make_schedule(opt, args.lr, args.epochs, per_epoch, state)
     total_steps = getattr(sched, "total_steps", None)
-    weights = class_weights().to(device)
+    weights = class_weights(min(200, args.sheets or 200)).to(device)
     print(f"params {params}, device {device}, weights {weights.tolist()}", flush=True)
     t_start = time.time()
     for epoch in range(start, args.epochs):
         t0 = time.time()
         base = TRAIN_BASE + args.seed * 100_000_000 + epoch * renders
+        data = (
+            CachedTiles(args.cache, sheets, renders, epoch)
+            if args.sheets
+            else Tiles(range(base, base + renders))
+        )
         loader = DataLoader(
-            Tiles(range(base, base + renders)),
+            data,
             batch_size=args.batch,
             num_workers=args.workers,
             persistent_workers=False,
-            prefetch_factor=4,
+            prefetch_factor=4 if args.workers else None,
+            pin_memory=amp,
         )
         total, n = 0.0, 0
         for x, y in loader:
-            x, y = x.to(device), y.to(device)
-            loss = loss_fn(model(x), y, weights)
+            x, y = x.to(device, non_blocking=amp), y.to(device, non_blocking=amp)
+            with torch.autocast(device.type, dtype=torch.float16, enabled=amp):
+                logits = model(x)
+            loss = loss_fn(logits.float(), y, weights)
             opt.zero_grad(set_to_none=True)
-            loss.backward()
-            opt.step()
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
             if sched.last_epoch < limit:
                 sched.step()
             total, n = total + float(loss), n + 1
@@ -347,6 +439,7 @@ def main() -> None:
                 "model": model.state_dict(),
                 "opt": opt.state_dict(),
                 "sched": sched.state_dict(),
+                "scaler": scaler.state_dict(),
                 "epoch": epoch,
                 "epochs": args.epochs,
                 "tail": tail,
@@ -359,8 +452,8 @@ def main() -> None:
             f"epoch {epoch} loss {total / max(n, 1):.4f} lr {sched.get_last_lr()[0]:.2e} val {val} {time.time() - t0:.0f}s",
             flush=True,
         )
-    final = evaluate(model, device, HELD_OUT)
-    print(f"held-out 500: {final}", flush=True)
+    final = evaluate(model, device, HELD_OUT[: args.final])
+    print(f"held-out {args.final}: {final}", flush=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     export(model, args.out)
     row = {
@@ -370,6 +463,8 @@ def main() -> None:
         "seed": args.seed,
         "epochs": args.epochs,
         "per_epoch": args.per_epoch,
+        "sheets": args.sheets,
+        "device": torch.cuda.get_device_name() if amp else device.type,
         "params": params,
         "iou": final,
         "minutes": round((time.time() - t_start) / 60, 1),
@@ -379,6 +474,8 @@ def main() -> None:
     if args.out.resolve().is_relative_to(Path(__file__).resolve().parents[1] / "app"):
         with EVAL_LOG.open("a") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    if args.log:
+        args.log.write_text(json.dumps(row, ensure_ascii=False) + "\n")
     print(json.dumps(row, ensure_ascii=False), flush=True)
 
 
