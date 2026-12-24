@@ -12,12 +12,19 @@ from dataclasses import dataclass, field
 from app.domain.apartment.model import ApartmentModel
 from app.recognition.assemble import assemble
 from app.recognition.budget import Overtime, check, limit
-from app.recognition.confidence import NOT_A_PLAN, SCALE_UNKNOWN, TOO_COMPLEX, score
+from app.recognition.confidence import (
+    NOT_A_PLAN,
+    PARAPET_CAP,
+    PARAPET_FOUND,
+    SCALE_UNKNOWN,
+    TOO_COMPLEX,
+    score,
+)
 from app.recognition.extract import extract
 from app.recognition.hatch import hatch_outline
 from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_walls
 from app.recognition.openings import detect_openings
-from app.recognition.parapet import detect_parapets
+from app.recognition.parapet import detect_parapets, rooms_without
 from app.recognition.raster import NotAPlan, load, straighten, to_prims
 from app.recognition.rooms import declared_area, label_rooms
 from app.recognition.scale import Scale, find_scale, guess_scale
@@ -146,7 +153,11 @@ def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:
     fills = wall_polys(prims, scale)
     slanted = oblique_walls(fills, walls)
     walls = drop_staircase(walls, slanted, fills)
-    walls += detect_parapets(prims, scale, walls)
+    parapets = detect_parapets(prims, scale, walls)
+    if parapets:  # внутри помещений так рисуют новые перегородки и обшивку
+        inner = rooms_without(walls, detect_openings(prims, walls, scale), slanted)
+        parapets = detect_parapets(prims, scale, walls, inner)
+    walls += parapets
     oblique = oblique_share(fills, walls + slanted, hatch_outline(prims, scale))
     skipped = any(o.confidence == OBLIQUE_GAP_CONF for o in slanted)
     tick("oblique")
@@ -159,6 +170,9 @@ def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:
     model.meta.declared_area_m2 = declared
     tick("rooms")
     conf, issues = score(model, scale, declared, oblique, skipped)
+    if parapets:
+        conf = min(conf, PARAPET_CAP)
+        issues.append(dict(PARAPET_FOUND))
     tick("confidence")
     frame = (max(1, round(prims.page_w * scale.mm_per_pt)), -shift[0], -shift[1])
     return Result(model, conf, issues, timings, frame)
