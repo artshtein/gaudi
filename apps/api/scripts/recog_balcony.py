@@ -2,8 +2,8 @@
 
     PYTHONPATH=. uv run python scripts/recog_balcony.py [walls.onnx]
 
-В эталоне vector-01 ограждения балкона нет, модель его находит, и `wall_iou` сдвигает весь
-план (raster-01, 07..10). Здесь план совмещается по углу с эталоном без балкона и с
+Классика ограждение балкона vector-01 не находит, модель находит, и `wall_iou` сдвигает
+весь план у того, кто разошёлся с эталоном (raster-01, 07..10). Здесь план совмещается по углу с эталоном без балкона и с
 балконом, берётся лучшее, а всё выше фасада (y < 0) не считается. Правило одно для обоих
 методов. Целей и базовой линии не меняет, в историю не пишет.
 """
@@ -36,14 +36,15 @@ def score(job: tuple[str, bool, str]) -> tuple[float, float]:
     if r.model is None or not r.model.walls:
         return 0.0, 0.0
     official = wall_iou(expected, r.model)
-    second = recog_eval.raster_source(folder) / "expected_balcony.json"
+    second = recog_eval.raster_source(folder) / "expected_no_balcony.json"
     if not second.exists():
         return official, official
-    base = _walls_shape(expected)
+    full = _walls_shape(expected)
+    base = _walls_shape(ApartmentModel.model_validate_json(second.read_text()))
     got = _walls_shape(r.model)
     flat = box(-1e6, 0, 1e6, 1e6)
     best = 0.0
-    for ref in (base, _walls_shape(ApartmentModel.model_validate_json(second.read_text()))):
+    for ref in (base, full):
         dx, dy = ref.bounds[0] - got.bounds[0], ref.bounds[1] - got.bounds[1]
         g, e = translate(got, dx, dy).intersection(flat), base.intersection(flat)
         best = max(best, e.intersection(g).area / e.union(g).area)

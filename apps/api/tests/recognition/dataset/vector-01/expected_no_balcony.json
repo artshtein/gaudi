@@ -181,57 +181,6 @@
    "load_bearing": "unknown",
    "material": "unknown",
    "confidence": null
-  },
-  {
-   "id": "w11",
-   "start": {
-    "x": 0,
-    "y": -1129
-   },
-   "end": {
-    "x": 5944,
-    "y": -1129
-   },
-   "thickness": 150,
-   "height": null,
-   "kind": "exterior",
-   "load_bearing": "unknown",
-   "material": "unknown",
-   "confidence": null
-  },
-  {
-   "id": "w12",
-   "start": {
-    "x": 74,
-    "y": -1129
-   },
-   "end": {
-    "x": 74,
-    "y": 335
-   },
-   "thickness": 149,
-   "height": null,
-   "kind": "exterior",
-   "load_bearing": "unknown",
-   "material": "unknown",
-   "confidence": null
-  },
-  {
-   "id": "w13",
-   "start": {
-    "x": 5868,
-    "y": -1129
-   },
-   "end": {
-    "x": 5868,
-    "y": 335
-   },
-   "thickness": 151,
-   "height": null,
-   "kind": "exterior",
-   "load_bearing": "unknown",
-   "material": "unknown",
-   "confidence": null
   }
  ],
  "openings": [
@@ -323,41 +272,6 @@
  "rooms": [
   {
    "id": "r1",
-   "number": "5",
-   "name": "Балкон",
-   "type": "balcony",
-   "polygon": [
-    {
-     "x": 74,
-     "y": 335
-    },
-    {
-     "x": 358,
-     "y": 335
-    },
-    {
-     "x": 3188,
-     "y": 335
-    },
-    {
-     "x": 5868,
-     "y": 335
-    },
-    {
-     "x": 5868,
-     "y": -1129
-    },
-    {
-     "x": 74,
-     "y": -1129
-    }
-   ],
-   "area_m2": 5.95,
-   "wet": false,
-   "confidence": null
-  },
-  {
-   "id": "r2",
    "number": "3",
    "name": "Кухня-гостиная",
    "type": "kitchen_living",
@@ -404,17 +318,13 @@
    "confidence": null
   },
   {
-   "id": "r3",
+   "id": "r2",
    "number": "4",
    "name": "Спальня",
    "type": "bedroom",
    "polygon": [
     {
      "x": 6242,
-     "y": 335
-    },
-    {
-     "x": 5868,
      "y": 335
     },
     {
@@ -435,7 +345,7 @@
    "confidence": null
   },
   {
-   "id": "r4",
+   "id": "r3",
    "number": "2",
    "name": "Санузел",
    "type": "bathroom_combined",
