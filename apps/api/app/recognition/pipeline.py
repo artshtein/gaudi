@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 RASTER_BUDGET_S = 15.0  # срок на картинку: план набора около 3 с, запас на медленную машину
 # растр всегда идёт к оператору (D-074 п. 3): уверенность ниже recog_operator_threshold (0,6)
 RASTER_MAX_CONF = 0.5
+# масштаб угадан, помещений нет, а стены разбросаны шире: это крошки на фото, а не квартира
+MAX_SPAN_MM = 40_000
 
 
 @dataclass
@@ -101,6 +103,12 @@ def recognize_image(
         return _error(e, clock.timings)
 
 
+def _span_mm(m: ApartmentModel) -> int:
+    xs = [p.x for w in m.walls for p in (w.start, w.end)]
+    ys = [p.y for w in m.walls for p in (w.start, w.end)]
+    return max(max(xs) - min(xs), max(ys) - min(ys)) if xs else 0
+
+
 def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
     img, k = load(data)
     img, deg = straighten(img)
@@ -117,6 +125,13 @@ def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
     if scale.source == "none":
         return Result(None, 0.0, [dict(SCALE_UNKNOWN)], clock.timings)
     r = _recognize(prims, scale, clock)
+    if (
+        scale.source == "guess"
+        and r.model
+        and not r.model.rooms
+        and _span_mm(r.model) > MAX_SPAN_MM
+    ):
+        return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
     r.confidence = min(r.confidence, RASTER_MAX_CONF)
     r.deskew_deg = deg
     return r

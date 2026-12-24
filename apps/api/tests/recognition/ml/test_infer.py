@@ -1,5 +1,6 @@
 """Вывод модели сегментации и маска стен от неё (план R3, задача 4)."""
 
+import io
 import logging
 import os
 import time
@@ -152,3 +153,15 @@ def test_pier_between_windows_kept(model_on, monkeypatch):
 def test_no_walls_is_empty(model_on, monkeypatch):
     assert not _mask(monkeypatch, _probs((300, 300))).any()
     assert not _mask(monkeypatch, _probs((300, 300), (), [(50, 150, 50, 150)])).any()
+
+
+def test_specks_at_photo_edge_are_not_a_plan(model_on, monkeypatch):
+    """Крошки у края фото: масштаб угадан по их толщине, «квартира» 100+ м без помещений."""
+    p = _probs((1500, 2000), walls=[(0, 5, 100, 220), (0, 5, 900, 1000), (0, 5, 1800, 1990)])
+    monkeypatch.setattr(raster, "seg_probs", lambda img: p)
+    buf = io.BytesIO()
+    img = Image.new("L", (2000, 1500), 200)
+    img.paste(40, (300, 700, 1700, 706))  # ровная линия: выпрямлять нечего
+    img.save(buf, "PNG")
+    r = recognize_image(buf.getvalue())
+    assert r.model is None and [i["code"] for i in r.issues] == ["not_a_plan"]
