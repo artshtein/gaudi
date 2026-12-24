@@ -175,6 +175,12 @@ class PlanIssue(BaseModel):
     text: str
 
 
+class PlanJobTaken(ApartmentOut):
+    """План в работе у инженера вместе с замечаниями распознавания."""
+
+    recognition_issues: list[PlanIssue] = []
+
+
 class PlanOut(BaseModel):
     source_id: uuid.UUID | None
     kind: str | None

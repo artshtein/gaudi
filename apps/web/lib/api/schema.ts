@@ -2222,6 +2222,33 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * PlanJobTaken
+         * @description План в работе у инженера вместе с замечаниями распознавания.
+         */
+        PlanJobTaken: {
+            /** Version */
+            version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "confirmed";
+            /** Author */
+            author: string;
+            model: components["schemas"]["ApartmentModel"];
+            /** Issues */
+            issues: components["schemas"]["IssueOut"][];
+            /** Total Area M2 */
+            total_area_m2: number;
+            /** Underlay Url */
+            underlay_url?: string | null;
+            /**
+             * Recognition Issues
+             * @default []
+             */
+            recognition_issues?: components["schemas"]["PlanIssue"][];
+        };
         /** PlanOut */
         PlanOut: {
             /** Source Id */
@@ -4712,7 +4739,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApartmentOut"];
+                    "application/json": components["schemas"]["PlanJobTaken"];
                 };
             };
             /** @description Forbidden */

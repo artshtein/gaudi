@@ -15,7 +15,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Polygon
 
 from app.domain.apartment.geometry import detect_rooms
 from app.recognition.assemble import assemble
@@ -31,6 +31,8 @@ STROKE_GAP = 400  # вдоль полосы участок без штрихов
 REACH_MM = 15  # штрих идёт от грани до грани с таким допуском
 MAX_FACES = 400  # граней одного стиля больше: раскладка плитки или сети, а не ограждение
 MAX_BANDS = 30
+INSIDE_SHARE = 1 / 3  # доля полосы в помещениях больше: она внутри квартиры
+CLAD_MM = 300  # просвет до параллельной стены меньше: утепление, балкон глубже
 CHROMA = 0.15  # разброс каналов цвета: серое и чёрное это сами стены и подписи
 TOUCH = 60  # конец полосы у грани стены или другой полосы
 
@@ -178,9 +180,25 @@ def _is_wall(b: _Band, walls: list[WallCand]) -> bool:
 
 
 def _inside(b: _Band, rooms: Sequence[Polygon]) -> bool:
-    m = (b.lo + b.hi) / 2
-    p = Point(m, b.axis) if b.hor else Point(b.axis, m)
-    return any(r.contains(p) for r in rooms)
+    """В помещениях лежит больше INSIDE_SHARE полосы. Середины мало: она может попасть
+    ровно на стену между комнатами (ревью)."""
+    ends = [(x, b.axis) if b.hor else (b.axis, x) for x in (b.lo, b.hi)]
+    line = LineString(ends)
+    return sum(line.intersection(r).length for r in rooms) > INSIDE_SHARE * line.length
+
+
+def _clad(b: _Band, walls: list[WallCand]) -> bool:
+    """Полоса идёт вплотную вдоль стены (вместе с её окнами): утепление фасада или обшивка,
+    а не ограждение."""
+    i = 0 if b.hor else 1
+    ends: list[int] = []
+    for w in walls:
+        if (w.a[1] == w.b[1]) != b.hor:
+            continue
+        c, h = w.a[1 - i], w.thickness / 2
+        if max(b.f0 - (c + h), (c - h) - b.f1) < CLAD_MM:
+            ends += [w.a[i], w.b[i]]
+    return bool(ends) and min(max(ends), b.hi) - max(min(ends), b.lo) > (b.hi - b.lo) / 2
 
 
 def _closed(bands: list[_Band], walls: list[WallCand], rooms: Sequence[Polygon]) -> list[WallCand]:
@@ -207,7 +225,7 @@ def _closed(bands: list[_Band], walls: list[WallCand], rooms: Sequence[Polygon])
         if any(w is None and o is None for w, o in joined):
             continue  # висячий конец: не ограждение
         if sum(w is not None for w, _ in joined) < 2 or any(
-            _inside(bands[n], rooms) for n in chain
+            _inside(bands[n], rooms) or _clad(bands[n], walls) for n in chain
         ):
             continue
         for n in sorted(chain):

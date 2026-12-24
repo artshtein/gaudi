@@ -4,6 +4,7 @@ import time
 from dataclasses import replace
 
 import pytest
+from shapely.geometry import box
 
 from app.recognition.dataset import DATASET
 from app.recognition.extract import extract
@@ -191,3 +192,28 @@ def test_many_coloured_segments_are_quick():
     t0 = time.perf_counter()
     assert detect_parapets(Prims(segs=segs), SCALE, WALLS) == []
     assert time.perf_counter() - t0 < 5
+
+
+def test_band_across_two_rooms_ignored():
+    """Середина полосы ровно на границе комнат: полоса всё равно внутри квартиры."""
+    segs = [_seg(150, 2000, 5850, 2000), _seg(150, 2100, 5850, 2100)]
+    segs += [_seg(x, 2000, x + 100, 2100) for x in range(150, 5750, 50)]
+    prims = Prims(segs=segs)
+    assert len(detect_parapets(prims, SCALE, WALLS)) == 1
+    rooms = [box(0, 0, 3000, 4000), box(3000, 0, 6000, 4000)]
+    assert detect_parapets(prims, SCALE, WALLS, rooms) == []
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [_box(3121, 2183, 3221, 12493), _box(3221, 2123, 8681, 2183)],
+    ids=["blind-wall", "wall-with-windows"],
+)
+def test_facade_insulation_is_not_fence(extra, monkeypatch):
+    """Сравнение с прогоном без поиска ограждений: цветные линии поверх окон сами по себе
+    сбивают поиск окон, это не про ограждения."""
+    got = _on_vector_03(extra)
+    monkeypatch.setattr("app.recognition.pipeline.detect_parapets", lambda *a, **k: [])
+    base = _on_vector_03(extra)
+    assert got.model.walls == base.model.walls and got.confidence == base.confidence
+    assert "parapet_found" not in [i["code"] for i in got.issues]

@@ -211,6 +211,13 @@ def _recognize(engine: str, key: str, page: int, underlay: str | None) -> tuple[
 
 def job_issues(job: RecognitionJob | None, a: Apartment | None) -> list[dict]:
     """Места для проверки, если видимая модель получена из этой задачи."""
-    if job is None or a is None or a.source_job_id != job.id or a.author != AUTHOR:
+    if a is None or a.author != AUTHOR:
+        return []
+    return staff_issues(job, a)
+
+
+def staff_issues(job: RecognitionJob | None, a: Apartment) -> list[dict]:
+    """То же для инженера: замечания остаются и после его сохранения."""
+    if job is None or a.source_job_id != job.id:
         return []
     return [i for i in job.issues or [] if i.get("text")]

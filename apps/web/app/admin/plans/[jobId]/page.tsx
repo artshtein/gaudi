@@ -36,6 +36,7 @@ export default function OperatorPlan({ params }: { params: Promise<{ jobId: stri
     return <ErrorState message={errorMessage(take.error)} onRetry={() => take.refetch()} />
   if (!loaded) return <LoadingState rows={2} />
   const errors = issues.filter((i) => i.level === "error").length
+  const recognized = take.data.recognition_issues ?? []
 
   const finish = async () => {
     let ok = await save()
@@ -62,9 +63,20 @@ export default function OperatorPlan({ params }: { params: Promise<{ jobId: stri
           щиток. Клиент увидит план после «Готово».
         </p>
       </div>
+      {recognized.length > 0 && (
+        <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+          <p className="font-medium">Распознавание просит проверить:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {recognized.map((i, k) => (
+              <li key={`${i.code}-${i.element_id ?? k}`}>{i.text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <PlanEditor
         projectId={projectId}
         operator
+        recognitionMarks={recognized.flatMap((i) => (i.element_id ? [i.element_id] : []))}
         underlayUrl={take.data.underlay_url}
         footer={
           <div className="flex flex-wrap items-center gap-3 border-t pt-3">

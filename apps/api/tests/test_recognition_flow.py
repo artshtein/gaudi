@@ -418,6 +418,24 @@ def test_operator_draft_hidden_until_returned(client, make_client, s3, monkeypat
     assert client.get(f"{API}/projects/{pid}/apartment").status_code == 200
 
 
+def test_operator_sees_recognition_issues(client, make_client, s3, monkeypatch):
+    """Ограждение балкона проверяет инженер, значит, замечание должно до него дойти."""
+    op = make_client()
+    monkeypatch.setattr(get_settings(), "dev_staff_emails", ["operator@example.com"])
+    register(op, email="operator@example.com")
+    register(client)
+    pid = new_project(client)
+    issue = {"code": "parapet_found", "element_id": None, "text": "Проверьте ограждение"}
+    _fake(monkeypatch, 0.5, [issue, {"code": "internal"}])
+    _upload(client, pid, synth_pdf("demo-studio-27")[0])
+    take = f"{API}/admin/plan-jobs/{_job().id}/take"
+    draft = op.post(take).json()
+    assert draft["recognition_issues"] == [issue]
+    body = {"model": draft["model"], "base_version": draft["version"]}
+    assert op.put(f"{API}/admin/projects/{pid}/apartment", json=body).status_code == 200
+    assert op.post(take).json()["recognition_issues"] == [issue]
+
+
 def test_raster_job_superseded_by_new_upload(client, s3, monkeypatch):
     """Пока растр распознаётся, клиент выбрал планировку ЖК: черновик растра отброшен."""
     from app.recognition import pipeline as pl
