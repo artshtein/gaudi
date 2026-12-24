@@ -5,6 +5,7 @@ import importlib.util
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 torch = pytest.importorskip("torch")
@@ -131,3 +132,36 @@ def test_cannot_shorten_running_tail():
     _run(mod, opt, sched, limit, 12, 14, per, [])
     with pytest.raises(SystemExit):
         _resume(mod, _state(opt, sched, tail, 13, 20), 18, per)
+
+
+def test_paper_edge_is_background():
+    """За краем листа на фото стен нет: метка там фон, а лист внутри не меняет меток."""
+    mod = _module()
+    a, lab = np.full((512, 512), 0.9, np.float32), np.ones((512, 512), np.uint8)
+    for seed in range(20):
+        b, out = mod._paper_edge(a, lab, np.random.default_rng(seed))
+        off = out == 0
+        assert 0.02 < off.mean() < 0.6
+        assert (out[~off] == 1).all() and b.shape == a.shape and b.min() >= 0 and b.max() <= 1
+
+
+def test_no_plan_tile():
+    mod = _module()
+    a, lab = mod._no_plan(np.random.default_rng(0))
+    assert a.shape == lab.shape == (mod.TILE, mod.TILE)
+    assert a.dtype == np.float32 and not lab.any() and a.std() > 0.02
+
+
+def test_walls_reach_tile_edge():
+    """Стена бывает и у самого края тайла: на границе тайлов сеть её теряла (круг 1)."""
+    mod = _module()
+    img = np.full((3000, 3000), 255, np.uint8)
+    label = np.zeros((3000, 3000), np.uint8)
+    label[1490:1510, 1490:1510] = mod.WALL
+    rng = np.random.default_rng(0)
+    centers = []
+    for _ in range(200):
+        for _, lab in mod._cut(img, label, rng):
+            if (lab == mod.WALL).any():
+                centers.append(np.nonzero(lab)[0].mean())
+    assert min(centers) < 40 and max(centers) > mod.TILE - 40

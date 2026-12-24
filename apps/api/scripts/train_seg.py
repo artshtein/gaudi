@@ -40,6 +40,10 @@ TILES_PER_RENDER = 8
 # доля тайлов у случайного пикселя стены, иначе любой. Было 0,8: сеть почти не видела
 # легенду, штамп и пустой лист и метила их стеной (задача 5)
 WALL_CENTERED = 0.55
+# круг 2: круг 1 красил стеной край бумаги на фото (raster-10) и находил стены на картинке
+# без плана
+PAPER_EDGE = 0.12
+NO_PLAN = 0.04
 HELD_OUT = range(1_000_000, 1_000_500)
 TRAIN_BASE = 2_000_000
 EVAL_LOG = Path(__file__).resolve().parents[1] / "eval" / "seg_train.jsonl"
@@ -106,8 +110,8 @@ def _cut(img: np.ndarray, label: np.ndarray, rng) -> list[tuple[np.ndarray, np.n
     for _ in range(TILES_PER_RENDER):
         if len(ys) and rng.random() < WALL_CENTERED:
             k = int(rng.integers(len(ys)))
-            cy = ys[k] + int(rng.integers(-TILE // 3, TILE // 3))
-            cx = xs[k] + int(rng.integers(-TILE // 3, TILE // 3))
+            cy = ys[k] + int(rng.integers(-TILE // 2, TILE // 2))
+            cx = xs[k] + int(rng.integers(-TILE // 2, TILE // 2))
         else:
             cy, cx = int(rng.integers(h)), int(rng.integers(w))
         y0 = int(np.clip(cy - TILE // 2, 0, h - TILE))
@@ -184,6 +188,26 @@ def _spoil(a: np.ndarray, rng) -> np.ndarray:
     return a.astype(np.float32)
 
 
+def _paper_edge(a: np.ndarray, label: np.ndarray, rng) -> tuple[np.ndarray, np.ndarray]:
+    """Край листа на фото: за косой линией стол или белое поле, метка там фон."""
+    n = a.shape[0]
+    yy, xx = np.mgrid[0:n, 0:n] - (n - 1) / 2
+    ang = rng.integers(4) * np.pi / 2 + np.deg2rad(rng.uniform(-4, 4))
+    off = xx * np.cos(ang) + yy * np.sin(ang) > rng.uniform(0.0, 0.42) * n
+    paper = rng.uniform(0.75, 1.0)
+    beyond = 1.0 if rng.random() < 0.5 else rng.uniform(0.05, 0.9)
+    return np.where(off, beyond, a * paper).astype(np.float32), np.where(off, 0, label)
+
+
+def _no_plan(rng) -> tuple[np.ndarray, np.ndarray]:
+    """Кусок картинки без плана: размытые пятна любой крупности, метка фон."""
+    k = int(rng.integers(3, 24))
+    small = rng.normal(rng.uniform(90, 220), rng.uniform(15, 70), (k, k)).clip(0, 255)
+    img = Image.fromarray(small.astype(np.uint8)).resize((TILE, TILE), Image.Resampling.BICUBIC)
+    a = np.asarray(img, np.float32) / 255
+    return a, np.zeros((TILE, TILE), np.uint8)
+
+
 def cache_sheets(folder: Path, seeds: range) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     mark = folder / "VERSION"
@@ -217,6 +241,11 @@ class CachedTiles(IterableDataset):
             s = self.seeds[int(rng.integers(len(self.seeds)))]
             img, label, clean = _load_sheet(self.folder, s)
             for a, lab in _cut(img, label, rng):
+                u = rng.random()
+                if u < NO_PLAN:
+                    a, lab = _no_plan(rng)
+                elif u < NO_PLAN + PAPER_EDGE:
+                    a, lab = _paper_edge(a, lab, rng)
                 if clean:
                     a = _spoil(a, rng)
                 turn = int(rng.integers(4))
@@ -399,6 +428,7 @@ def main() -> None:
     ap.add_argument("--work", type=Path, default=Path.home() / ".cache" / "gaudi-seg")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--init", type=Path, help="чекпойнт: взять веса, план обучения новый")
     ap.add_argument("--sheets", type=int, default=0, help="листов в кэше; 0 рисовать на лету")
     ap.add_argument("--cache", type=Path, default=Path("/tmp/seg-sheets"))  # noqa: S108
     ap.add_argument("--log", type=Path, help="куда ещё писать строку журнала (Colab)")
@@ -415,6 +445,10 @@ def main() -> None:
         sheets = range(base, base + args.sheets)
         cache_sheets(args.cache, sheets)
     model = UNet().to(device)
+    init_sha = None
+    if args.init and not args.resume:
+        model.load_state_dict(torch.load(args.init, map_location=device)["model"])
+        init_sha = hashlib.sha256(args.init.read_bytes()).hexdigest()[:16]
     params = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     renders = args.per_epoch // TILES_PER_RENDER
@@ -517,6 +551,7 @@ def main() -> None:
         "iou": final,
         "minutes": round((time.time() - t_start) / 60, 1),
         "onnx_bytes": args.out.stat().st_size,
+        "init_sha256": init_sha,  # от каких весов начали
         "note": args.note,
     }
     if args.out.resolve().is_relative_to(Path(__file__).resolve().parents[1] / "app"):
