@@ -17,6 +17,7 @@ from app.recognition.extract import extract
 from app.recognition.hatch import hatch_outline
 from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_walls
 from app.recognition.openings import detect_openings
+from app.recognition.parapet import detect_parapets
 from app.recognition.raster import NotAPlan, load, straighten, to_prims
 from app.recognition.rooms import declared_area, label_rooms
 from app.recognition.scale import Scale, find_scale, guess_scale
@@ -145,6 +146,7 @@ def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:
     fills = wall_polys(prims, scale)
     slanted = oblique_walls(fills, walls)
     walls = drop_staircase(walls, slanted, fills)
+    walls += detect_parapets(prims, scale, walls)
     oblique = oblique_share(fills, walls + slanted, hatch_outline(prims, scale))
     skipped = any(o.confidence == OBLIQUE_GAP_CONF for o in slanted)
     tick("oblique")
