@@ -16,6 +16,7 @@ eval/seg_train.jsonl.
 
 import argparse
 import hashlib
+import io
 import json
 import multiprocessing as mp
 import os
@@ -27,6 +28,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from PIL import Image
 from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import DataLoader, IterableDataset, get_worker_info
@@ -34,7 +36,7 @@ from torch.utils.data import DataLoader, IterableDataset, get_worker_info
 from app.recognition.ml.render import CLASSES, WALL, render_sample
 
 TILE = 384
-TILES_PER_RENDER = 4
+TILES_PER_RENDER = 8
 # доля тайлов у случайного пикселя стены, иначе любой. Было 0,8: сеть почти не видела
 # легенду, штамп и пустой лист и метила их стеной (задача 5)
 WALL_CENTERED = 0.55
@@ -92,10 +94,10 @@ def _tiles(seed: int) -> list[tuple[np.ndarray, np.ndarray]]:
 
 
 def _cut(img: np.ndarray, label: np.ndarray, rng) -> list[tuple[np.ndarray, np.ndarray]]:
-    a = img.astype(np.float32) / 255
+    a = img
     h, w = a.shape
     if h < TILE or w < TILE:  # маленький лист: дополняем белым
-        pa = np.ones((max(h, TILE), max(w, TILE)), np.float32)
+        pa = np.full((max(h, TILE), max(w, TILE)), 255, np.uint8)
         pl = np.zeros(pa.shape, np.uint8)
         pa[:h, :w], pl[:h, :w] = a, label
         a, label, (h, w) = pa, pl, pa.shape
@@ -110,7 +112,8 @@ def _cut(img: np.ndarray, label: np.ndarray, rng) -> list[tuple[np.ndarray, np.n
             cy, cx = int(rng.integers(h)), int(rng.integers(w))
         y0 = int(np.clip(cy - TILE // 2, 0, h - TILE))
         x0 = int(np.clip(cx - TILE // 2, 0, w - TILE))
-        out.append((a[y0 : y0 + TILE, x0 : x0 + TILE], label[y0 : y0 + TILE, x0 : x0 + TILE]))
+        tile = a[y0 : y0 + TILE, x0 : x0 + TILE].astype(np.float32) / 255
+        out.append((tile, label[y0 : y0 + TILE, x0 : x0 + TILE]))
     return out
 
 
@@ -143,13 +146,35 @@ class Tiles(IterableDataset):
 def _cache_sheet(job: tuple[int, str]) -> None:
     seed, folder = job
     path = Path(folder) / f"{seed}.npz"
-    if path.exists():
+    if path.exists() or path.with_suffix(".webp").exists():
         return
     img, label = render_sample(seed)
     tmp = path.with_suffix(f".{os.getpid()}.tmp")
     with tmp.open("wb") as f:
         np.savez_compressed(f, img=np.asarray(img), label=label)
     tmp.replace(path)
+
+
+def _load_sheet(folder: Path, seed: int) -> tuple[np.ndarray, np.ndarray, bool]:
+    """Лист, метка и надо ли портить тайлы: в пачке `seg_pack` шума и JPEG ещё нет."""
+    pack = folder / f"{seed}.webp"
+    if pack.exists():
+        img = np.asarray(Image.open(pack).convert("L"))
+        return img, np.asarray(Image.open(pack.with_suffix(".png"))), True
+    with np.load(folder / f"{seed}.npz") as z:
+        return z["img"], z["label"], False
+
+
+def _spoil(a: np.ndarray, rng) -> np.ndarray:
+    """Шум и JPEG на тайле (яркость 0..1), доли и силы как в `render.random_style`."""
+    if rng.random() < 0.5:
+        a = np.clip(a + rng.normal(0, rng.uniform(0, 8 / 255), a.shape), 0, 1)
+    if rng.random() < 0.4:
+        buf = io.BytesIO()
+        img = Image.fromarray((a * 255).astype(np.uint8))
+        img.save(buf, "JPEG", quality=int(rng.integers(60, 96)))
+        a = np.asarray(Image.open(buf)) / 255
+    return a.astype(np.float32)
 
 
 def cache_sheets(folder: Path, seeds: range) -> None:
@@ -176,9 +201,10 @@ class CachedTiles(IterableDataset):
         buf: list = []
         for _ in range(k, self.draws, n):
             s = self.seeds[int(rng.integers(len(self.seeds)))]
-            with np.load(self.folder / f"{s}.npz") as z:
-                img, label = z["img"], z["label"]
+            img, label, clean = _load_sheet(self.folder, s)
             for a, lab in _cut(img, label, rng):
+                if clean:
+                    a = _spoil(a, rng)
                 turn = int(rng.integers(4))
                 a, lab = np.rot90(a, turn), np.rot90(lab, turn)
                 if rng.random() < 0.5:
