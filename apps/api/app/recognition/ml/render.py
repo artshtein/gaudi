@@ -334,8 +334,8 @@ def _openings(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) 
             for n in ns:
                 _seg(d, cv, at(t0, n), at(t1, n), st.line_ink)
             for k in range(st.mullions):
-                t = t0 + (t1 - t0) * (k + 1) / (st.mullions + 1)
-                _seg(d, cv, at(t, min(ns)), at(t, max(ns)), st.line_ink, 2.0)
+                mid = t0 + (t1 - t0) * (k + 1) / (st.mullions + 1)
+                _seg(d, cv, at(mid, min(ns)), at(mid, max(ns)), st.line_ink, 2.0)
             if rng.random() < 0.5:  # подоконник внутрь
                 side = 1 if rng.random() < 0.5 else -1
                 _seg(d, cv, at(t0 - 50, side * (h + 80)), at(t1 + 50, side * (h + 80)), st.line_ink)
