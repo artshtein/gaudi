@@ -217,6 +217,9 @@ def cache_sheets(folder: Path, seeds: range) -> None:
         mark.write_text(sheets_version())
     if mark.read_text() != sheets_version():
         raise SystemExit(f"листы в {folder} нарисованы другой версией render.py")
+    ready = {f.stem for f in folder.iterdir() if f.suffix in (".webp", ".npz")}
+    if missing := sum(str(s) not in ready for s in seeds):
+        print(f"в кэше нет {missing} листов из {len(seeds)}, рисую", flush=True)
     t0 = time.time()
     with mp.get_context("spawn").Pool(os.cpu_count()) as pool:
         jobs = ((s, str(folder)) for s in seeds)
@@ -445,10 +448,6 @@ def main() -> None:
         sheets = range(base, base + args.sheets)
         cache_sheets(args.cache, sheets)
     model = UNet().to(device)
-    init_sha = None
-    if args.init and not args.resume:
-        model.load_state_dict(torch.load(args.init, map_location=device)["model"])
-        init_sha = hashlib.sha256(args.init.read_bytes()).hexdigest()[:16]
     params = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     renders = args.per_epoch // TILES_PER_RENDER
@@ -466,9 +465,13 @@ def main() -> None:
     runs = [{**run, "from_epoch": 0}]
     # от них зависят данные и шаги планировщика: при --resume должны совпасть
     plan = {k: getattr(args, k) for k in ("sheets", "per_epoch", "batch", "workers", "lr")}
-    start, state = 0, None
+    start, state, init_sha = 0, None, None
+    if args.init and not (args.resume and ckpt.exists()):
+        model.load_state_dict(torch.load(args.init, map_location=device)["model"])
+        init_sha = hashlib.sha256(args.init.read_bytes()).hexdigest()[:16]
     if args.resume and ckpt.exists():
         state = torch.load(ckpt, map_location=device)
+        init_sha = state.get("init_sha256")
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
         if state.get("scaler"):
@@ -525,6 +528,7 @@ def main() -> None:
                 "total_steps": total_steps,
                 "runs": runs,
                 "args": plan,
+                "init_sha256": init_sha,
             },
             ckpt.with_suffix(".tmp"),
         )
