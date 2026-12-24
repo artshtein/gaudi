@@ -112,9 +112,10 @@ def test_cannot_extend_plan():
         mod.make_schedule(_opt(), 1e-3, 8, 10, _state(opt, sched, tail, 2, 6))
 
 
-def test_steps_per_epoch_counts_partial_batches():
+def test_steps_per_epoch_counts_partial_batches(monkeypatch):
     """8 воркеров по 375 рендеров: 1500 тайлов, 93 полных пачки и одна на 12."""
     mod = _module()
+    monkeypatch.setattr(mod, "TILES_PER_RENDER", 4)
     assert mod.steps_per_epoch(3000, 8, 16) == 8 * 94
     assert mod.steps_per_epoch(3000, 0, 16) == 750
 

@@ -143,6 +143,13 @@ class Tiles(IterableDataset):
             yield buf.pop(int(rng.integers(len(buf))))
 
 
+def sheets_version() -> str:
+    """Хэш кода отрисовки: листы из старой версии нельзя молча брать в новое обучение."""
+    ml = Path(__file__).resolve().parents[1] / "app" / "recognition" / "ml"
+    code = b"".join((ml / f).read_bytes() for f in ("render.py", "synthplan.py"))
+    return hashlib.sha256(code).hexdigest()[:16]
+
+
 def _cache_sheet(job: tuple[int, str]) -> None:
     seed, folder = job
     path = Path(folder) / f"{seed}.npz"
@@ -179,6 +186,13 @@ def _spoil(a: np.ndarray, rng) -> np.ndarray:
 
 def cache_sheets(folder: Path, seeds: range) -> None:
     folder.mkdir(parents=True, exist_ok=True)
+    mark = folder / "VERSION"
+    if not mark.exists():
+        if any(folder.glob("*.webp")) or any(folder.glob("*.npz")):
+            raise SystemExit(f"в {folder} листы неизвестной версии отрисовки")
+        mark.write_text(sheets_version())
+    if mark.read_text() != sheets_version():
+        raise SystemExit(f"листы в {folder} нарисованы другой версией render.py")
     t0 = time.time()
     with mp.get_context("spawn").Pool(os.cpu_count()) as pool:
         jobs = ((s, str(folder)) for s in seeds)
@@ -410,12 +424,14 @@ def main() -> None:
     # происхождение запуска до обучения: export ниже перезапишет walls.onnx, и дерево
     # станет грязным в любом случае (ревью задачи 3)
     run = {
-        # в Colab нет git: коммит передаётся переменной, архив собран из чистого дерева
+        # в Colab нет git: коммит передаётся переменной, про чистоту дерева неизвестно
         "commit": os.environ.get("GAUDI_COMMIT") or _git("rev-parse", "--short", "HEAD"),
-        "dirty": bool(_git("status", "--porcelain")),
+        "dirty": None if os.environ.get("GAUDI_COMMIT") else bool(_git("status", "--porcelain")),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16],
     }
     runs = [{**run, "from_epoch": 0}]
+    # от них зависят данные и шаги планировщика: при --resume должны совпасть
+    plan = {k: getattr(args, k) for k in ("sheets", "per_epoch", "batch", "workers", "lr")}
     start, state = 0, None
     if args.resume and ckpt.exists():
         state = torch.load(ckpt, map_location=device)
@@ -424,6 +440,9 @@ def main() -> None:
         if state.get("scaler"):
             scaler.load_state_dict(state["scaler"])
         start = state["epoch"] + 1
+        for k, v in state.get("args", {}).items():
+            if v != plan[k]:
+                raise SystemExit(f"--resume: {k} был {v}, сейчас {plan[k]}")
         runs = [*state.get("runs", []), {**run, "from_epoch": start}]
     sched, tail, limit = make_schedule(opt, args.lr, args.epochs, per_epoch, state)
     total_steps = getattr(sched, "total_steps", None)
@@ -471,9 +490,11 @@ def main() -> None:
                 "tail": tail,
                 "total_steps": total_steps,
                 "runs": runs,
+                "args": plan,
             },
-            ckpt,
+            ckpt.with_suffix(".tmp"),
         )
+        ckpt.with_suffix(".tmp").replace(ckpt)  # обрыв записи не портит чекпойнт
         print(
             f"epoch {epoch} loss {total / max(n, 1):.4f} lr {sched.get_last_lr()[0]:.2e} val {val} {time.time() - t0:.0f}s",
             flush=True,
@@ -490,6 +511,7 @@ def main() -> None:
         "epochs": args.epochs,
         "per_epoch": args.per_epoch,
         "sheets": args.sheets,
+        "render_sha256": sheets_version(),
         "device": torch.cuda.get_device_name() if amp else device.type,
         "params": params,
         "iou": final,

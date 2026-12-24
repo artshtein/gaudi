@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -42,6 +43,7 @@ from app.recognition.metrics import (
     wall_iou,
     wall_iou_shift,
 )
+from app.recognition.ml.infer import seg_probs
 from app.recognition.pipeline import Result, recognize_image, recognize_pdf
 from app.recognition.raster import load, straighten, to_prims
 from app.recognition.scale import MM_PER_PT_1, find_scale, guess_scale
@@ -182,6 +184,8 @@ def main() -> None:
     if a.model:
         os.environ["RECOGNITION_MODEL"] = "true"
         get_settings.cache_clear()
+        if seg_probs(Image.new("L", (64, 64), 255)) is None:
+            sys.exit("--model: walls.onnx не открылся, без него посчиталась бы классика")
     cases = sorted(p for p in DATASET.iterdir() if (p / "meta.yaml").exists())
     if a.only:
         cases = [c for c in cases if c.name == a.only]

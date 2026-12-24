@@ -32,6 +32,7 @@ SEG_MIN_MM2 = 400_000
 # пятна дальше этого от главного скопления стен не план: легенда, рамка листа, штамп,
 # аксонометрия. 1500 мм перекрывает проём между кусками стен (задача 5)
 SEG_GAP_MM = 1500
+SEG_PIER_MM2 = 80_000  # внутри скопления остаются и мелкие куски: простенок 550×310 мм
 SEG_CLUSTER_MM = 100  # клетка, на которой ищется скопление
 SKEW_MAX_DEG = 3.0  # наклон скана ищется в этих пределах
 SKEW_MIN_DEG = 0.2  # меньше не поворачиваем: шум поиска
@@ -164,42 +165,49 @@ def wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
         if probs is not None:
             m = probs[1] > SEG_WALL_P
             if mm_per_px:
-                m = _drop_small(m, SEG_MIN_MM2 / mm_per_px**2)
-                m = _main_cluster(m, mm_per_px)
+                m &= _plan_area(m, probs[0] < 0.5, mm_per_px)
             return m | ndi.binary_closing(
                 m, structure=np.ones((3, 3), bool), iterations=MASK_JOIN_PX
             )
     return classic_wall_mask(img, mm_per_px)
 
 
-def _drop_small(m: np.ndarray, min_px: float) -> np.ndarray:
-    """Маска без связных пятен площадью меньше `min_px`."""
-    lab, n = ndi.label(m)
+def _plan_area(wall: np.ndarray, solid: np.ndarray, mm_per_px: float) -> np.ndarray:
+    """Где на листе план: главное скопление стен без пятен подписей, легенды и рамки.
+
+    `solid` это всё, что модель не считает фоном. Скопление ищется по нему, а не по стенам:
+    широкое окно или балконный блок рвут стены на куски, и лоджия за окном 1800 мм
+    отрезалась (raster-02). По той же причине площадь пятна меряется вместе с проёмами,
+    иначе пропадали простенки между окнами (raster-03)."""
+    solid = solid | wall
+    lab, n = ndi.label(solid)
     if n == 0:
-        return m
-    area = ndi.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1))
-    keep = np.zeros(n + 1, bool)
-    keep[1:] = area >= min_px
-    return keep[lab]
+        return solid
+    area = ndi.sum_labels(solid, lab, np.arange(n + 1))
+    big = (area >= SEG_MIN_MM2 / mm_per_px**2)[lab] & solid
+    if not (big & wall).any():
+        return np.zeros_like(solid)
+    piece = (area >= SEG_PIER_MM2 / mm_per_px**2)[lab] & solid
+    return piece & _main_cluster(big, wall, mm_per_px)
 
 
-def _main_cluster(m: np.ndarray, mm_per_px: float) -> np.ndarray:
-    """Маска без пятен дальше SEG_GAP_MM от самого большого скопления стен. Близость
-    считается на клетках SEG_CLUSTER_MM: на полном листе расширение на сотни px медленное."""
+def _main_cluster(m: np.ndarray, wall: np.ndarray, mm_per_px: float) -> np.ndarray:
+    """Окрестность скопления пятен `m`, в котором больше всего стен `wall`. Пятна ближе
+    SEG_GAP_MM одно скопление. Близость считается на клетках SEG_CLUSTER_MM: на полном
+    листе расширение на сотни px медленное."""
     k = max(1, round(SEG_CLUSTER_MM / mm_per_px))
     h, w = m.shape
-    pad = np.pad(m, ((0, -h % k), (0, -w % k)))
-    cells = pad.reshape(pad.shape[0] // k, k, pad.shape[1] // k, k).sum((1, 3))
-    if not cells.any():
-        return m
+
+    def cells(a: np.ndarray) -> np.ndarray:
+        pad = np.pad(a, ((0, -h % k), (0, -w % k)))
+        return pad.reshape(pad.shape[0] // k, k, pad.shape[1] // k, k).sum((1, 3))
+
     reach = SEG_GAP_MM / 2 / (k * mm_per_px)
-    near = ndi.distance_transform_edt(cells == 0) <= reach
+    near = ndi.distance_transform_edt(cells(m) == 0) <= reach
     lab, n = ndi.label(near)
-    if n == 1:
-        return m
-    area = ndi.sum_labels(cells, lab, np.arange(1, n + 1))
-    keep = lab == 1 + int(np.argmax(area))
-    return m & np.repeat(np.repeat(keep, k, 0), k, 1)[:h, :w]
+    walls = ndi.sum_labels(cells(wall & m), lab, np.arange(1, n + 1))
+    keep = lab == 1 + int(np.argmax(walls))
+    return np.repeat(np.repeat(keep, k, 0), k, 1)[:h, :w]
 
 
 def classic_wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:

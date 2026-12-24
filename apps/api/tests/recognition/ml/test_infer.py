@@ -108,3 +108,47 @@ def test_small_blobs_dropped(model_on, monkeypatch):
     monkeypatch.setattr(raster, "seg_probs", lambda img: p)
     m = raster.wall_mask(Image.new("L", (400, 400), 255), MM_PER_PX)
     assert m[200, 65] and not m[220, 220]
+
+
+def _probs(shape, walls=(), windows=()):
+    p = np.zeros((infer.CLASS_COUNT, *shape), np.float32)
+    p[0] = 1
+    for cls, boxes in ((1, walls), (2, windows)):
+        for y0, y1, x0, x1 in boxes:
+            p[:, y0:y1, x0:x1] = 0
+            p[cls, y0:y1, x0:x1] = 1
+    return p
+
+
+def _mask(monkeypatch, p):
+    monkeypatch.setattr(raster, "seg_probs", lambda img: p)
+    return raster.wall_mask(Image.new("L", p.shape[:0:-1], 255), MM_PER_PX)
+
+
+def test_loggia_behind_wide_window_kept(model_on, monkeypatch):
+    """Лоджия держится за квартиру только широкими окнами: стены рвутся на 1800 мм."""
+    flat = [(300, 330, 50, 100), (300, 330, 280, 330), (300, 600, 50, 80), (300, 600, 300, 330)]
+    loggia = [(80, 110, 50, 330), (80, 120, 50, 80), (80, 120, 300, 330)]
+    glass = [(300, 330, 100, 280), (120, 300, 55, 70), (120, 300, 305, 320)]
+    m = _mask(monkeypatch, _probs((700, 700), flat + loggia, glass))
+    assert m[95, 200] and m[315, 60] and m[500, 60]
+
+
+def test_legend_and_frame_dropped(model_on, monkeypatch):
+    """Образцы стен в легенде крупнее порога площади, но далеко от плана."""
+    flat = [(100, 130, 50, 400), (100, 400, 50, 80), (100, 400, 370, 400), (370, 400, 50, 400)]
+    m = _mask(monkeypatch, _probs((600, 900), [*flat, (100, 200, 700, 800), (0, 600, 890, 900)]))
+    assert m[115, 200] and not m[150, 750] and not m[300, 895]
+
+
+def test_pier_between_windows_kept(model_on, monkeypatch):
+    """Простенок 550×310 мм между окнами меньше порога площади, но это стена."""
+    walls = [(100, 131, 50, 100), (100, 131, 220, 275), (100, 131, 395, 450), (100, 500, 50, 80)]
+    walls.append((100, 500, 420, 450))
+    m = _mask(monkeypatch, _probs((600, 600), walls, [(100, 131, 100, 220), (100, 131, 275, 395)]))
+    assert m[115, 247]
+
+
+def test_no_walls_is_empty(model_on, monkeypatch):
+    assert not _mask(monkeypatch, _probs((300, 300))).any()
+    assert not _mask(monkeypatch, _probs((300, 300), (), [(50, 150, 50, 150)])).any()

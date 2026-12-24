@@ -8,6 +8,7 @@
 """
 
 import argparse
+import hashlib
 import io
 import multiprocessing as mp
 import os
@@ -43,6 +44,12 @@ def main() -> None:
     args = ap.parse_args()
     base = TRAIN_BASE + args.seed * 100_000_000
     with tarfile.open(args.out, "w") as tar, mp.Pool(args.jobs) as pool:
+        ml = Path(__file__).resolve().parents[1] / "app" / "recognition" / "ml"
+        code = b"".join((ml / f).read_bytes() for f in ("render.py", "synthplan.py"))
+        mark = hashlib.sha256(code).hexdigest()[:16].encode()  # как train_seg.sheets_version
+        info = tarfile.TarInfo("VERSION")
+        info.size = len(mark)
+        tar.addfile(info, io.BytesIO(mark))
         for seed, img, label in pool.imap_unordered(sheet, range(base, base + args.n), 8):
             for name, data in ((f"{seed}.webp", img), (f"{seed}.png", label)):
                 info = tarfile.TarInfo(name)

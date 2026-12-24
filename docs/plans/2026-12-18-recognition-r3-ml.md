@@ -173,6 +173,21 @@
 - [ ] Добавить это в `render.py` с тестом на новый стиль, переобучить, eval. Не больше трёх кругов. Каждый круг строкой в `seg_train.jsonl` и в D-076.
 - [ ] Если после трёх кругов цели не достигнуты: остановиться и записать в D-076, где упёрлись. Следующий шаг (PDF Влада для обучения, разметка реальных фото) решает Артём.
 
+**Обучение в Colab (24.12).** Два ядра Colab рисуют меньше листа в секунду, поэтому листы рисует Mac (10 в секунду), а Colab только учит:
+
+```
+# Mac, apps/api
+PYTHONPATH=. uv run python scripts/seg_pack.py 5000 sheets.tar --seed 1
+# Colab, T4: код (app/domain/apartment, app/recognition/ml, scripts/train_seg.py, шрифты)
+# в /content/run, пачка распакована в /content/pack, pip install onnx
+GAUDI_COMMIT=<коммит> PYTHONPATH=/content/run/apps/api python -u scripts/train_seg.py \
+  --epochs 30 --seed 1 --sheets 5000 --cache /content/pack --per-epoch 16000 --batch 32 \
+  --lr 2e-3 --workers 2 --val 20 --final 200 --work /content/w \
+  --out /content/walls.onnx --log /content/row.json
+```
+
+Во внешний сервис уходят только код отрисовки и синтетика. PDF Влада (ПДн заказчиков) туда не грузим.
+
 ### Задача 6. Закрытие
 
 - [ ] D-076: что выбрали и почему, цифры до и после, принятые регрессы.

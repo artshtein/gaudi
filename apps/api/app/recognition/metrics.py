@@ -75,9 +75,12 @@ def wall_iou_shift(expected: ApartmentModel, got: ApartmentModel) -> float:
         k = int(reach // step)
         for i in range(-k, k + 1):
             for j in range(-k, k + 1):
-                v = iou(cx + i * step, cy + j * step)
+                dx, dy = cx + i * step, cy + j * step
+                if max(abs(dx), abs(dy)) > SHIFT_MM:
+                    continue
+                v = iou(dx, dy)
                 if v > best:
-                    best, bx, by = v, cx + i * step, cy + j * step
+                    best, bx, by = v, dx, dy
     return best
 
 
