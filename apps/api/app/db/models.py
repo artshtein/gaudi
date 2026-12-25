@@ -302,6 +302,8 @@ class GenerationJob(Base):
     design_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("designs.id", ondelete="SET NULL")
     )
+    # расстановки, выбранные дизайнером: {room_id: подпись варианта} (D-092)
+    layout_picks: Mapped[dict[str, str] | None] = mapped_column(JSONType)
     llm_tokens: Mapped[int] = mapped_column(Integer, default=0)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

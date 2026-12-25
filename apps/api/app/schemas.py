@@ -527,6 +527,40 @@ class HardViolationOut(BaseModel):
     acknowledged: bool
 
 
+class LayoutItemOut(BaseModel):
+    """Предмет на рисунке варианта, мм от левого верхнего угла комнаты."""
+
+    label: str
+    x: int
+    y: int
+    w: int
+    h: int
+
+
+class LayoutGapOut(BaseModel):
+    side: Literal["N", "E", "S", "W"]
+    start: int
+    end: int
+    kind: Literal["window", "door"]
+
+
+class LayoutOptionOut(BaseModel):
+    id: str
+    items: list[LayoutItemOut]
+    dropped: list[str]
+
+
+class LayoutRoomOut(BaseModel):
+    room_id: str
+    name: str
+    w: int
+    h: int
+    gaps: list[LayoutGapOut]
+    chosen: str
+    picked: bool
+    options: list[LayoutOptionOut]
+
+
 class DesignVersionOut(BaseModel):
     id: uuid.UUID
     version: int
@@ -539,6 +573,7 @@ class DesignVersionOut(BaseModel):
     hard: list[HardViolationOut]
     soft: list[str]
     designer_todo: list[str]
+    layouts: list[LayoutRoomOut]
     note: str
     created_at: datetime
 
@@ -552,6 +587,12 @@ class OrderDesignOut(BaseModel):
     job: GenerationJobOut | None
     design: DesignVersionOut | None
     versions: int
+
+
+class RegenerateIn(BaseModel):
+    """Расстановки, выбранные дизайнером: комната и подпись варианта из отчёта версии (D-092)."""
+
+    layout_picks: dict[str, str] = Field(default_factory=dict, max_length=50)
 
 
 class DesignPatchIn(BaseModel):
