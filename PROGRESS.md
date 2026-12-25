@@ -1,5 +1,5 @@
 # Прогресс
-Обновлено: 25.12.2026, 20:05, Claude
+Обновлено: 25.12.2026, 21:10, Claude
 
 ## Текущая задача
 MVP для инвестора (D-077): дизайн фронтендера `feat/frontend-gaudi` + наш функционал из develop, ветка `feat/mvp-merge`, PR в develop, затем develop в main (Артём разрешил 21.12). Демо-стенд на сервере `agent` через Tailscale Funnel: https://agent.taila3d9eb.ts.net:10000, выкладка `make deploy-demo`.
