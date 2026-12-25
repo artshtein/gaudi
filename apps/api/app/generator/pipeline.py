@@ -10,7 +10,7 @@ from typing import Any
 
 import pymupdf
 
-from app.domain.sheets import sheets_for
+from app.domain.sheets import partitions_allowed, sheets_for
 from app.generator import catalog, checks, electric, elevations, finish, furnish, plumbing, texts
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
@@ -34,6 +34,7 @@ from app.generator.sheets import (
     zones,
 )
 from app.generator.sheets import electric as electric_sheets
+from app.generator.sheets import estimate as estimate_sheet
 from app.llm.client import LlmClient
 
 RENDERED = {
@@ -61,6 +62,7 @@ RENDERED = {
     "30",
     "31",
     "32",
+    "33",
 }  # какие листы из SPEC 14 генератор уже умеет
 
 
@@ -80,7 +82,10 @@ class GenerationResult:
 
 
 def sheet_plan(ctx: Context) -> list[dict[str, Any]]:
-    return [{**s, "rendered": s["number"] in RENDERED} for s in sheets_for(ctx.profile)]
+    return [
+        {**s, "rendered": s["number"] in RENDERED}
+        for s in sheets_for(ctx.profile, bool(ctx.design.partitions))
+    ]
 
 
 def _span(a: int, b: int) -> str:
@@ -141,6 +146,11 @@ def generate(
     found = checks.hard(design, furnished.plans, ctx)
     hard = [v for v in found if not v.todo] + furnished.missing
     design.designer_todo += [v.text for v in found if v.todo]
+    if partitions_allowed(ctx.profile) and not design.partitions:
+        design.designer_todo.append(
+            "клиент разрешил лёгкие перегородки, генератор их не ставит: решить, нужна ли, "
+            "и тогда добавить лист 4"
+        )
     plan = sheet_plan(ctx)
     pages = [s for s in plan if s["rendered"]]
 
@@ -213,6 +223,10 @@ def generate(
         soft += site_checks.render(doc, ctx, meta(31, site_checks.TITLE))
     if "32" in numbers:
         soft += axonometry.render(doc, ctx, meta(32, axonometry.TITLE))
+    if "33" in numbers:
+        soft += estimate_sheet.render(doc, ctx, meta(33, estimate_sheet.TITLE))
+        if no_price := estimate_sheet.build(ctx).unpriced(ctx.profile):
+            design.designer_todo.append(f"смета: нет цены на {', '.join(no_price)}")
     doc.subset_fonts()
     page_count = doc.page_count
     pdf = doc.tobytes(garbage=3, deflate=True)

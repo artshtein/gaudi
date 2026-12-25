@@ -10,6 +10,8 @@
     sans-serif;
   letter-spacing: -0.02em;
   position: relative;
+  /* форма въезжает сбоку: без обрезки на телефоне появлялась прокрутка вбок */
+  overflow-x: clip;
   isolation: isolate;
   display: flex;
   flex-direction: column;
