@@ -26,22 +26,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       router.replace(`/auth/login?next=${encodeURIComponent(pathname)}`)
   }, [isPending, me, pathname, router])
 
+  const starting = pathname === "/app/new" || pathname === "/app/welcome"
   const library = pathname === "/app"
   const immersive = /\/(concepts|finish|order)$/.test(pathname)
   const projectScreen =
     /^\/app\/p\/[^/]+\/(?:brief|tz|concepts|finish|order|plan(?:\/(?:upload|templates|no-plan|processing|review))?)$/.test(
       pathname,
     )
-  if (library || pathname === "/app/new" || projectScreen) {
+  if (library || starting || projectScreen) {
     return (
       <div className={s.screen}>
         {me &&
           !immersive &&
-          (pathname === "/app/new" ? (
-            <NewProjectHeader />
-          ) : (
-            <SiteHeader project library={library} />
-          ))}
+          (starting ? <NewProjectHeader /> : <SiteHeader project library={library} />)}
         <main className={projectScreen || library ? s.planMain : s.main} aria-busy={isPending}>
           {me ? children : <LoadingState rows={2} />}
         </main>

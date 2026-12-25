@@ -502,6 +502,7 @@ draft
 |---|---|
 | `/` | лендинг-заглушка |
 | `/auth/register`, `/auth/login` | регистрация, вход |
+| `/app/welcome` | знакомство, один раз после регистрации |
 | `/app` | мои проекты |
 | `/app/new` | новый проект |
 | `/app/p/[id]` | редирект на текущий шаг |
@@ -545,6 +546,7 @@ GET  /projects/{id}/apartment              текущая версия (draft/co
 PUT  /projects/{id}/apartment              сохранить черновик {model, base_version}
 POST /projects/{id}/apartment/validate     → ошибки и предупреждения
 POST /projects/{id}/apartment/confirm
+GET  /projects/{id}/apartment/measure.pdf  обмерный план A3 по текущей версии (measure.png: картинкой)
 
 GET  /templates?city=&q=&rooms=&area_min=&area_max=
 GET  /templates/{id}
