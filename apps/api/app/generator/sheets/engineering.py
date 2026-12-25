@@ -6,26 +6,19 @@
 from collections.abc import Callable
 
 import pymupdf
-from shapely.geometry import Point as Point_
 from shapely.geometry import Polygon
-from shapely.geometry import Polygon as ShPolygon
-from shapely.geometry import box as shbox
-from shapely.geometry.base import BaseGeometry
 
 from app.generator.analyze import analyze
 from app.generator.context import Context
 from app.generator.design import Outlet, Plumbing, Point
-from app.generator.drawing.layout import overlaps
+from app.generator.drawing.board import Board
 from app.generator.drawing.pdf import place
-from app.generator.drawing.primitives import Circle, Item, Poly, Text
+from app.generator.drawing.primitives import Drawing, Item, Poly, Text
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import table
-from app.generator.geom import fixed_rect
-from app.generator.plan.draw import place_labels
 from app.generator.plan.electric import label_spots, mount, socket_items, socket_label
 from app.generator.plan.engineering import plumbing_items, plumbing_label
-from app.generator.plan.measure import room_inner
 from app.generator.plumbing import NAMES
 from app.generator.sheets.electric import (
     _base,
@@ -34,7 +27,8 @@ from app.generator.sheets.electric import (
     _side,
     corner_dims,
     corner_of,
-    place_padded,
+    electric_board,
+    put_labels,
 )
 from app.generator.sheets.furniture import side_text
 
@@ -60,21 +54,17 @@ def plumbing_rows(ctx: Context) -> list[list[str]]:
             if water
             else "от мойки"
         )
-        s = ", ".join(f"Ø{o.d_mm} h{o.h}" for o in sewer) or "—"
+        s = ", ".join(f"Ø{o.d_mm} h{o.h}" for o in sewer) or "нет"
         rows.append([names.get(p.room_id, p.room_id), NAMES.get(p.fixture, p.fixture), w, s])
     return rows
 
 
-def render_plumbing(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
-    page, lay = new_sheet(doc, meta)
-    scale = meta.scale or 50
+def plumbing_plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
     plans = analyze(ctx.model)
     d = _base(ctx, scale)
+    board = electric_board(ctx, scale)
     cands: list[list[Text]] = []
-    inside: list[BaseGeometry | None] = []
-    avoid: list[BaseGeometry] = []
     dims = []
-    rooms = {r.id: r for r in ctx.model.rooms}
     for p in ctx.design.plumbing:
         plan = plans.get(p.room_id)
         mt = mount(ctx.model, plan, p.wall_id, p.offset) if plan and p.wall_id else None
@@ -82,9 +72,8 @@ def render_plumbing(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
             continue
         its = plumbing_items(p, mt, scale)
         d.add(*its)
-        avoid += [Point_(c.center).buffer(c.r) for c in its if isinstance(c, Circle)]
+        board.block(its)
         cands.append(label_spots(mt, plumbing_label(p), scale, depth=6.5))
-        inside.append(ShPolygon(room_inner(ctx.model, rooms[p.room_id])))
         if p.outlets:
             dims += corner_of(plan, mt)
     # стояки, к которым подключены выводы
@@ -93,22 +82,31 @@ def render_plumbing(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
         f = fixed[rid]
         rx, ry = f.position.x, f.position.y
         k = scale
-        fr = fixed_rect(f)
-        avoid.append(shbox(fr.x0, fr.y0, fr.x1, fr.y1))
-        inside.append(None)
         cands.append(
             [
-                Text((round(rx + dx * k), round(ry + dy * k)), "Ст.К", 1.8, anchor="middle")
-                for dx, dy in ((0, -4), (0, 5), (-6, 0.6), (6, 0.6))
+                Text(
+                    (round(rx + dx * k), round(ry + dy * k)),
+                    "Ст.К",
+                    1.8,
+                    anchor="middle",
+                    halo=True,
+                )
+                for dx, dy in ((0, -4), (0, 5), (-6, 0.6), (6, 0.6), (0, -7), (0, 8), (-9, 0.6),
+                               (9, 0.6))
             ]
-        )
-    labels = place_padded(cands, scale, avoid=avoid, inside=inside)
-    d.add(*corner_dims(dims, labels, scale, avoid))
-    d.add(*labels)
+        )  # fmt: skip
+    put_labels(board, cands, ctx)
+    d.add(*corner_dims(dims, board, ctx.model))
+    d.add(*board.texts)
+    return d, board
+
+
+def render_plumbing(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
+    page, lay = new_sheet(doc, meta)
+    scale = meta.scale or 50
+    d, board = plumbing_plate(ctx, scale)
     place(page, d, lay.field, scale)
-    soft = [
-        f"Лист 12: подписи «{a.text}» и «{b.text}» налезают" for a, b in overlaps(labels, scale)
-    ]
+    soft = [f"Лист 12: {p}" for p in board.problems()]
 
     mm = PT_PER_MM
     x0, w, y = _side(lay.side)
@@ -149,20 +147,11 @@ def render_plumbing(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
 # ── лист 13 ──────────────────────────────────────────────────────────────────
 
 
-def render_warm(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
-    page, lay = new_sheet(doc, meta)
-    scale = meta.scale or 50
+def warm_plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
     plans = analyze(ctx.model)
     d = _base(ctx, scale)
+    board = electric_board(ctx, scale)
     warm = ctx.design.warm_floors
-    texts: list[Text] = []
-    for wf in warm:
-        pts = [(p.x, p.y) for p in wf.polygon]
-        d.items.insert(0, Poly(pts, "warm"))
-        c = Polygon(pts).representative_point()
-        texts.append(
-            Text((round(c.x), round(c.y)), f"ТП {_fmt(wf.area_m2)} м²", 2.0, anchor="middle")
-        )
     socks = {s.id: s for s in ctx.design.electric.sockets}
     cands: list[list[Text]] = []
     for sid in dict.fromkeys(wf.thermostat_socket_id for wf in warm if wf.thermostat_socket_id):
@@ -171,12 +160,39 @@ def render_warm(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[st
         mt = mount(ctx.model, plan, s.wall_id, s.offset) if plan else None
         if mt is None:
             continue
-        d.add(*socket_items(s, mt, scale))
+        its = socket_items(s, mt, scale)
+        d.add(*its)
+        board.block(its)
         cands.append(label_spots(mt, socket_label(s), scale))
-    texts += place_labels(cands, scale, texts)
-    d.add(*texts)
+    for wf in warm:
+        pts = [(p.x, p.y) for p in wf.polygon]
+        d.items.insert(0, Poly(pts, "warm"))
+        poly = Polygon(pts)
+        c = poly.representative_point()
+        board.put(
+            [
+                Text(
+                    (round(c.x + dx * scale), round(c.y + dy * scale)),
+                    f"ТП {_fmt(wf.area_m2)} м²",
+                    2.0,
+                    anchor="middle",
+                )
+                for dx, dy in ((0, 0), (0, 4), (0, -4), (5, 0), (-5, 0), (0, 8), (0, -8))
+            ],
+            poly,
+        )
+    put_labels(board, cands, ctx)
+    d.add(*board.texts)
+    return d, board
+
+
+def render_warm(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
+    page, lay = new_sheet(doc, meta)
+    scale = meta.scale or 50
+    warm = ctx.design.warm_floors
+    d, board = warm_plate(ctx, scale)
     place(page, d, lay.field, scale)
-    soft = [f"Лист 13: подписи «{a.text}» и «{b.text}» налезают" for a, b in overlaps(texts, scale)]
+    soft = [f"Лист 13: {p}" for p in board.problems()]
 
     mm = PT_PER_MM
     x0, w, y = _side(lay.side)

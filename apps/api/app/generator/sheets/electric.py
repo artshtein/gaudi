@@ -5,20 +5,25 @@
 
 from collections import Counter
 from collections.abc import Callable, Collection, Sequence
+from math import hypot
 
 import pymupdf
+from shapely.geometry import LineString, Polygon
 from shapely.geometry.base import BaseGeometry
+from shapely.ops import unary_union
 
+from app.domain.apartment.model import ApartmentModel
 from app.generator.analyze import RoomPlan, analyze
 from app.generator.context import Context
-from app.generator.drawing.layout import overlaps, text_box
+from app.generator.drawing.board import COVERED, Board
+from app.generator.drawing.layout import text_box
 from app.generator.drawing.pdf import place
-from app.generator.drawing.primitives import Drawing, Item, Text
+from app.generator.drawing.primitives import Drawing, Item, Line, Text
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import fit_text, table
 from app.generator.geom import side_length, side_point
-from app.generator.plan.draw import base_drawing, place_labels
+from app.generator.plan.draw import base_board, base_drawing
 from app.generator.plan.electric import (
     INWARD,
     Mount,
@@ -32,9 +37,12 @@ from app.generator.plan.electric import (
     switch_point,
     underlay,
 )
+from app.generator.plan.measure import room_inner
 from app.generator.sheets.furniture import side_text
 from app.generator.sheets.furniture_dims import _dim
 
+# ряды размерных линий от стены, мм на бумаге
+DIM_ROWS = (3.0, 6.5, 10.0, 13.5, 17.0, 20.5, 24.0, 27.5)
 LIGHTING = "План освещения"
 SWITCHES = "План выключателей с группами"
 SOCKETS = "План розеток и электровыводов"
@@ -54,6 +62,24 @@ def _base(ctx: Context, scale: int) -> Drawing:
     d = base_drawing(ctx.model, scale)
     d.add(*underlay(ctx.design.furniture))
     return d
+
+
+def electric_board(ctx: Context, scale: int) -> Board:
+    """Доска листов 12-19: стены и оборудование закрывать нельзя, мебель на подложке можно."""
+    board = base_board(ctx.model, scale)
+    board.cross(underlay(ctx.design.furniture), 0.3)
+    return board
+
+
+def put_labels(board: Board, cands: list[list[Text]], ctx: Context) -> None:
+    """Подписи знаков внутри помещений: сначала те, у кого меньше свободных мест."""
+    inner = unary_union([Polygon(room_inner(ctx.model, r)).buffer(0) for r in ctx.model.rooms])
+
+    def tight(cs: list[Text]) -> int:
+        return sum(board.cost(c, inner) < COVERED for c in cs)
+
+    for cs in sorted(cands, key=tight):
+        board.put(cs, inner)
 
 
 def _legend(
@@ -129,16 +155,17 @@ def lighting_side(page: pymupdf.Page, lay: pymupdf.Rect, ctx: Context) -> None:
 # ── лист 18 ──────────────────────────────────────────────────────────────────
 
 
-def render_switches(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
-    page, lay = new_sheet(doc, meta)
-    scale = meta.scale or 50
+def switches_plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
     plans = analyze(ctx.model)
     d = _base(ctx, scale)
+    board = electric_board(ctx, scale)
     el = ctx.design.electric
     lights = {x.id: x for x in el.lights}
     for x in el.lights:
         if x.room_id in plans:
-            d.add(*light_items(x, plans[x.room_id].rect, scale))
+            its = light_items(x, plans[x.room_id].rect, scale)
+            d.add(*its)
+            board.block(its)
     cands: list[list[Text]] = []
     links: list[Item] = []
     for i, sw in enumerate(el.switches):
@@ -146,7 +173,10 @@ def render_switches(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
         mt = mount(ctx.model, plan, sw.wall_id, sw.offset) if plan else None
         if mt is None:
             continue
-        d.add(*switch_items(sw, mt, scale))
+        its = switch_items(sw, mt, scale)
+        d.add(*its)
+        board.block(its)
+        board.cross(its, 3.0)
         p = switch_point(mt, scale)
         style = f"link_{i % 6}"
         for lid in sw.controls:
@@ -156,12 +186,19 @@ def render_switches(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
         if sw.h != 900:
             cands.append(label_spots(mt, f"h{sw.h}", scale, depth=6))
     d.add(*links)
-    labels = place_labels(cands, scale, [])
-    d.add(*labels)
+    board.cross(links)
+    put_labels(board, cands, ctx)
+    d.add(*board.texts)
+    return d, board
+
+
+def render_switches(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
+    page, lay = new_sheet(doc, meta)
+    scale = meta.scale or 50
+    el = ctx.design.electric
+    d, board = switches_plate(ctx, scale)
     place(page, d, lay.field, scale)
-    soft = [
-        f"Лист 18: подписи «{a.text}» и «{b.text}» налезают" for a, b in overlaps(labels, scale)
-    ]
+    soft = [f"Лист 18: {p}" for p in board.problems()]
 
     mm = PT_PER_MM
     x0, w, y = _side(lay.side)
@@ -208,11 +245,10 @@ def _present(label: str, present: Collection[tuple[str, int]]) -> bool:
 # ── лист 19 ──────────────────────────────────────────────────────────────────
 
 
-def render_sockets(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
-    page, lay = new_sheet(doc, meta)
-    scale = meta.scale or 50
+def sockets_plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
     plans = analyze(ctx.model)
     d = _base(ctx, scale)
+    board = electric_board(ctx, scale)
     el = ctx.design.electric
     cands: list[list[Text]] = []
     dims: list[tuple[Mount, tuple[int, int]]] = []
@@ -221,16 +257,25 @@ def render_sockets(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list
         mt = mount(ctx.model, plan, s.wall_id, s.offset) if plan else None
         if plan is None or mt is None:
             continue
-        d.add(*socket_items(s, mt, scale))
+        its = socket_items(s, mt, scale)
+        d.add(*its)
+        board.block(its)
+        board.cross(its, 3.0)
         cands.append(label_spots(mt, socket_label(s), scale))
         dims += corner_of(plan, mt)
-    labels = place_padded(cands, scale)
-    d.add(*corner_dims(dims, labels, scale))
-    d.add(*labels)
+    put_labels(board, cands, ctx)
+    d.add(*corner_dims(dims, board, ctx.model))
+    d.add(*board.texts)
+    return d, board
+
+
+def render_sockets(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
+    page, lay = new_sheet(doc, meta)
+    scale = meta.scale or 50
+    el = ctx.design.electric
+    d, board = sockets_plate(ctx, scale)
     place(page, d, lay.field, scale)
-    soft = [
-        f"Лист 19: подписи «{a.text}» и «{b.text}» налезают" for a, b in overlaps(labels, scale)
-    ]
+    soft = [f"Лист 19: {p}" for p in board.problems()]
 
     mm = PT_PER_MM
     x0, w, y = _side(lay.side)
@@ -271,36 +316,37 @@ def corner_of(plan: RoomPlan, mt: Mount) -> list[tuple[Mount, tuple[int, int]]]:
 
 
 def corner_dims(
-    dims: list[tuple[Mount, tuple[int, int]]],
-    labels: list[Text],
-    scale: int,
-    avoid: Sequence[BaseGeometry] = (),
+    dims: list[tuple[Mount, tuple[int, int]]], board: Board, m: ApartmentModel
 ) -> list[Item]:
-    """Размерные линии от угла до знака в одном из трёх рядов от стены, где подпись размера
-    не налезает на другие. Если места нет, размер пропускается. Подписи размеров дописываются
-    в labels."""
+    """Размерные линии от угла до знака. Каждая в своём ряду от стены: линии одного угла не
+    ложатся друг на друга, а число не закрывает знаки, стены и подписи. Короткие ближе к стене."""
+    scale = board.scale
     out: list[Item] = []
-    lim = 0.3 * scale * scale
-    boxes = [text_box(t, scale) for t in labels] + list(avoid)
-    for mt, corner in dims:
-        choice: tuple[list[Item], Text] | None = None
-        for row in (0.9, 2.8, 4.7):  # ряды размерных линий от стены, мм на бумаге
+    busy: list[LineString] = []
+    inner = unary_union([Polygon(room_inner(m, r)).buffer(0) for r in m.rooms])
+    order = sorted(dims, key=lambda d: (hypot(d[0].at[0] - d[1][0], d[0].at[1] - d[1][1]), d[0].at))
+    for mt, corner in order:
+        best: tuple[float, list[Item], Text, LineString] | None = None
+        for i, row in enumerate(DIM_ROWS):
             off = row * scale
             a = (round(corner[0] + mt.n[0] * off), round(corner[1] + mt.n[1] * off))
             b = (round(mt.at[0] + mt.n[0] * off), round(mt.at[1] + mt.n[1] * off))
+            line = LineString([a, b])
+            cost = 1.5 * i + 20.0 * sum(line.distance(x) < scale for x in busy)
+            cost += 3.0 * sum(line.intersects(text_box(t, scale)) for t in board.texts)
+            if best is not None and cost >= best[0]:
+                continue
             its, ts = _dim(a, b, scale)
-            for t in ts:
-                box = text_box(t, scale)
-                if not any(box.intersects(x) and box.intersection(x).area > lim for x in boxes):
-                    choice = (its, t)
-                    break
-            if choice:
-                break
-        if choice is None:
-            continue
-        out += choice[0]
-        boxes.append(text_box(choice[1], scale))
-        labels.append(choice[1])
+            t = ts[board.best(ts, inner)]
+            cost += board.cost(t, inner)
+            if best is None or cost < best[0]:
+                ext = Line(mt.at, (b[0] + mt.n[0] * scale, b[1] + mt.n[1] * scale), "dim")
+                best = (cost, [*its, ext], t, line)
+        assert best is not None
+        out += best[1]
+        busy.append(best[3])
+        board.cross(best[1])
+        board.hold([best[2]])
     return out
 
 

@@ -46,6 +46,7 @@ class Text:
     anchor: Anchor = "start"
     bold: bool = False
     angle: float = 0  # градусы против часовой стрелки на листе; 90 = текст снизу вверх
+    halo: bool = False  # белая подложка: линии под подписью прерываются, число читается
 
 
 Item = Line | Poly | Path | Circle | Text
