@@ -149,6 +149,12 @@ async function fits(page: Page, url: string) {
   await page.goto(url)
   await expect(page.getByRole("heading").first()).toBeVisible()
   await expect(page.locator("[aria-busy=true]:visible")).toHaveCount(0)
+  // экран въезжает сбоку: пока едет, он на пару пикселей шире окна
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+  )
   const problems = await page.evaluate(() => {
     const out: string[] = []
     if (document.documentElement.scrollWidth > innerWidth) out.push("горизонтальная прокрутка")
