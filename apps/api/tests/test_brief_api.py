@@ -85,7 +85,6 @@ def test_invalid_answers(client):
         {"q_finish_state": "auto"},  # обязательный
         {"q_style_like": ["scandi", "loft", "eco", "boho"]},  # больше 3
         {"q_privacy": 7},
-        {"q_people": [{"role": "child"}]},  # без возраста
         {"q_rooms": {"bedroom_parents": "castle"}},
         {"q_missed": "x" * 2001},
     ]
@@ -94,6 +93,23 @@ def test_invalid_answers(client):
         assert r.status_code == 422, answers
     ok = client.patch(f"{API}/projects/{pid}/brief", json={"answers": {"q_floor": "auto"}})
     assert ok.status_code == 200
+
+
+def test_child_without_age_is_draft(client):
+    """Только что добавленный ребёнок без возраста не мешает сохранить остальные ответы, но
+    завершить анкету с ним нельзя."""
+    register(client)
+    pid = new_project(client)
+    url = f"{API}/projects/{pid}/brief"
+    people = [{"role": "adult"}, {"role": "child", "age": None}]
+    r = client.patch(url, json={"answers": {**REQUIRED, "q_people": people, "q_guests": "rare"}})
+    assert r.status_code == 200 and r.json()["answers"]["q_guests"] == "rare"
+    assert r.json()["required_missing"] == ["q_people"]
+    r = client.post(f"{url}/complete")
+    assert r.status_code == 422 and r.json()["error"]["details"]["required_missing"] == ["q_people"]
+    people[1]["age"] = 0
+    client.patch(url, json={"answers": {"q_people": people}})
+    assert client.post(f"{url}/complete").status_code == 200
 
 
 def test_stranger_gets_404(client, make_client):

@@ -215,11 +215,16 @@ export function visibleRows(q: Question, ctx: Data) {
   return (q.rows ?? []).filter((r) => shown(r.show_if, ctx))
 }
 
+/** Возраст ребёнка обязателен: по нему подбираются мебель и рабочее место. */
+export const childWithoutAge = (v: unknown) =>
+  Array.isArray(v) && (v as Person[]).some((p) => p.role === "child" && !Number.isInteger(p.age))
+
 export function isAnswered(q: Question, v: unknown): boolean {
   if (v == null) return false
   if (q.required) {
     if (v === AUTO) return false
-    if (q.type === "people") return (v as Person[]).some((p) => p.role === "adult")
+    if (q.type === "people")
+      return (v as Person[]).some((p) => p.role === "adult") && !childWithoutAge(v)
     if (Array.isArray(v)) return v.length > 0
   }
   return true

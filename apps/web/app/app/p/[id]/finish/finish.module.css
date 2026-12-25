@@ -280,7 +280,12 @@
     padding-top: calc(var(--head) + 54px);
   }
   .contents {
-    font-size: 10px;
+    font-size: 11px;
+  }
+  .contents small,
+  .brief small,
+  .row p {
+    font-size: 11px;
   }
 }
 @media (max-width: 370px), (max-height: 700px) {

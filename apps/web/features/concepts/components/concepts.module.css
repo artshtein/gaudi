@@ -954,6 +954,9 @@ body:has(.dialog[open]) {
     --foot: 62px;
     font-size: 12px;
   }
+  .heading span {
+    font-size: 11px;
+  }
   .heading {
     top: calc(100% + 15px);
     left: 0;

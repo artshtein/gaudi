@@ -21,6 +21,7 @@ export function AuthField({
   onChange: (value: string) => void
   autoComplete: string
   "aria-describedby"?: string
+  "aria-invalid"?: boolean
 }) {
   const [visible, setVisible] = useState(false)
   const type = name === "email" ? "email" : name === "password" && !visible ? "password" : "text"
@@ -34,6 +35,10 @@ export function AuthField({
         placeholder=" "
         minLength={autoComplete === "new-password" ? 8 : undefined}
         autoComplete={autoComplete}
+        // показанный пароль это обычный текст: айфон начал бы его с большой буквы и исправил
+        autoCapitalize={name === "name" ? "words" : "none"}
+        autoCorrect="off"
+        spellCheck={false}
         required
         value={value}
         onChange={(event) => onChange(event.target.value)}

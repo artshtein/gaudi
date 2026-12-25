@@ -8,7 +8,14 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
-import { AUTO, pickPairs, visibleOptions, visibleRows, type Derived } from "../logic"
+import {
+  AUTO,
+  childWithoutAge,
+  pickPairs,
+  visibleOptions,
+  visibleRows,
+  type Derived,
+} from "../logic"
 import type { BriefConfig, Option, Person, Question } from "../types"
 import { Choice } from "./choice"
 import { Photos } from "./photos"
@@ -157,7 +164,7 @@ function Scale({ q, value, onChange }: Props) {
 const ROLE_LABEL = { adult: "Взрослый", child: "Ребёнок", elderly: "Пожилой человек" } as const
 const ADD_LABEL = { adult: "Взрослого", child: "Ребёнка", elderly: "Пожилого человека" } as const
 
-function People({ value, onChange }: Props) {
+function People({ value, onChange, error }: Props) {
   const list = Array.isArray(value) ? (value as Person[]) : []
   const id = useId()
   const upd = (i: number, patch: Partial<Person>) =>
@@ -173,6 +180,7 @@ function People({ value, onChange }: Props) {
               <Input
                 id={`${id}-age-${i}`}
                 inputMode="numeric"
+                aria-invalid={!!error && p.role === "child" && p.age == null}
                 value={p.age ?? ""}
                 onChange={(e) => {
                   const n = parseInt(e.target.value, 10)
@@ -337,7 +345,11 @@ export function QuestionView(props: Props) {
           На усмотрение дизайнера
         </button>
       )}
-      {error && <p className={s.error}>{error}</p>}
+      {error && (
+        <p className={s.error} role="alert">
+          {q.type === "people" && childWithoutAge(value) ? "Укажите возраст ребёнка" : error}
+        </p>
+      )}
     </fieldset>
   )
 }

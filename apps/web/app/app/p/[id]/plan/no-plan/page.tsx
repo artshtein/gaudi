@@ -118,6 +118,8 @@ export default function NoPlanPage({ params }: { params: Promise<{ id: string }>
                 type="tel"
                 autoComplete="tel"
                 required
+                minLength={6}
+                maxLength={40}
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
               />
@@ -126,7 +128,10 @@ export default function NoPlanPage({ params }: { params: Promise<{ id: string }>
               <label htmlFor="address">Адрес квартиры</label>
               <input
                 id="address"
+                autoComplete="street-address"
                 required
+                minLength={3}
+                maxLength={300}
                 value={form.address}
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
               />
@@ -135,6 +140,7 @@ export default function NoPlanPage({ params }: { params: Promise<{ id: string }>
               <label htmlFor="time">Когда удобно</label>
               <input
                 id="time"
+                maxLength={120}
                 placeholder="Например, будни после 18:00"
                 value={form.preferred_time}
                 onChange={(e) => setForm({ ...form, preferred_time: e.target.value })}
@@ -144,6 +150,7 @@ export default function NoPlanPage({ params }: { params: Promise<{ id: string }>
               <label htmlFor="comment">Комментарий</label>
               <input
                 id="comment"
+                maxLength={1000}
                 value={form.comment}
                 onChange={(e) => setForm({ ...form, comment: e.target.value })}
               />

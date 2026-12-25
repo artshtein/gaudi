@@ -86,10 +86,14 @@ export function useEditorSync(projectId: string, operator = false) {
   useEffect(() => {
     const t = setInterval(save, 5000)
     const onLeave = () => void save()
+    // на телефоне вкладку сворачивают, а не закрывают: beforeunload там не приходит
+    const onHide = () => document.visibilityState === "hidden" && onLeave()
     window.addEventListener("beforeunload", onLeave)
+    document.addEventListener("visibilitychange", onHide)
     return () => {
       clearInterval(t)
       window.removeEventListener("beforeunload", onLeave)
+      document.removeEventListener("visibilitychange", onHide)
       void save()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

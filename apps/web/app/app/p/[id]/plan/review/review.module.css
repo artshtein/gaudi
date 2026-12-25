@@ -251,7 +251,8 @@ main:has(.layout) {
   text-decoration: underline;
   text-underline-offset: 5px;
   background: transparent;
-  min-height: 40px;
+  min-height: 44px;
+  min-width: 44px;
 }
 .review [data-testid="issues"] :global(.text-amber-700) {
   color: #ffe4af;

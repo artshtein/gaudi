@@ -122,7 +122,11 @@
     font-size: 12px;
   }
   .form label {
-    font-size: 11px;
+    font-size: 12px;
+  }
+  /* адрес в половину экрана не виден целиком */
+  .form > div {
+    grid-column: 1/-1;
   }
 }
 
