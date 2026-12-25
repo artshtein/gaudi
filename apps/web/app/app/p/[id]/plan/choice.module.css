@@ -1,0 +1,316 @@
+.layout {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: clamp(36px, 7svh, 110px);
+}
+.content {
+  display: grid;
+  grid-template-columns: 45% minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: 5vw;
+  margin-top: clamp(0px, (100svh - 660px) * 0.32, 150px);
+}
+.project {
+  margin-top: clamp(24px, 4svh, 60px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: clamp(14px, 1.05vw, 19px);
+  font-weight: 400;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.project::before {
+  content: "";
+  width: 40px;
+  height: 1px;
+  background: currentColor;
+  flex: none;
+}
+.choice {
+  display: contents;
+}
+.choice h2 {
+  font-size: min(4.05vw, 80px);
+  font-weight: 355;
+  letter-spacing: -0.05em;
+  line-height: 1.17;
+  margin-top: clamp(16px, 2.4svh, 32px);
+  text-wrap: balance;
+  max-width: 10em;
+}
+.methods {
+  grid-area: 1/2/3/3;
+  border-top: 1px solid var(--line);
+}
+.method {
+  display: grid;
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(18px, 2.1vw, 38px);
+  padding-block: clamp(24px, 4svh, 60px);
+  border-bottom: 1px solid var(--line);
+}
+.method::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: currentColor;
+  transform-origin: left;
+  scale: 0 1;
+}
+.method svg {
+  width: clamp(38px, 3.8vw, 72px);
+  height: auto;
+  margin-top: 2px;
+  opacity: 0.86;
+}
+.method h3 {
+  font-size: clamp(19px, 1.68vw, 32px);
+  font-weight: 405;
+  letter-spacing: -0.035em;
+  line-height: 1.28;
+}
+.method p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: clamp(13px, 1.04vw, 19px);
+  line-height: 1.65;
+  max-width: 31em;
+  text-wrap: pretty;
+}
+.method:is(:hover, :focus-visible)::after {
+  scale: 1;
+}
+.progress {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  column-gap: clamp(8px, 1.5vw, 36px);
+  font-size: clamp(12px, 0.95vw, 16px);
+  font-weight: 375;
+  color: var(--muted);
+}
+.progress li {
+  border-top: 2px solid var(--line);
+  padding-top: 14px;
+}
+.progress [data-state="current"],
+.progress [data-state="done"] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.progress [data-state="current"] {
+  font-weight: 550;
+}
+@media (max-width: 900px) {
+  .layout {
+    gap: clamp(28px, 5svh, 60px);
+  }
+  .content {
+    margin-top: 0;
+    display: block;
+  }
+  .project {
+    margin: 0;
+  }
+  .choice h2 {
+    font-size: clamp(28px, 8.2vw, 48px);
+    max-width: 15em;
+    margin-top: clamp(13px, 2svh, 24px);
+  }
+  .methods {
+    margin-top: clamp(24px, 4.5svh, 60px);
+  }
+  .method {
+    grid-template-columns: clamp(36px, 10.6vw, 54px) minmax(0, 1fr);
+    padding-block: clamp(17px, 3.25svh, 38px);
+    gap: clamp(14px, 4.4vw, 36px);
+  }
+  .method svg {
+    width: 100%;
+    margin: 0;
+  }
+  .method h3 {
+    font-size: clamp(17px, 4.6vw, 26px);
+  }
+  .method p {
+    font-size: clamp(12px, 3.2vw, 16px);
+    line-height: 1.6;
+    margin-top: 8px;
+  }
+}
+@media (max-width: 600px) {
+  .progress {
+    grid-template-columns: 1fr 1.12fr 0.68fr 1.65fr 1.1fr;
+    gap: 6px;
+    font-size: clamp(9px, 2.6vw, 12px);
+  }
+  .progress li {
+    padding-top: 10px;
+  }
+  .progress span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .project {
+    font-size: 12px;
+    gap: 10px;
+  }
+  .project::before {
+    width: 26px;
+  }
+}
+@media (max-height: 740px) and (max-width: 600px) {
+  .method {
+    padding-block: clamp(10px, 10svh - 49px, 22px);
+  }
+  .method p {
+    line-height: 1.5;
+    margin-top: 6px;
+  }
+  .methods {
+    margin-top: 20px;
+  }
+  .choice h2 {
+    margin-top: 12px;
+  }
+  .layout {
+    gap: 22px;
+  }
+}
+@media (max-width: 360px) and (max-height: 610px) {
+  .method p {
+    line-height: 1.4;
+    margin-top: 4px;
+  }
+  .layout {
+    gap: 16px;
+  }
+  .methods {
+    margin-top: 12px;
+  }
+}
+.copy > p {
+  margin-top: clamp(16px, 2.5svh, 36px);
+  max-width: 32em;
+  color: var(--muted);
+  font-size: clamp(14px, 1.1vw, 20px);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: clamp(12px, 2.4svh, 34px);
+  font-size: clamp(13px, 1vw, 18px);
+  font-weight: 400;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.48em;
+  text-decoration-color: #fff8;
+}
+.link:hover {
+  text-decoration-color: currentColor;
+}
+.panel {
+  grid-area: 1/2/3/3;
+  min-width: 0;
+}
+.fields input,
+.fields [data-slot="select-trigger"] {
+  min-height: 44px;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 0;
+  color: var(--ink);
+  outline: none;
+  font-size: clamp(14px, 1vw, 18px);
+  background: transparent;
+}
+.fields input::placeholder {
+  color: #fff7ebad;
+}
+.fields :is(input:focus, [data-slot="select-trigger"][aria-expanded="true"]) {
+  border-color: currentColor;
+  box-shadow: 0 1px 0 currentColor;
+}
+.action {
+  composes: submit from "../../../new/project.module.css";
+}
+@media (max-width: 900px) {
+  .panel {
+    margin-top: clamp(16px, 3svh, 30px);
+  }
+  .copy > p {
+    font-size: clamp(13px, 3.2vw, 16px);
+    margin-top: 14px;
+  }
+  .link {
+    margin-top: 4px;
+  }
+  .fields input,
+  .fields [data-slot="select-trigger"] {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .method::after {
+    transition: scale 0.45s var(--motion-ease);
+  }
+  .method svg {
+    transition:
+      opacity 0.32s,
+      transform 0.38s var(--motion-ease);
+  }
+  .method:is(:hover, :focus-visible) svg {
+    opacity: 1;
+    transform: scale(1.055);
+  }
+  .method:active svg {
+    transform: scale(0.97);
+  }
+  .choice > :last-child,
+  .choice > :first-child {
+    animation: var(--motion-fade) var(--motion-enter) var(--motion-ease) backwards;
+  }
+}
+
+@media (max-width: 900px) and (min-height: 520px) {
+  main:has(.layout) {
+    min-height: 0;
+    height: 0;
+    padding-block: clamp(16px, 3.8svh, 32px) max(18px, 3svh, env(safe-area-inset-bottom));
+  }
+  .layout,
+  .content {
+    min-height: 0;
+  }
+  .layout {
+    gap: clamp(14px, 2.4svh, 24px);
+  }
+  .content {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+  .choice {
+    display: block;
+    overflow: auto;
+    padding-inline: 6px;
+    margin-inline: -6px;
+    padding-bottom: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+}

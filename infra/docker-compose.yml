@@ -52,6 +52,8 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-none}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
     ports: ["8000:8000"]
+    # картинки концепций для листов 8-11 (генератор ищет apps/web/public рядом с packages)
+    volumes: &api-public ["../apps/web/public/concepts:/apps/web/public/concepts:ro"]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
@@ -60,6 +62,7 @@ services:
     build: *api-build
     command: ["python", "-m", "app.workers.worker"]
     environment: *api-env
+    volumes: *api-public
     depends_on: [redis, postgres]
 
   web:

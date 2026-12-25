@@ -1,5 +1,6 @@
 "use client"
 
+import { Maximize, Minus, Plus } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -44,11 +45,13 @@ export function EditorCanvas({
   readOnly = false,
   focus,
   recognitionMarks = [],
+  showZoom,
 }: {
   underlayUrl?: string | null
   readOnly?: boolean
   focus?: { id: string; at: number } | null
   recognitionMarks?: string[]
+  showZoom?: boolean
 }) {
   const svgRef = useRef<SVGSVGElement>(null)
   const model = useEditor((s) => s.model)
@@ -96,10 +99,9 @@ export function EditorCanvas({
 
   const mmPerPx = () => (vb && svgRef.current ? vb.w / svgRef.current.clientWidth : 10)
 
-  const onWheel = (e: React.WheelEvent) => {
+  const zoom = (k: number, anchor?: Pt) => {
     if (!vb) return
-    const p = toWorld(e)
-    const k = Math.exp(e.deltaY * 0.0015)
+    const p = anchor ?? { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 }
     const w = Math.min(Math.max(vb.w * k, 1500), 60000)
     const kk = w / vb.w
     setVb({ x: p.x - (p.x - vb.x) * kk, y: p.y - (p.y - vb.y) * kk, w, h: vb.h * kk })
@@ -270,13 +272,13 @@ export function EditorCanvas({
   const handleR = 7 * (view.w / (svgRef.current?.clientWidth || 1000))
   const u = model.meta.underlay
 
-  return (
+  const drawing = (
     <svg
       ref={svgRef}
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       className="h-full w-full touch-none select-none bg-white"
       style={{ cursor: tool === "select" ? "default" : "crosshair" }}
-      onWheel={onWheel}
+      onWheel={(e) => zoom(Math.exp(e.deltaY * 0.0015), toWorld(e))}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -346,5 +348,35 @@ export function EditorCanvas({
         </g>
       )}
     </svg>
+  )
+
+  if (!showZoom) return drawing
+  return (
+    <>
+      {drawing}
+      {!underlayUrl && !model.walls.length && !model.fixed.length && tool === "select" && (
+        <p data-slot="editor-empty">
+          <span className="hidden md:inline">
+            Выберите «Стена» и отметьте на плане начало и конец первой стены.
+          </span>
+          <span className="md:hidden">Откройте проект на компьютере, чтобы начертить стены.</span>
+        </p>
+      )}
+      <div role="group" aria-label="Масштаб плана" data-slot="editor-zoom">
+        <button type="button" aria-label="Уменьшить" onClick={() => zoom(1.4)}>
+          <Minus />
+        </button>
+        <button type="button" aria-label="Увеличить" onClick={() => zoom(1 / 1.4)}>
+          <Plus />
+        </button>
+        <button
+          type="button"
+          aria-label="Показать весь план"
+          onClick={() => setVb(fitView(model, aspect()))}
+        >
+          <Maximize />
+        </button>
+      </div>
+    </>
   )
 }

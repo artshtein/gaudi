@@ -64,7 +64,11 @@ def test_collages_have_callouts():
     rooms = [x["room"] for x in c["collages"]]
     assert rooms == ["moodboard", "kitchen_living", "bedroom", "bathroom"]
     assert all(0 < k["x"] < 1 and k["label"] for x in c["collages"] for k in x["callouts"])
-    assert c["collages"][0]["image"] is None
+    for concept in LIB:
+        for col in with_collages(concept)["collages"]:
+            assert col["image"] == f"/concepts/{concept['slug']}/{col['room']}.jpg"
+    empty = with_collages({**LIB[0], "images": {}})
+    assert all(x["image"] is None for x in empty["collages"])
     pic = with_collages({**LIB[0], "images": {"bedroom": "/concepts/x/bedroom.jpg"}})
     assert [x["image"] for x in pic["collages"]] == [None, None, "/concepts/x/bedroom.jpg", None]
 

@@ -121,7 +121,7 @@ function Editor({ templateId, projectId }: { templateId: string; projectId: stri
               <span className="text-sm text-destructive">Ошибок на плане: {errors}</span>
             )}
             {confirmReset ? (
-              <span className="flex items-center gap-2 text-sm">
+              <span className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="text-muted-foreground">Правки черновика пропадут</span>
                 <Button
                   variant="destructive"

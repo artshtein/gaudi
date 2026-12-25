@@ -83,9 +83,11 @@ test("шаблоны ЖК и заявки на обмер", async ({ page, brows
   await op.page.goto("/admin/measurers")
   const req = op.page.locator("[data-request]").filter({ hasText: address })
   await expect(req).toContainText("+70000000001")
-  await req.getByLabel("Статус заявки").selectOption("contacted")
+  await req.getByRole("combobox", { name: "Статус заявки", exact: true }).click()
+  await op.page.getByRole("option", { name: "Связались", exact: true }).click()
   await expect(req).toHaveCount(0) // фильтр «Новая»
-  await op.page.getByLabel("Фильтр").selectOption("contacted")
+  await op.page.getByRole("combobox", { name: "Фильтр", exact: true }).click()
+  await op.page.getByRole("option", { name: "Связались", exact: true }).click()
   await expect(req).toBeVisible()
 
   // шаблон из проекта инженера с готовым планом

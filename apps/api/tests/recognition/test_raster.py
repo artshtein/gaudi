@@ -462,3 +462,23 @@ def test_wall_mask_joins_pixel_gaps(monkeypatch):
     pieces = ndi.label(m[:, 390:400])[1]
     assert pieces == 2
     assert m[200:202, 390:400].all() and not m[403:407, 390:400].any()
+
+
+def test_budget_from_settings(monkeypatch):
+    """Срок растра задаётся настройкой (демо-стенд на медленном CPU, D-077)."""
+    from app.core.config import get_settings
+    from app.recognition import pipeline
+
+    seen = []
+    real = pipeline.limit
+
+    def spy(seconds):
+        seen.append(seconds)
+        return real(seconds)
+
+    monkeypatch.setattr(pipeline, "limit", spy)
+    monkeypatch.setattr(get_settings(), "recognition_raster_budget_s", 45.0)
+    recognize_image(_hatched_plan(), MM_PER_PX)
+    monkeypatch.setattr(get_settings(), "recognition_raster_budget_s", None)
+    recognize_image(_hatched_plan(), MM_PER_PX)
+    assert seen == [45.0, pipeline.RASTER_BUDGET_S]

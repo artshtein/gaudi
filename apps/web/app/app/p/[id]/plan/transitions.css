@@ -1,0 +1,70 @@
+/* Список и рабочая область сменяют друг друга внутри неподвижной сетки. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-plan-flow] section > :first-child {
+    view-transition-name: plan-copy;
+  }
+  [data-plan-flow] section > :last-child {
+    view-transition-name: plan-panel;
+  }
+  [data-plan-flow="plan"] section > :last-child {
+    view-transition-name: plan-methods;
+  }
+  html:has([data-plan-flow])::view-transition-group(root),
+  html:has([data-plan-flow])::view-transition-new(root) {
+    animation: none;
+  }
+  html:has([data-plan-flow])::view-transition-old(root) {
+    display: none;
+  }
+  html:has([data-plan-flow]):active-view-transition [data-plan-flow] section > * {
+    animation-duration: 0s;
+  }
+  ::view-transition-group(plan-copy),
+  ::view-transition-group(plan-panel),
+  ::view-transition-group(plan-methods) {
+    animation-duration: 0.55s;
+    animation-timing-function: var(--motion-ease);
+  }
+  ::view-transition-old(plan-copy),
+  ::view-transition-old(plan-panel),
+  ::view-transition-old(plan-methods) {
+    animation: plan-dissolve 0.28s var(--motion-blend) both;
+  }
+  ::view-transition-new(plan-copy) {
+    animation: plan-dissolve 0.42s ease-in 0.085s reverse both;
+  }
+  ::view-transition-new(plan-panel),
+  ::view-transition-new(plan-methods) {
+    animation: plan-expand 0.56s var(--motion-ease) 0.04s both;
+  }
+  html:has([data-plan-flow="upload"])::view-transition-new(plan-panel) {
+    --plan-clip: 0 0 66%;
+  }
+  html:has([data-plan-flow="no-plan"])::view-transition-new(plan-panel) {
+    --plan-clip: 66% 0 0;
+  }
+  @keyframes plan-dissolve {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes plan-expand {
+    from {
+      opacity: 0;
+      clip-path: inset(var(--plan-clip, 33% 0));
+    }
+    to {
+      opacity: 1;
+      clip-path: inset(0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plan-flow] *,
+  [data-plan-flow] *::after,
+  [data-plan-flow] *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

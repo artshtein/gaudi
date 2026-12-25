@@ -3,7 +3,7 @@ COMPOSE := docker compose -f infra/docker-compose.yml
 API := cd apps/api &&
 WEB := cd apps/web &&
 
-.PHONY: help install up down logs dev-api dev-web gen check check-api check-web test-api e2e migrate migration recog-eval recog-eval-linux llm-record gen-eval
+.PHONY: help install up down logs deploy-demo dev-api dev-web gen check check-api check-web test-api e2e migrate migration recog-eval recog-eval-linux llm-record gen-eval
 
 help:
 	@echo "install   поставить зависимости (uv + pnpm)"
@@ -17,6 +17,7 @@ help:
 	@echo "migrate   применить миграции"
 	@echo "llm-record проверить связь с DeepSeek и записать фикстуры replay (ONLY=site_texts: одну)"
 	@echo "gen-eval  прогнать генератор на 25 тестовых случаях (out/gen-eval)"
+	@echo "deploy-demo выложить main на демо-стенд (REF=ветка, D-077)"
 
 install:
 	$(API) uv sync
@@ -76,3 +77,6 @@ llm-record:
 
 gen-eval:
 	$(API) uv run python scripts/gen_eval.py $(ARGS)
+
+deploy-demo:
+	infra/deploy-demo.sh $(or $(REF),main)

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { readFileSync, statSync } from "node:fs"
 import path from "node:path"
 
 import { describe, expect, it } from "vitest"
@@ -40,4 +40,18 @@ describe("JSONLogic", () => {
 it("пары стилей: сначала с понравившимися", () => {
   expect(pickPairs(cfg, ["loft"])[0]).toEqual(["loft", "modern"])
   expect(pickPairs(cfg, [])).toHaveLength(3)
+})
+
+it("для каждого варианта с иллюстрацией есть файл в public", () => {
+  const root = path.resolve(__dirname, "../../public")
+  for (const block of cfg.blocks) {
+    for (const q of block.questions) {
+      if (!q.images) continue
+      for (const option of q.options ?? []) {
+        const image = option.image
+        if (!image) throw new Error(`Нет изображения для ${q.id} / ${option.id}`)
+        expect(statSync(path.join(root, image)).size).toBeGreaterThan(0)
+      }
+    }
+  }
 })

@@ -9,7 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import {
   CITY,
   useAdminTemplates,
@@ -17,6 +17,9 @@ import {
   usePatchTemplate,
 } from "@/features/admin/model/hooks"
 import { errorMessage, type Schemas } from "@/lib/http"
+
+import s from "../admin.module.css"
+import { ItemTitle, Records, Status } from "../records"
 
 const EMPTY = {
   source_project_id: "",
@@ -30,17 +33,15 @@ const EMPTY = {
 function NewTemplate() {
   const [f, setF] = useState(EMPTY)
   const create = useCreateTemplate()
-  const set =
-    (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-      setF({ ...f, [k]: e.target.value })
+  const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setF({ ...f, [k]: e.target.value })
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Новый шаблон</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Создайте проект, загрузите план ЖК, обведите его в редакторе и вставьте сюда id проекта.
-          Подложка в шаблон не попадает.
+          Укажите ID проекта с готовым планом. Подложка в шаблон не попадёт.
         </p>
       </CardHeader>
       <CardContent>
@@ -76,13 +77,12 @@ function NewTemplate() {
           </div>
           <div className="space-y-1">
             <Label htmlFor="t-city">Город</Label>
-            <NativeSelect id="t-city" value={f.city} onChange={set("city")}>
-              {Object.entries(CITY).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select
+              id="t-city"
+              value={f.city}
+              onValueChange={(city) => setF({ ...f, city })}
+              items={Object.entries(CITY).map(([value, label]) => ({ value, label }))}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="t-dev">Застройщик</Label>
@@ -126,50 +126,51 @@ export default function AdminTemplates() {
       ) : q.data.length === 0 ? (
         <EmptyState title="Шаблонов нет" text="Создайте первый из плана проекта." />
       ) : (
-        <ul className="divide-y rounded-xl border">
+        <Records kind="templates" columns={["Жилой комплекс", "Планировка", "Статус", "Действия"]}>
           {q.data.map((t) => (
-            <li
-              key={t.id}
-              data-template={t.complex_name}
-              className="flex flex-wrap items-center gap-3 p-3 text-sm"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  {t.complex_name}
-                  {t.building ? `, ${t.building}` : ""}
-                  {t.is_demo && <span className="text-muted-foreground"> (демо)</span>}
-                </p>
-                <p className="text-muted-foreground">
-                  {t.developer} · {CITY[t.city]} ·{" "}
-                  {t.rooms_count === 0 ? "студия" : `${t.rooms_count}-комн.`} ·{" "}
-                  {t.area_m2.toLocaleString("ru-RU")} м²{t.series ? ` · ${t.series}` : ""}
-                </p>
-              </div>
-              <Link
-                href={`/admin/templates/${t.id}/plan`}
-                className={buttonVariants({ size: "sm", variant: "outline" })}
-              >
-                Править план
-              </Link>
-              <span className={t.published ? "" : "text-muted-foreground"}>
-                {t.published ? "Опубликован" : "Скрыт"}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={patch.isPending}
-                onClick={() =>
-                  patch.mutate(
-                    { id: t.id, published: !t.published },
-                    { onError: (e) => toast.error(errorMessage(e)) },
-                  )
+            <li key={t.id} data-template={t.complex_name}>
+              <ItemTitle
+                description={
+                  <>
+                    {t.developer} · {CITY[t.city]}
+                  </>
                 }
               >
-                {t.published ? "Снять с публикации" : "Опубликовать"}
-              </Button>
+                {t.complex_name}
+                {t.building ? `, ${t.building}` : ""}
+                {t.is_demo && <span className="text-muted-foreground"> (демо)</span>}
+              </ItemTitle>
+              <ItemTitle description={t.series}>
+                {t.rooms_count === 0 ? "Студия" : `${t.rooms_count}-комн.`} ·{" "}
+                {t.area_m2.toLocaleString("ru-RU")} м²
+              </ItemTitle>
+              <Status value={t.published ? "published" : "hidden"}>
+                {t.published ? "Опубликован" : "Скрыт"}
+              </Status>
+              <div className={s.tools}>
+                <Link
+                  href={`/admin/templates/${t.id}/plan`}
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Править план
+                </Link>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={patch.isPending}
+                  onClick={() =>
+                    patch.mutate(
+                      { id: t.id, published: !t.published },
+                      { onError: (e) => toast.error(errorMessage(e)) },
+                    )
+                  }
+                >
+                  {t.published ? "Снять с публикации" : "Опубликовать"}
+                </Button>
+              </div>
             </li>
           ))}
-        </ul>
+        </Records>
       )}
     </section>
   )
