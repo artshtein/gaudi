@@ -235,6 +235,7 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
             res.soft.append(f"«{plan.room.name}»: {why}")
             res.why[plan.room.id] = why
         res.missing += _dropped(plan, its, v, labels, res.soft)
+        res.soft += compact_notes(plan, its, v, labels)
     if not_reviewed:
         design.designer_todo.append(
             "расстановку выбрал алгоритм без ревью модели, проверить: " + ", ".join(not_reviewed)
@@ -244,6 +245,24 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
 
 def _counter_h(design: Any) -> int:
     return design.kitchen.counter_h if design.kitchen else 900
+
+
+def compact_notes(
+    plan: RoomPlan, items: list[ItemSpec], v: Variant, labels: dict[str, str]
+) -> list[str]:
+    """Предмет поставлен меньше, чем нужно по анкете: дизайнер должен это видеть."""
+    by_id = {it.id: it for it in items}
+    out = []
+    for p in v.placements:
+        it = by_id[p.item_id]
+        if not it.prefer.get("step"):
+            continue
+        full = next(o for o in items if o.alt_group == it.alt_group and not o.prefer.get("step"))
+        out.append(
+            f"«{plan.room.name}»: {labels.get(it.type, it.type)} меньше обычного, чтобы поместился: "
+            f"{it.w}×{it.d} мм вместо {full.w}×{full.d}"
+        )
+    return out
 
 
 def _dropped(

@@ -121,5 +121,7 @@ def test_sliding_door_gets_switch() -> None:
     out, _ = sockets.place(model, plans, ctx.design, ctx.profile)
     ls = lighting.lights(model, plans, ctx.design, out, ctx.profile)
     ks, notes = lighting.switches(model, plans, ctx.design, out, ls, ctx.profile)
-    assert any(k.room_id == bed_room and k.h == 900 for k in ks)
+    # внутри у двери может стоять шкаф, тогда выключатель снаружи у той же двери
+    own = {x.id for x in ls if x.room_id == bed_room}
+    assert any(set(k.controls) & own and k.h == 900 for k in ks)
     assert not [n for n in notes if plans[bed_room].room.name in n]

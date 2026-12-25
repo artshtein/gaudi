@@ -254,6 +254,37 @@ def pack(
     return [s for s in sheets if s]
 
 
+def pack_dense(
+    views: list[View], scale: int, w: float, h: float
+) -> list[list[tuple[View, float, float]]]:
+    """То же плотнее: развёртка встаёт на первую полку, где ещё есть место, в том числе на
+    прежних листах. Порядок помещений при этом сбивается, поэтому только если иначе не влезает.
+    Виды листа идут полка за полкой: pack() по ним на листе повторяет ту же укладку."""
+    sheets: list[list[list[View]]] = []
+
+    def fits(shelves: list[list[View]]) -> bool:
+        sizes = [[size_mm(v, scale) for v in s] for s in shelves]
+        wide = all(sum(vw for vw, _ in s) + GAP * (len(s) - 1) <= w for s in sizes)
+        high = sum(max(vh for _, vh in s) for s in sizes) + GAP * (len(sizes) - 1)
+        return wide and high <= h
+
+    for v in views:
+        for sheet in sheets:
+            shelf = next(
+                (i for i, s in enumerate(sheet) if fits([*sheet[:i], [*s, v], *sheet[i + 1 :]])),
+                None,
+            )
+            if shelf is not None:
+                sheet[shelf].append(v)
+                break
+            if fits([*sheet, [v]]):
+                sheet.append([v])
+                break
+        else:
+            sheets.append([[v]])
+    return [pack([v for shelf in sheet for v in shelf], scale, w, h)[0] for sheet in sheets]
+
+
 def run(
     m: ApartmentModel,
     plans: dict[str, RoomPlan],
@@ -274,6 +305,14 @@ def run(
         pos = {k: i for i, (rid, side, _) in enumerate(cands) for k in [(rid, side)]}
         return [views[k] for k in sorted(keys, key=lambda k: (order.get(k[0], 99), pos[k]))]
 
+    def fit(vs: list[View], scale: int) -> list[list[tuple[View, float, float]]] | None:
+        """Укладка не больше limit листов: по порядку помещений, а не вышло, то плотная."""
+        for how in (pack, pack_dense):
+            sheets = how(vs, scale, w, h)
+            if len(sheets) <= limit:
+                return sheets
+        return None
+
     chosen: list[tuple[str, Side]] = []
     missed: list[str] = []
     for prio in range(4):
@@ -281,7 +320,7 @@ def run(
             if p != prio:
                 continue
             trial = [*chosen, (rid, side)]
-            if len(pack(ordered(trial), small, w, h)) <= limit:
+            if fit(ordered(trial), small) is not None:
                 chosen = trial
             elif prio <= 1 or (
                 prio == 2
@@ -294,9 +333,11 @@ def run(
         else []
     )
     vs = ordered(chosen)
-    scale = big if len(pack(vs, big, w, h)) <= limit else small
+    scale, sheets = big, fit(vs, big)
+    if sheets is None:
+        scale, sheets = small, fit(vs, small)
     out: list[Elevation] = []
-    for i, sheet in enumerate(pack(vs, scale, w, h)):
+    for i, sheet in enumerate(sheets or []):
         for v, _, _ in sheet:
             out.append(
                 Elevation(

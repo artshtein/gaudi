@@ -133,8 +133,8 @@ def test_complex_room_goes_to_designer() -> None:
 
 
 def test_zoning_retry_fits_required_furniture() -> None:
-    """У пары в двушке стол не помещался в спальне: берётся зонирование, где помещается всё."""
-    ctx = ctx_for("demo-2k-54", "couple_euro2")
+    """В лучшем по оценке зонировании мебель не помещается: берётся то, где помещается вся."""
+    ctx = ctx_for("demo-3k-68", "family_2kids_cat")
     res = furnish.run(ctx, NO_LLM)
     assert res.missing == []
     assert any("помещается вся обязательная мебель" in n for n in res.soft)

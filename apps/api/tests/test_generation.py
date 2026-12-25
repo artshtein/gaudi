@@ -149,7 +149,7 @@ def test_furniture_sheets_show_every_position() -> None:
     doc = pymupdf.open("pdf", r.pdf)
     titles = [doc[i].get_text() for i in range(doc.page_count)]
     zones_page, furn_page, dims_page = titles[3], titles[4], titles[5]  # листы 5, 6, 7
-    assert "Зона сна" in zones_page and "Детская" in zones_page
+    assert "Зона сна" in zones_page and "детская" in zones_page
     assert "Лист 5 из" in zones_page and "Лист 6 из" in furn_page and "Лист 7 из" in dims_page
     from app.generator.context import make_context
 

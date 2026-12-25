@@ -72,8 +72,8 @@ def test_bedroom_label_depends_on_family() -> None:
 
 
 def test_collage_photo_follows_new_function() -> None:
-    """Гостиная двушки стала спальней: на коллаже фото спальни, а не материалов."""
-    ctx = make_context(build_case("demo-2k-54", "family_2kids_cat"), empty_design("case", 1, 1, ""))
+    """Гостиная трёшки стала спальней: на коллаже фото спальни, а не материалов."""
+    ctx = make_context(build_case("demo-3k-68", "big_family_2k"), empty_design("case", 1, 1, ""))
     furnished, _, _ = prepare(ctx, LlmClient(NO_LLM))
     bed = next(f.room_id for f in ctx.design.furniture if f.type == "bed_double")
     plan = furnished.plans[bed]

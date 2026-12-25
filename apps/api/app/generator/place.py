@@ -195,6 +195,10 @@ class _Model:
             self.m.add_at_most_one(lits)
             self._term(_weight_name(its[0]), sum(lits))
             for it in its:
+                if step := it.prefer.get("step"):  # меньше обычного: только если иначе не встаёт
+                    lits_ = sum(a.lit for a in self.alts[it.id])
+                    name = "compact_step" if it.required else "compact_step_optional"
+                    self._term(name, step * lits_)
                 if it.prefer.get("rank") == 0:
                     self._term("alt_rank", sum(a.lit for a in self.alts[it.id]))
             del g
@@ -294,9 +298,10 @@ class _Model:
             self.terms.setdefault(name, []).append((w, expr))
 
     def _soft(self) -> None:
-        sofa_alts: dict[str, list[_Alt]] = {
-            it.id: self.alts[it.id] for it in self.items if it.type.startswith("sofa")
-        }
+        sofa_alts: dict[str, list[_Alt]] = {}
+        for it in self.items:
+            if it.type.startswith("sofa"):
+                sofa_alts.setdefault(it.alt_group or it.id, []).extend(self.alts[it.id])
         for it in self.items:
             alts = self.alts[it.id]
             pref = it.prefer
@@ -452,6 +457,51 @@ def _solver(limit_s: float, seed: int, wall_s: float) -> cp_model.CpSolver:
     return solver
 
 
+def clear_passage(
+    plan: RoomPlan, items: list[ItemSpec], v: Variant, passage: int
+) -> Variant | None:
+    """Убрать из расстановки то, из-за чего нет прохода (H2), начиная с самого неважного.
+
+    Главное (кровати, гарнитур, сантехника) не трогаем: не вышло без него, вернём None.
+    """
+    spec = {it.id: it for it in items}
+
+    def cost(p: Placement) -> int:
+        return W(_weight_name(spec[p.item_id]))
+
+    def without(ps: list[Placement]) -> int:
+        return len(reachable(plan, Variant(ps, 0), passage))
+
+    kept, removed = list(v.placements), []
+    while without(kept):
+        tries = [
+            (without([q for q in kept if q is not p]), cost(p), k, p)
+            for k, p in enumerate(kept)
+            if _weight_name(spec[p.item_id]) != "required_core"
+        ]
+        if not tries:
+            return None
+        worst = min(tries, key=lambda t: t[:3])[3]
+        kept.remove(worst)
+        removed.append(worst)
+    # проход мог открыть последний убранный предмет: остальные возвращаем, важные первыми
+    for p in sorted(removed, key=cost, reverse=True):
+        if not without([*kept, p]):
+            kept.append(p)
+    out = [p for p in v.placements if p in kept]
+    terms = {k: w for k, w in v.terms.items() if k != "h2_unreachable"}
+    gone = [p for p in v.placements if p not in kept]
+    for p in gone:
+        name = _weight_name(spec[p.item_id])
+        terms[name] = terms.get(name, 0) - cost(p) / SCALE
+    return Variant(
+        out,
+        round(v.score - sum(cost(p) for p in gone) / SCALE, 1),
+        terms,
+        v.dropped + [spec[p.item_id].alt_group or p.item_id for p in gone],
+    )
+
+
 def _hint_core(
     mod: _Model, plan: RoomPlan, items: list[ItemSpec], limit_s: float, seed: int
 ) -> Variant | None:
@@ -520,9 +570,13 @@ def place_room(
     out.sort(key=lambda v: -v.score)
     if out:
         return out
-    # полная задача не решилась в срок (медленная машина): отдаём расстановку главного
+    # прохода нет ни в одной полной расстановке: убираем из них то, что его перекрывает
+    eased = [e for v in failed if (e := clear_passage(plan, items, v, passage)) is not None]
+    # или полная задача не решилась в срок (медленная машина): есть расстановка главного
     if fallback is not None and not reachable(plan, fallback, passage):
-        return [fallback]
+        eased.append(fallback)
+    if eased:
+        return sorted(eased, key=lambda v: -v.score)[:1]
     if failed:
         # без прохода ни одного: отдаём лучший, нарушение H2 покажет проверка
         return sorted(failed, key=lambda v: -v.score)[:1]
