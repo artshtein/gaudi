@@ -71,6 +71,13 @@ def test_negation_does_not_spill_over_comma():
     assert one("стиралку на кухню", source) == []
 
 
+def test_better_starts_new_wish():
+    source = "Телевизор не нужен вообще, лучше проектор"
+    assert one("лучше проектор", source) == ["Лучше проектор"]
+    assert one("телевизор", source) == []
+    assert one("лучше люстра", "Нам нужен свет, лучше без люстры") == []
+
+
 @pytest.mark.parametrize(
     ("item", "source"),
     [
