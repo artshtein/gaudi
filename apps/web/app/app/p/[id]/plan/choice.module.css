@@ -147,7 +147,7 @@
   .progress {
     grid-template-columns: 1fr 1.12fr 0.68fr 1.65fr 1.1fr;
     gap: 6px;
-    font-size: clamp(9px, 2.6vw, 12px);
+    font-size: clamp(10px, 2.95vw, 12px);
   }
   .progress li {
     padding-top: 10px;

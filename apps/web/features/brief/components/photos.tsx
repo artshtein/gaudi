@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 import {
   deletePhoto,
   mergeTags,
-  PHOTO_TYPES,
+  PHOTO_ACCEPT,
   photoUrl,
   trackUpload,
   uploadPhoto,
@@ -151,7 +151,7 @@ export function Photos({ q, value, onChange }: Props) {
             ref={add}
             type="file"
             multiple
-            accept={PHOTO_TYPES.join(",")}
+            accept={PHOTO_ACCEPT}
             className="sr-only"
             disabled={full || !!busy}
             onChange={(e) => {

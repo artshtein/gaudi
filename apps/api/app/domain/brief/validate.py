@@ -36,6 +36,8 @@ def check_answer(q: dict[str, Any], v: Any, styles: set[str]) -> None:
         if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= 5:
             raise AnswerError("Оценка от 1 до 5")
     elif t == "people":
+        # ребёнка без возраста сохраняем: клиент только что его добавил. Отказ задержал бы и все
+        # следующие ответы, они уходят одним запросом. Дальше не пустит is_answered (state.py)
         if not isinstance(v, list) or not 1 <= len(v) <= 12:
             raise AnswerError("Укажите от 1 до 12 человек")
         for p in v:
@@ -44,8 +46,6 @@ def check_answer(q: dict[str, Any], v: Any, styles: set[str]) -> None:
             age = p.get("age")
             if age is not None and (not isinstance(age, int) or not 0 <= age <= 120):
                 raise AnswerError("Возраст от 0 до 120")
-            if p["role"] == "child" and age is None:
-                raise AnswerError("Укажите возраст ребёнка")
             if p.get("gender") not in GENDERS:
                 raise AnswerError("Неизвестный пол")
             if set(p) - {"role", "age", "gender"}:

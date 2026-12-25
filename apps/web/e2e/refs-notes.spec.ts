@@ -50,7 +50,7 @@ test("референсы: загрузка, пометки, удаление, п
   await input.setInputFiles([
     { name: "заметки.txt", mimeType: "text/plain", buffer: Buffer.from("текст") },
   ])
-  await expect(q.getByRole("alert")).toContainText("заметки.txt: Подойдёт JPG, PNG или WEBP")
+  await expect(q.getByRole("alert")).toContainText("заметки.txt: Подойдёт JPG, PNG, WEBP или HEIC")
   await view(q, "refs-error", testInfo.project.name)
   await input.setInputFiles(ROOMS)
   await expect(status).toHaveText("3 из 10")

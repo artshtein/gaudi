@@ -1,0 +1,62 @@
+/* Просмотр 3D на бронзовом фоне, как остальные экраны проекта. */
+.layout {
+  --muted-foreground: var(--muted);
+  --destructive: #ffdbc8;
+  --border: var(--line);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.layout h1 {
+  margin: 0;
+}
+.layout [role="alert"] {
+  margin-top: 20px;
+  background: #42251666;
+  border-color: var(--line);
+  color: inherit;
+}
+.layout > :nth-child(2) {
+  margin-top: clamp(12px, 2.2svh, 24px);
+}
+.view h2 {
+  font-size: clamp(28px, 3.45vw, 60px);
+  font-weight: 355;
+  letter-spacing: -0.05em;
+  line-height: 1.17;
+}
+.view > p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: clamp(13px, 1vw, 17px);
+  line-height: 1.65;
+}
+.view > div {
+  margin-top: clamp(16px, 2.6svh, 28px);
+}
+.view button {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--line);
+  border-radius: 40px;
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.view button[aria-pressed="true"] {
+  color: #37261c;
+  background: var(--ink);
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 16px;
+  font-size: 14px;
+  text-decoration: underline;
+  text-decoration-color: #fff8;
+  text-underline-offset: 0.48em;
+}

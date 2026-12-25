@@ -58,6 +58,9 @@
   letter-spacing: -0.065em;
   line-height: 1;
 }
+.brand {
+  min-height: 44px;
+}
 .brand svg {
   width: 39px;
   height: 39px;
@@ -215,7 +218,7 @@
 }
 .agreement .textButton {
   display: flex;
-  min-height: 30px;
+  min-height: 44px;
 }
 .terms {
   padding: 16px 0;

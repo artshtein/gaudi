@@ -1,10 +1,13 @@
 "use client"
 
+import { fileType } from "@/lib/file-type"
 import { api, ApiError, call } from "@/lib/http"
 
 import type { Photo } from "../types"
 
-export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"]
+export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic"]
+/** Расширения нужны там, где система не знает тип image/heic. */
+export const PHOTO_ACCEPT = [...PHOTO_TYPES, "image/heif", ".heic", ".heif"].join(",")
 const MAX_BYTES = 25 * 1024 * 1024
 
 const path = (project_id: string, question_id: string) => ({
@@ -30,14 +33,15 @@ export async function uploadsSettled() {
 
 /** Загружает картинку и возвращает список картинок вопроса с сервера. */
 export async function uploadPhoto(projectId: string, questionId: string, file: File) {
-  if (!PHOTO_TYPES.includes(file.type))
-    throw new ApiError(400, "file_type", "Подойдёт JPG, PNG или WEBP")
+  const type = fileType(file)
+  if (!PHOTO_TYPES.includes(type))
+    throw new ApiError(400, "file_type", "Подойдёт JPG, PNG, WEBP или HEIC")
   if (file.size > MAX_BYTES)
     throw new ApiError(400, "file_size", "Картинка больше 25 МБ. Уменьшите её и добавьте снова")
   const up = await call(() =>
     api.POST("/api/v1/projects/{project_id}/brief/photos/{question_id}/upload-url", {
       ...path(projectId, questionId),
-      body: { filename: file.name.slice(-200), content_type: file.type, size: file.size },
+      body: { filename: file.name.slice(-200), content_type: type, size: file.size },
     }),
   )
   const form = new FormData()

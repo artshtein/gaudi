@@ -99,7 +99,9 @@ def _prepare_upload(db: DB, p: Project, key: str, page: int | None) -> PlanSourc
     data = storage.get_bytes(key)
     mime = files.sniff(data)
     if mime is None or mime not in files.ALLOWED:
-        raise ApiError(400, "file_type", "Это не похоже на план: подойдёт PDF, JPG, PNG или WEBP")
+        raise ApiError(
+            400, "file_type", "Это не похоже на план: подойдёт PDF, JPG, PNG, WEBP или HEIC"
+        )
     src = PlanSource(project_id=p.id, kind="upload", file_key=key, mime=mime)
     try:
         if mime == "application/pdf":
@@ -115,13 +117,13 @@ def _prepare_upload(db: DB, p: Project, key: str, page: int | None) -> PlanSourc
                 raise ApiError(400, "page", "Такой страницы нет")
             if page is not None or pages == 1:
                 _set_pdf_page(src, data, page or 0)
-        elif mime == "image/heic":
-            raise ApiError(
-                400, "heic", "HEIC пока не открываем. Сохраните фото как JPG и загрузите"
-            )
         else:
             uk = f"{key}-underlay.png"
+            data = files.open_heic(data)
             storage.put_bytes(uk, files.image_to_png(data, files.UNDERLAY_PX), "image/png")
+            # исходник заменяем копией без EXIF: в нём координаты квартиры
+            clean, src.mime = files.without_metadata(data)
+            storage.put_bytes(key, clean, src.mime)
             src.underlay_key = uk
             src.pages = 1
             src.chosen_page = 0

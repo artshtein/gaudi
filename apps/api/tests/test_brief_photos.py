@@ -3,6 +3,7 @@
 import io
 import json
 
+import pillow_heif
 import pytest
 from PIL import Image
 
@@ -33,6 +34,9 @@ def picture(fmt: str = "JPEG", size=(60, 40)) -> bytes:
     exif[0x010F] = "SecretCamera"
     exif.get_ifd(0x8825).update({1: "N", 2: (59.0, 56.0, 3.0), 3: "E", 4: (30.0, 18.0, 5.0)})
     buf = io.BytesIO()
+    if fmt == "HEIC":  # как айфон: поворот и в EXIF, и в самом контейнере
+        pillow_heif.from_pillow(img).save(buf, exif=exif.tobytes())
+        return buf.getvalue()
     extra = {"comment": b"SecretComment"} if fmt == "JPEG" else {}
     img.save(buf, format=fmt, exif=exif, **extra)
     return buf.getvalue()
@@ -70,7 +74,7 @@ def test_question_is_optional_and_generic():
     assert [o["label"] for o in q["options"]] == ["Цвет", "Мебель", "Свет", "Атмосфера"]
 
 
-@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP"])
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "HEIC"])
 def test_upload_strips_exif_and_removes_original(client, local, fmt):
     register(client)
     pid = new_project(client)
@@ -164,13 +168,18 @@ def test_commit_twice_adds_once(client):
 def test_bad_files(client, local):
     register(client)
     pid = new_project(client)
-    for mime, size in (("application/pdf", 10), ("image/heic", 10), ("image/png", 26 * 1024**2)):
+    for mime, size in (("application/pdf", 10), ("", 10), ("image/png", 26 * 1024**2)):
         r = client.post(
             f"{base(pid)}/upload-url", json={"filename": "a", "content_type": mime, "size": size}
         )
         assert r.status_code == 400, mime
     # тип по содержимому, а не по заявленному
-    for data in (b"%PDF-1.4 x", b"<svg onload='x'/>", b"\xff\xd8\xff broken"):
+    for data in (
+        b"%PDF-1.4 x",
+        b"<svg onload='x'/>",
+        b"\xff\xd8\xff broken",
+        b"\0\0\0\x1cftypheic broken",
+    ):
         r = client.post(f"{base(pid)}/commit", json={"file_key": send(client, pid, data)})
         assert r.status_code == 400, data
     assert not [f for f in local.rglob("*") if f.is_file()]
@@ -295,3 +304,14 @@ def test_s3_delete(s3, monkeypatch):
     storage.delete("refs/x")
     storage.delete("refs/x")
     assert storage.head_size("refs/x") is None
+
+
+def test_plan_picture_bomb_is_refused_before_decoding():
+    from app.domain import files
+
+    buf = io.BytesIO()
+    Image.new("1", (12_000, 11_000)).save(buf, format="PNG")
+    for fn in (files.without_metadata, lambda d: files.image_to_png(d, 2400)):
+        with pytest.raises(ValueError, match="слишком большая"):
+            fn(buf.getvalue())
+    assert files._PHOTO_SLOTS._value == 2  # после ошибки место в очереди свободно

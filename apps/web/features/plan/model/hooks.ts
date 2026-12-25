@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { fileType } from "@/lib/file-type"
 import { api, call, type Schemas } from "@/lib/http"
 
 const p = (id: string) => ({ params: { path: { project_id: id } } })
@@ -102,13 +103,10 @@ export function useUploadPlan(projectId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ file, onProgress }: { file: File; onProgress: (pct: number) => void }) => {
-      const type =
-        file.type ||
-        (file.name.toLowerCase().endsWith(".heic") ? "image/heic" : "application/octet-stream")
       const up = await call(() =>
         api.POST("/api/v1/projects/{project_id}/plan/upload-url", {
           ...p(projectId),
-          body: { filename: file.name, content_type: type, size: file.size },
+          body: { filename: file.name.slice(-200), content_type: fileType(file), size: file.size },
         }),
       )
       await new Promise<void>((resolve, reject) => {
