@@ -87,7 +87,13 @@ test("масштаб: подсказка при угаданном масшта�
   await expect(page.getByText("Введите длину в миллиметрах")).toBeVisible()
   await shot(page, "editor-scale-form", info.project.name)
 
-  const was = len(before.walls[0])
+  // высота спальни внутри: 3750 по граням стен, а не 4000 по осям, как на листе обмерного плана
+  const was = 3750
+  await expect(field).toHaveValue(/4,5/)
+  await expect(page.getByText("Меряем внутри помещения «Спальня»")).toBeVisible()
+  await expect(
+    page.getByTestId("dimensions").getByText("3200", { exact: true }).first(),
+  ).toBeVisible()
   const real = was + 1111
   await field.fill(String(real))
   await field.press("Enter")
@@ -105,14 +111,14 @@ test("масштаб: подсказка при угаданном масшта�
   await saved(page)
 
   const { model } = await load(page, projectId)
-  const k = real / was
+  // толщина нарисованных стен не меняется, поэтому ось растёт чуть иначе, чем внутренний размер
+  const k = len(model.walls[0]) / len(before.walls[0])
   const o = before.walls[0].start
-  expect(len(model.walls[0])).toBe(real)
-  expect(model.meta.underlay!.width_mm).toBe(Math.round(12000 * k))
-  expect(model.meta.underlay!.offset).toEqual({
-    x: Math.round(o.x + (-900 - o.x) * k),
-    y: Math.round(o.y + (400 - o.y) * k),
-  })
+  expect(len(model.walls[0]) - real).toBe(len(before.walls[0]) - was)
+  expect(Math.abs(model.meta.underlay!.width_mm - 12000 * k)).toBeLessThan(5)
+  const { offset } = model.meta.underlay!
+  expect(Math.abs(offset.x - (o.x + (-900 - o.x) * k))).toBeLessThan(2)
+  expect(Math.abs(offset.y - (o.y + (400 - o.y) * k))).toBeLessThan(2)
   expect(model.openings).toHaveLength(before.openings.length)
   // после перезагрузки подсказка не возвращается, хотя сервер ещё помнит scale_guess
   await page.reload()

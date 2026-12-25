@@ -15,6 +15,7 @@ import {
   wallLength,
   type Wall,
 } from "../geometry"
+import { innerSpan, scaleByInner } from "../geometry/inner"
 import { useEditor } from "../model/store"
 import s from "./editor-ui.module.css"
 
@@ -22,7 +23,9 @@ const FIELD = "wall-real-length"
 
 /** Масштаб всего плана по одной стене. Применяется только явно: по кнопке или Enter. */
 export function ScaleForm({ wall, onSame }: { wall: Wall; onSame: () => void }) {
-  const length = wallLength(wall)
+  const model = useEditor((x) => x.model)
+  const span = model && innerSpan(model, wall.id)
+  const length = span?.length ?? wallLength(wall)
   const [value, setValue] = useState(String(length))
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -42,7 +45,7 @@ export function ScaleForm({ wall, onSame }: { wall: Wall; onSame: () => void }) 
       toast("Длина совпала, план не изменился")
       return
     }
-    const next = scaleByWall(model, wall.id, n)
+    const next = (span ? scaleByInner : scaleByWall)(model, wall.id, n)
     const b = bounds(next)
     if (Math.max(b.w, b.h) > MAX_SPAN)
       return setError("Квартира получится больше 50 м. Проверьте длину стены")
@@ -55,8 +58,10 @@ export function ScaleForm({ wall, onSame }: { wall: Wall; onSame: () => void }) 
     <form className={`${s.scale} rounded-md bg-muted p-2`} onSubmit={submit} noValidate>
       <p className="text-sm font-medium">Масштаб всего плана</p>
       <p id={`${FIELD}-hint`} className="text-xs text-muted-foreground">
-        Знаете длину этой стены? Введите её, и остальные размеры пересчитаются. Меряем по оси: между
-        серединами соседних стен.
+        Знаете длину этой стены? Введите её, и остальные размеры пересчитаются.{" "}
+        {span
+          ? `Меряем внутри помещения «${span.roomName}», от стены до стены.`
+          : "Меряем по оси: между серединами соседних стен."}
       </p>
       <Label htmlFor={FIELD} className="text-xs text-muted-foreground">
         Настоящая длина этой стены, мм
