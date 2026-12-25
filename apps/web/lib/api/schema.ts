@@ -1106,7 +1106,8 @@ export interface paths {
         put?: never;
         /**
          * Regenerate
-         * @description Новая генерация: старые версии остаются, появится следующая.
+         * @description Новая генерация: старые версии остаются, появится следующая. Расстановку комнат можно
+         *     закрепить вариантом из отчёта последней версии.
          */
         post: operations["regenerate"];
         delete?: never;
@@ -2020,6 +2021,8 @@ export interface components {
             soft: string[];
             /** Designer Todo */
             designer_todo: string[];
+            /** Layouts */
+            layouts: components["schemas"]["LayoutRoomOut"][];
             /** Note */
             note: string;
             /**
@@ -2255,6 +2258,67 @@ export interface components {
             message: string;
             /** Element Id */
             element_id?: string | null;
+        };
+        /** LayoutGapOut */
+        LayoutGapOut: {
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "N" | "E" | "S" | "W";
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "window" | "door";
+        };
+        /**
+         * LayoutItemOut
+         * @description Предмет на рисунке варианта, мм от левого верхнего угла комнаты.
+         */
+        LayoutItemOut: {
+            /** Label */
+            label: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+        };
+        /** LayoutOptionOut */
+        LayoutOptionOut: {
+            /** Id */
+            id: string;
+            /** Items */
+            items: components["schemas"]["LayoutItemOut"][];
+            /** Dropped */
+            dropped: string[];
+        };
+        /** LayoutRoomOut */
+        LayoutRoomOut: {
+            /** Room Id */
+            room_id: string;
+            /** Name */
+            name: string;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+            /** Gaps */
+            gaps: components["schemas"]["LayoutGapOut"][];
+            /** Chosen */
+            chosen: string;
+            /** Picked */
+            picked: boolean;
+            /** Options */
+            options: components["schemas"]["LayoutOptionOut"][];
         };
         /** LoginIn */
         LoginIn: {
@@ -2549,6 +2613,16 @@ export interface components {
          * @enum {string}
          */
         ProjectStatus: "draft" | "plan_pending" | "plan_recognizing" | "plan_review" | "plan_confirmed" | "brief_in_progress" | "brief_done" | "tz_review" | "tz_confirmed" | "concept_selection" | "concept_selected" | "order_queued";
+        /**
+         * RegenerateIn
+         * @description Расстановки, выбранные дизайнером: комната и подпись варианта из отчёта версии (D-092).
+         */
+        RegenerateIn: {
+            /** Layout Picks */
+            layout_picks?: {
+                [key: string]: string;
+            };
+        };
         /** RegisterIn */
         RegisterIn: {
             /** Name */
@@ -6561,7 +6635,11 @@ export interface operations {
                 gaudi_at?: string | null;
             };
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegenerateIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

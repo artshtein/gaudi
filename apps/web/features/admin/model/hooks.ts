@@ -223,8 +223,10 @@ export function useApproveDesign(orderId: string, version: number) {
 }
 
 export function useRegenerate(orderId: string) {
-  return useOrderMutation(orderId, () =>
-    call(() => api.POST("/api/v1/admin/orders/{order_id}/regenerate", orderPath(orderId))),
+  return useOrderMutation(orderId, (body: Schemas["RegenerateIn"] | undefined) =>
+    call(() =>
+      api.POST("/api/v1/admin/orders/{order_id}/regenerate", { ...orderPath(orderId), body }),
+    ),
   )
 }
 

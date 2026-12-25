@@ -250,6 +250,7 @@ def generate(
             for v in hard
         ],
         "reviewed_rooms": furnished.reviewed,
+        "layouts": furnished.layouts,
         "electric": {
             "sockets": len(design.electric.sockets),
             "switches": len(design.electric.switches),

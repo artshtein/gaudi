@@ -1,5 +1,5 @@
 # Прогресс
-Обновлено: 25.12.2026, 15:10, Claude
+Обновлено: 25.12.2026, 16:10, Claude
 
 ## Текущая задача
 MVP для инвестора (D-077): дизайн фронтендера `feat/frontend-gaudi` + наш функционал из develop, ветка `feat/mvp-merge`, PR в develop, затем develop в main (Артём разрешил 21.12). Демо-стенд на сервере `agent` через Tailscale Funnel: https://agent.taila3d9eb.ts.net:10000, выкладка `make deploy-demo`.
@@ -8,6 +8,7 @@ MVP для инвестора (D-077): дизайн фронтендера `feat
 P1 без GPU (ветка `feat/mvp-p1` от `feat/mvp-merge`, 25.12): D-080..D-088 собраны в одной ветке, PR #24 черновиком в develop (после PR #22), CI на 58bfc06 зелёный целиком. R3: PR #23, круг 2 ждёт GPU в Colab.
 
 ## Сделано
+- Варианты расстановки в проверке проекта (D-092, ветка `feat/layout-options` от `feat/estimate`): `generator/layouts.py`, миграция 0008, `layouts.tsx`, `e2e/order-layouts.spec.ts`. Данные для e2e сняты с генератора, лежат в `e2e/fixtures/layouts.json`. Заодно: замечания зовут комнату по новой функции, раньше могли указать не на ту
 - Ориентировочная смета, лист 33 (D-090, ветка `feat/estimate`): `packages/catalog/prices.yaml`, `generator/estimate.py`, `sheets/estimate.py`, `test_generator_estimate.py`. Нет цен на кухню, встраиваемую технику, душ, подвесы, ленту и отделку
 - PR #22 и #24 слиты в develop (9e5d57a), демо-стенд обновлён до него 25.12, миграция 0007 прошла. Откат на сервере: образы `gaudi-demo-*:prev-6489404`, исходники `~/gaudi-demo/src.prev-6489404`, копия базы и файлов в `~/gaudi-demo/backup/`. Путь клиента с входом на стенде руками не пройден
 - Перегородки (D-091): ставить некуда ни в одной демо-планировке, лист 4 больше не обещаем (`domain/sheets.py`)

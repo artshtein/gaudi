@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.domain.apartment.model import Point
-from app.generator import kitchen, review, zoning
+from app.generator import kitchen, layouts, review, zoning
 from app.generator.analyze import RoomPlan, analyze
 from app.generator.checks import Violation, names
 from app.generator.context import Context
@@ -27,6 +27,7 @@ class Furnished:
     missing: list[Violation] = field(default_factory=list)  # обязательное не поместилось
     reviewed: int = 0  # комнат, где вариант выбрала модель
     why: dict[str, str] = field(default_factory=dict)  # объяснение ревью по комнатам
+    layouts: list[dict[str, Any]] = field(default_factory=list)  # варианты комнат (D-092)
 
 
 def _furniture(
@@ -200,10 +201,26 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
         plan, its, variants = r.plan, r.items, r.variants
         if not variants:
             continue
-        idx, why = review.pick(plan, variants, llm)
+        # дальше комната зовётся по новой функции, как на листах: гостиная могла стать спальней
+        if r.fns and plan.room.type in zoning.HABITABLE:
+            plan.room = plan.room.model_copy(
+                update={"name": zoning.LABEL.get(r.fns[0], r.fns[0]).capitalize()}
+            )
+        wanted = ctx.package.get("layout_picks", {}).get(plan.room.id)
+        found = layouts.find(variants, wanted) if wanted else None
+        if found is not None:  # выбор дизайнера главнее модели
+            idx, why = found, ""
+        else:
+            idx, why = review.pick(plan, variants, llm)
+            if wanted:
+                design.designer_todo.append(
+                    f"«{plan.room.name}»: выбранная расстановка не повторилась, взята другая"
+                )
+        if options := layouts.report(plan, its, variants, idx, found is not None):
+            res.layouts.append(options)
         if why:
             res.reviewed += 1
-        elif len(variants) > 1 and plan.room.type in review.REVIEWED:
+        elif found is None and len(variants) > 1 and plan.room.type in review.REVIEWED:
             not_reviewed.append(plan.room.name)
         v = variants[idx]
         design.furniture += _furniture(plan, its, v, _counter_h(design))
