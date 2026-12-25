@@ -20,6 +20,7 @@ const EVENT: Record<string, string> = {
   recognition_done: "Распознавание закончено",
   plan_recognized: "План распознан",
   operator_plan_done: "Инженер подготовил план",
+  plan_edit_action: "Правка плана",
   plan_confirmed: "План подтверждён",
   brief_block_started: "Открыт раздел анкеты",
   brief_block_done: "Пройден раздел анкеты",

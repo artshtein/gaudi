@@ -5,21 +5,27 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import {
+  addWall,
   bounds,
+  centroid,
+  cursorAngle,
   dist,
   fixedDefaults,
   moveNode,
   nextId,
+  pointInPolygon,
+  polarPoint,
   projectOnWall,
-  recompute,
   snapGrid,
   snapPoint,
   wallLength,
   type Model,
   type Pt,
 } from "../geometry"
+import { splitRoom } from "../geometry/zones"
 import { useEditor } from "../model/store"
 import { drawingTheme as T } from "../theme"
+import { DrawHint, EMPTY, WallEntry, parseTyped, type Typed } from "./draw-panel"
 import { PlanLayers } from "./plan-svg"
 
 type VB = { x: number; y: number; w: number; h: number }
@@ -62,6 +68,11 @@ export function EditorCanvas({
   const [vb, setVb] = useState<VB | null>(null)
   const [hover, setHover] = useState<Pt | null>(null)
   const drag = useRef<Drag>(null)
+  // длина и угол с клавиатуры; aimAngle: куда последний раз вёл курсор, после Enter не меняется,
+  // чтобы следующая стена продолжала направление
+  const [typed, setTyped] = useState<Typed>(EMPTY)
+  const [aimAngle, setAimAngle] = useState(0)
+  useEffect(() => setTyped(EMPTY), [drawFrom])
 
   const aspect = () => {
     const el = svgRef.current
@@ -107,7 +118,40 @@ export function EditorCanvas({
     setVb({ x: p.x - (p.x - vb.x) * kk, y: p.y - (p.y - vb.y) * kk, w, h: vb.h * kk })
   }
 
-  const { apply, preview, commitDrag, select, setDrawFrom } = useEditor.getState()
+  const { apply, preview, commitDrag, select, setDrawFrom, setTool } = useEditor.getState()
+
+  const snap = (m: Model, p: Pt) => snapPoint(m, p, 12 * mmPerPx(), drawFrom ?? undefined)
+  const input = parseTyped(typed)
+  /** Конец стены: набранная длина и угол сильнее курсора, пустой угол берётся по курсору. */
+  const wallEnd = (cursor: Pt | null): Pt | null => {
+    if (!drawFrom || input.length === null) return cursor
+    if (Number.isNaN(input.length) || Number.isNaN(input.angle)) return null
+    return polarPoint(drawFrom, input.length, input.angle ?? aimAngle)
+  }
+  const placeWall = (end: Pt | null) => {
+    if (!model || !drawFrom || !end) return
+    const next = addWall(model, drawFrom, end, useEditor.getState().wallKind)
+    if (!next) return
+    apply(next)
+    setDrawFrom(next.walls[next.walls.length - 1].end)
+  }
+  const splitAt = (end: Pt) => {
+    if (!model || !drawFrom || selection?.kind !== "room") return
+    const r = splitRoom(model, selection.id, drawFrom, end)
+    if (!r.ok) {
+      setDrawFrom(null)
+      toast.error(
+        r.reason === "small"
+          ? "Зона получается меньше 1 м². Проведите линию дальше от стены"
+          : "Линия не прошла через помещение. Проведите её внутри, от стены к стене",
+      )
+      return
+    }
+    apply(r.model)
+    setTool("select")
+    select({ kind: "room", id: r.newId })
+    toast.success("Помещение разделили. Укажите тип новой зоны")
+  }
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (!model || !vb || e.button === 2) return
@@ -155,23 +199,18 @@ export function EditorCanvas({
     }
 
     if (tool === "wall") {
-      const q = snapPoint(model, p, 12 * mmPerPx(), drawFrom ?? undefined)
-      if (!drawFrom) return setDrawFrom(q)
-      if (dist(drawFrom, q) < 100) return
-      const kindW = useEditor.getState().wallKind
-      const wall = {
-        id: nextId("w", model.walls),
-        start: drawFrom,
-        end: q,
-        thickness: kindW === "exterior" ? 300 : kindW === "interior" ? 200 : 100,
-        height: null,
-        kind: kindW,
-        load_bearing: kindW === "partition" ? ("no" as const) : ("unknown" as const),
-        material: "unknown" as const,
-        confidence: null,
-      }
-      apply(recompute({ ...model, walls: [...model.walls, wall] }))
-      setDrawFrom(q)
+      const q = snap(model, p)
+      if (drawFrom) placeWall(wallEnd(q))
+      else setDrawFrom(q)
+      return
+    }
+
+    if (tool === "zone") {
+      if (drawFrom) return splitAt(snap(model, p))
+      const under = model.rooms.find((r) => pointInPolygon(p, r.polygon))
+      if (selection?.kind === "room" && (!under || under.id === selection.id))
+        return setDrawFrom(snap(model, p))
+      if (under) select({ kind: "room", id: under.id })
       return
     }
 
@@ -222,7 +261,11 @@ export function EditorCanvas({
   const onPointerMove = (e: React.PointerEvent) => {
     if (!model) return
     const p = toWorld(e)
-    if (tool === "wall") setHover(snapPoint(model, p, 12 * mmPerPx(), drawFrom ?? undefined))
+    if (tool === "wall" || tool === "zone") {
+      const q = snap(model, p)
+      setHover(q)
+      if (drawFrom && dist(drawFrom, q) > 0) setAimAngle(cursorAngle(drawFrom, q))
+    }
     const d = drag.current
     if (!d) return
     if (d.type === "pan") {
@@ -270,7 +313,15 @@ export function EditorCanvas({
     if (i.element_id && marks[i.element_id] !== "error") marks[i.element_id] = i.level
   const selWall = selection?.kind === "wall" ? model.walls.find((w) => w.id === selection.id) : null
   const handleR = 7 * (view.w / (svgRef.current?.clientWidth || 1000))
+  // подписи предпросмотра читаются при любом приближении
+  const previewFont = Math.max(T.labelFont, handleR * 2)
   const u = model.meta.underlay
+  const zoneRoom = tool === "zone" && selection?.kind === "room" ? selection.id : null
+  const end = tool === "wall" ? wallEnd(hover) : hover
+  const split = zoneRoom && drawFrom && hover ? splitRoom(model, zoneRoom, drawFrom, hover) : null
+  const zones = split?.ok
+    ? split.model.rooms.filter((r) => r.id === zoneRoom || r.id === split.newId)
+    : []
 
   const drawing = (
     <svg
@@ -320,40 +371,99 @@ export function EditorCanvas({
             style={{ cursor: "move" }}
           />
         ))}
-      {tool === "wall" && hover && (
-        <g pointerEvents="none">
-          <circle cx={hover.x} cy={hover.y} r={handleR * 0.8} fill={T.select} />
-          {drawFrom && (
+      {((tool === "wall" && end) || (zoneRoom && hover)) && end && (
+        <g pointerEvents="none" data-testid="draw-preview">
+          <circle cx={end.x} cy={end.y} r={handleR * 0.8} fill={T.select} />
+          {split?.ok ? (
             <>
               <line
-                x1={drawFrom.x}
-                y1={drawFrom.y}
-                x2={hover.x}
-                y2={hover.y}
+                x1={split.cut[0].x}
+                y1={split.cut[0].y}
+                x2={split.cut[1].x}
+                y2={split.cut[1].y}
                 stroke={T.select}
                 strokeWidth={handleR / 2}
                 strokeDasharray={`${handleR * 2} ${handleR}`}
               />
+              {zones.map((r) => {
+                const c = centroid(r.polygon)
+                return (
+                  <text
+                    key={r.id}
+                    x={c.x}
+                    y={c.y}
+                    dominantBaseline="middle"
+                    stroke={T.paper}
+                    strokeWidth={previewFont / 4}
+                    paintOrder="stroke"
+                    fontSize={previewFont}
+                    fill={T.select}
+                    textAnchor="middle"
+                  >
+                    {r.area_m2?.toFixed(2).replace(".", ",")} м²
+                  </text>
+                )
+              })}
+            </>
+          ) : drawFrom ? (
+            <>
+              <line
+                x1={drawFrom.x}
+                y1={drawFrom.y}
+                x2={end.x}
+                y2={end.y}
+                stroke={tool === "zone" ? T.error : T.select}
+                strokeWidth={handleR / 2}
+                strokeDasharray={`${handleR * 2} ${handleR}`}
+              />
               <text
-                x={(drawFrom.x + hover.x) / 2}
-                y={(drawFrom.y + hover.y) / 2 - 150}
-                fontSize={T.labelFont}
+                x={(drawFrom.x + end.x) / 2}
+                y={(drawFrom.y + end.y) / 2 - previewFont}
+                fontSize={previewFont}
                 fill={T.select}
                 textAnchor="middle"
               >
-                {Math.round(dist(drawFrom, hover))} мм
+                {Math.round(dist(drawFrom, end))} мм
               </text>
             </>
-          )}
+          ) : null}
         </g>
       )}
     </svg>
   )
 
-  if (!showZoom) return drawing
+  const panel =
+    readOnly || (tool !== "wall" && tool !== "zone") ? null : tool === "wall" && drawFrom ? (
+      <WallEntry
+        typed={typed}
+        aimAngle={aimAngle}
+        onChange={setTyped}
+        onSubmit={() => input.length !== null && placeWall(wallEnd(null))}
+        onCancel={() => setDrawFrom(null)}
+      />
+    ) : (
+      <DrawHint>
+        {tool === "wall"
+          ? "Отметьте начало стены. Дальше можно кликать или набрать длину цифрами."
+          : !zoneRoom
+            ? "Выберите помещение, которое хотите разделить."
+            : drawFrom
+              ? "Отметьте вторую точку. Линия сама дойдёт до стен."
+              : "Отметьте первую точку границы между зонами."}
+      </DrawHint>
+    )
+
+  if (!showZoom)
+    return (
+      <>
+        {drawing}
+        {panel}
+      </>
+    )
   return (
     <>
       {drawing}
+      {panel}
       {!underlayUrl && !model.walls.length && !model.fixed.length && tool === "select" && (
         <p data-slot="editor-empty">
           <span className="hidden md:inline">
