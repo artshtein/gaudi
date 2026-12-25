@@ -39,7 +39,7 @@ test("обмерный план скачивается в PDF и PNG с русс
     const wait = page.waitForEvent("download")
     await files(page).getByRole("button", { name: button }).click()
     const file = await wait
-    expect(file.suggestedFilename()).toBe(name)
+    expect(file.suggestedFilename().normalize("NFC")).toBe(name) // Safari отдаёт «й» двумя знаками
     expect((await readFile(await file.path())).subarray(0, 4).toString("latin1")).toContain(magic)
   }
   await expect(files(page).getByRole("alert")).toHaveCount(0)

@@ -111,6 +111,7 @@ test("один непринятый ответ не держит остальн�
   await completeBrief(page, projectId)
   // ответ, который сервер не примет, лежит в очереди с прошлого раза вместе с хорошим
   await page.goto(`/app/p/${projectId}`)
+  await expect(page).toHaveURL(new RegExp(`/app/p/${projectId}/tz`))
   await page.evaluate(
     (id) =>
       localStorage.setItem(

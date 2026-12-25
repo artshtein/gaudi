@@ -18,6 +18,18 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
+    // движок Safari, только по просьбе: E2E_SAFARI=1 pnpm exec playwright test --project=iphone
+    ...(process.env.E2E_SAFARI
+      ? [
+          {
+            name: "iphone",
+            use: {
+              ...devices["iPhone 14"],
+              launchOptions: { executablePath: process.env.E2E_WEBKIT_PATH },
+            },
+          },
+        ]
+      : []),
   ],
   webServer: [
     {
