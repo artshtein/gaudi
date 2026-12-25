@@ -57,7 +57,7 @@ def test_without_scale_guess_and_low_confidence():
 def test_blank_image_no_walls_no_crash():
     r = recognize_image(_png(lambda d: None))
     assert r.model is None and r.confidence == 0.0
-    assert [i["code"] for i in r.issues] == ["scale_unknown"]
+    assert [i["code"] for i in r.issues] == ["not_a_plan"]
 
 
 def test_not_an_image_is_error_result():

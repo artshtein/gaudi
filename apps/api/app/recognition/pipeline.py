@@ -131,7 +131,9 @@ def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
     scale = Scale(given, "given", 1.0) if given else guess_scale(prims)
     clock.tick("scale")
     if scale.source == "none":
-        return Result(None, 0.0, [dict(SCALE_UNKNOWN)], clock.timings)
+        # ни одной стены: это не план, про масштаб спрашивать нечего
+        issue = SCALE_UNKNOWN if prims.polys else NOT_A_PLAN
+        return Result(None, 0.0, [dict(issue)], clock.timings)
     r = _recognize(prims, scale, clock)
     if (
         scale.source == "guess"

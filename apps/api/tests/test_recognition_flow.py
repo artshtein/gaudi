@@ -194,7 +194,7 @@ def test_blank_image_no_walls(client, s3):
     plan = _upload(client, pid, buf.getvalue(), mime="image/png")
     job = _job()
     assert job.engine == "raster" and job.status == "needs_operator"
-    assert [i["code"] for i in job.issues] == ["scale_unknown"]
+    assert [i["code"] for i in job.issues] == ["not_a_plan"]
     assert not plan["has_apartment"]
     with session_scope() as db:
         assert db.scalars(select(Apartment)).all() == []
