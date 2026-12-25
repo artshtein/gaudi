@@ -18,6 +18,9 @@ from app.generator.plan.furniture import KITCHEN_FILL, symbol
 
 TITLE = "План расстановки мебели и оборудования"
 NUM_SIZE = 2.5
+# места номера внутри предмета в долях от полуразмера, от центра к краям
+SPOTS = [(0, 0), (0, 0.5), (0.5, 0), (-0.5, 0), (0, -0.5), (0, 1), (1, 0), (-1, 0), (0, -1)]
+SPOTS += [(0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)]
 EXTRA_NAMES = {"bedside": "тумба прикроватная", "shower_small": "душевой поддон"}
 LAYOUT = {"linear": "прямой", "corner": "угловой", "u": "П-образный", "parallel": "двухрядный"}
 
@@ -65,6 +68,30 @@ def _anchor(p: Position) -> list[Furniture]:
     plain = [f for f in p.items if f.type.removeprefix("kitchen_") in KITCHEN_FILL]
     pool = plain or p.items
     return [max(pool, key=lambda f: f.size.w * f.size.d)]
+
+
+def number_spots(ctx: Context, scale: int) -> list[list[Text]]:
+    """Места номера позиции: центр предмета, потом в стороны, но не за его контур."""
+    out = []
+    for p in positions(ctx):
+        for f in _anchor(p):
+            r = footprint(f)
+            cx, cy = r.center
+            x = max(r.w / 2 - 2 * scale, 0)
+            y = max(r.h / 2 - 1.5 * scale, 0)
+            out.append(
+                [
+                    Text(
+                        (round(cx + x * dx), round(cy + y * dy + NUM_SIZE * 0.35 * scale)),
+                        str(p.num),
+                        NUM_SIZE,
+                        anchor="middle",
+                        bold=True,
+                    )
+                    for dx, dy in SPOTS
+                ]
+            )
+    return out
 
 
 def furniture_drawing(ctx: Context, scale: int, numbers: bool = True) -> tuple[Drawing, list[Text]]:

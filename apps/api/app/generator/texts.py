@@ -1,9 +1,9 @@
 """Шаг 10 пайплайна: «что проверить по месту» и «почему так» (план G6, задача 3).
 
 Код собирает факты из DesignModel и строит пункты по шаблонам. DeepSeek только переписывает их
-понятнее: ответ принимается, если пунктов столько же и в каждом пункте нет чисел, которых не было
-в этом же пункте на входе (docs/GENERATOR.md 5.1). Названия помещений уходят в LLM псевдонимами
-(«Помещение А»), их мог набрать клиент. Без сети, без бюджета или при чужом числе остаются шаблоны.
+понятнее: пунктов должно быть столько же, а пункт принимается, если в нём нет чисел, которых не
+было в этом же пункте на входе (docs/GENERATOR.md 5.1). Непринятый пункт остаётся шаблоном. Названия помещений уходят в LLM псевдонимами
+(«Помещение А»), их мог набрать клиент. Без сети и бюджета остаются шаблоны.
 """
 
 import json
@@ -299,6 +299,10 @@ def _swap(text: str, mapping: dict[str, str]) -> str:
     return text
 
 
+# псевдоним, который остался в тексте, в том числе просклонённый: «в Помещении Д»
+ALIAS = re.compile(r"\b[Пп]омещени[а-я]{1,3} [А-Я]\b")
+
+
 def _same(new: str, old: str, names: list[str]) -> bool:
     """Переписанный пункт: не пустой, чисел не больше, чем было, все псевдонимы на месте."""
     return (
@@ -321,17 +325,17 @@ def run(
     a_whys = {k: _swap(v, fake) for k, v in whys.items()}
     ans = llm.ask("site_texts", "fast", SYSTEM, {"checks": a_checks, "why": a_whys}, Rewrite)
     tags = list(back)
-    if (
-        ans is not None
-        and len(ans.checks) == len(checks)
-        and set(ans.why) == set(whys)
-        and all(_same(n, o, tags) for n, o in zip(ans.checks, a_checks, strict=True))
-        and all(_same(ans.why[k], a_whys[k], tags) for k in whys)
-    ):
-        new_checks = [_clean(_swap(t, back)) for t in ans.checks]
-        new_whys = {k: _clean(_swap(v, back)) for k, v in ans.why.items()}
-        if not any(a in t for a in back for t in [*new_checks, *new_whys.values()]):
-            checks, whys = new_checks, new_whys  # псевдоним остался в тексте: берём шаблоны
+    if ans is not None:
+        # пункты принимаются по одному: из-за одной просклонённой метки не теряем весь лист
+        def pick(new: str, masked: str, template: str) -> str:
+            if not _same(new, masked, tags):
+                return template
+            text = _clean(_swap(new, back))
+            return template if ALIAS.search(text) else text
+
+        if len(ans.checks) == len(checks):  # иначе не понять, какой пункт переписан
+            checks = [pick(n, m, t) for n, m, t in zip(ans.checks, a_checks, checks, strict=True)]
+        whys = {k: pick(ans.why.get(k, ""), a_whys[k], v) for k, v in whys.items()}
     ctx.design.site_checks = [f"{sec}: {t}" for (sec, _), t in zip(items, checks, strict=True)]
     names = {r["id"]: r["name"] for r in f["rooms"]}
     seen: dict[str, int] = {}

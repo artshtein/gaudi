@@ -17,6 +17,7 @@ from app.routers import (
     apartment,
     auth,
     brief,
+    brief_photos,
     concepts,
     consents,
     events,
@@ -32,6 +33,7 @@ from app.services.seed import seed_all
 log = logging.getLogger(__name__)
 API_PREFIX = "/api/v1"
 CSRF_HEADER = "x-gaudi-csrf"
+UPLOAD_FORM_EXTRA = 64 * 1024  # подписи и разметка формы сверх самого файла
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -73,11 +75,30 @@ def create_app() -> FastAPI:
     app.add_exception_handler(ApiError, api_error_handler)
 
     @app.middleware("http")
+    async def upload_size_guard(request: Request, call_next):
+        """Форма загрузки читается целиком до проверки подписи: слишком большую не начинаем."""
+        if request.method == "POST" and request.url.path == storage.UPLOAD_URL:
+            size = request.headers.get("content-length", "")
+            if not size.isdigit() or int(size) > s.upload_max_bytes + UPLOAD_FORM_EXTRA:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "error": {
+                            "code": "file_size",
+                            "message": "Файл больше допустимого размера",
+                        }
+                    },
+                )
+        return await call_next(request)
+
+    @app.middleware("http")
     async def csrf_guard(request: Request, call_next):
         # Изменяющие запросы обязаны нести заголовок, который нельзя поставить из чужой формы.
         if (
             request.method not in SAFE_METHODS
             and request.url.path.startswith(API_PREFIX)
+            # форму загрузки браузер шлёт как в S3, без наших заголовков: её защищает подпись
+            and request.url.path != storage.UPLOAD_URL
             and request.headers.get(CSRF_HEADER) != "1"
         ):
             return JSONResponse(
@@ -104,6 +125,7 @@ def create_app() -> FastAPI:
         plan.router,
         apartment.router,
         brief.router,
+        brief_photos.router,
         tz.router,
         concepts.router,
         order.router,

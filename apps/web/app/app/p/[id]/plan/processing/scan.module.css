@@ -1,0 +1,68 @@
+.actions {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  margin-top: clamp(20px, 4svh, 48px);
+}
+.actions p {
+  font-size: 14px;
+}
+.example {
+  max-width: min(100%, 68svh);
+  margin: auto;
+  text-align: center;
+}
+.example figcaption {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 16px;
+}
+.sheet {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: auto;
+  overflow: hidden;
+}
+.sheet img {
+  width: auto;
+  max-height: 48svh;
+  object-fit: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet[data-waiting="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 24%;
+    background: linear-gradient(transparent, #bf865429);
+    border-bottom: 1px solid #8e603b99;
+    animation: scan 4s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes scan {
+    from {
+      opacity: 0;
+      transform: translateY(-100%);
+    }
+    18%,
+    82% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(330%);
+    }
+  }
+}
+@media (max-width: 900px) {
+  .example {
+    max-width: min(100%, 49svh);
+  }
+  .sheet img {
+    max-height: 36svh;
+  }
+  .actions {
+    align-items: center;
+  }
+}

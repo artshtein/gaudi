@@ -39,6 +39,8 @@ def answer_text(q: dict[str, Any], v: Any) -> str:
         return labels.get(str(v), str(v))
     if t in ("multi", "rank") and isinstance(v, list) and all(isinstance(x, (str, int)) for x in v):
         return ", ".join(labels.get(str(x), str(x)) for x in v)
+    if t == "photos" and isinstance(v, list):
+        return f"Картинок: {len(v)}"
     if t == "people" and isinstance(v, list):
         return ", ".join(_person(x) for x in v)
     if isinstance(v, (str, int, float)) and not isinstance(v, bool):

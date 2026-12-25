@@ -76,7 +76,9 @@ def test_llm_rewrite_accepted_and_rejected() -> None:
         return out
 
     texts.run(ctx2, res2.plans, res2.why, FakeLlm(liar))  # type: ignore[arg-type]
-    assert not any("Пожалуйста" in c for c in ctx2.design.site_checks)  # остались шаблоны
+    first, *rest = ctx2.design.site_checks
+    assert "Пожалуйста" not in first and "2,8" not in first  # выдуманное число: шаблон
+    assert rest and all("Пожалуйста" in c for c in rest)
 
     ctx3, res3 = _ctx()
     texts.run(ctx3, res3.plans, res3.why, FakeLlm(lambda u: {"checks": u["checks"][:1], "why": {}}))  # type: ignore[arg-type]
@@ -186,6 +188,21 @@ def test_alias_without_quotes_rejected() -> None:
     shown = [*ctx.design.site_checks, *(n.text for n in ctx.design.notes)]
     assert not any("Помещение" in t for t in shown)
     assert any("«" in c for c in ctx.design.site_checks)  # остались шаблоны
+
+
+def test_declined_alias_falls_back_to_template() -> None:
+    """«в Помещении Д» обратно в название не превратить: этот пункт остаётся шаблоном."""
+    ctx, res = _ctx()
+
+    def decline(user: dict[str, Any]) -> dict[str, Any]:
+        first = "Проверьте стояк в «Помещении А»."
+        return {"checks": [first, *(f"Пожалуйста: {c}" for c in user["checks"][1:])], "why": {}}
+
+    texts.run(ctx, res.plans, res.why, FakeLlm(decline))  # type: ignore[arg-type]
+    first, *rest = ctx.design.site_checks
+    assert "Помещени" not in first and first.endswith(".")
+    assert all("Пожалуйста" in c for c in rest)
+    assert not any("Помещение " in n.text for n in ctx.design.notes)
 
 
 def test_cardinal_lowercase_latin_ok() -> None:

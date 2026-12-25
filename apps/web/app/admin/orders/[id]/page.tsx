@@ -19,6 +19,9 @@ import {
 } from "@/features/admin/model/hooks"
 import { errorMessage, type Schemas } from "@/lib/http"
 
+import s from "../../admin.module.css"
+import { Status } from "../../records"
+
 type Design = Schemas["DesignVersionOut"]
 type View = Schemas["OrderDesignOut"]
 
@@ -34,20 +37,20 @@ export default function OrderReview({ params }: { params: Promise<{ id: string }
   const v = q.data
 
   return (
-    <section className="space-y-6">
+    <section className={s.review}>
       <div className="space-y-1">
         <Link href="/admin/orders" className="text-sm underline underline-offset-2">
           ← Заказы
         </Link>
         <h1 className="text-xl font-medium">Проверка проекта</h1>
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          Статус: <span data-status={v.order_status}>{ORDER_STATUS[v.order_status]}</span>
+          <Status value={v.order_status}>{ORDER_STATUS[v.order_status]}</Status>
           {v.delivered_at && <> · отправлен клиенту {fmtDate(v.delivered_at)}</>}
         </p>
       </div>
       <JobState view={v} />
       {v.design ? (
-        <DesignReview view={v} design={v.design} />
+        <DesignReview orderId={id} view={v} design={v.design} />
       ) : (
         !BUSY.includes(v.order_status) && (
           <EmptyState title="Версий пока нет" text="Запустите генерацию, чтобы получить проект." />
@@ -97,7 +100,7 @@ function Regenerate({ orderId, view }: { orderId: string; view: View }) {
   )
 }
 
-function DesignReview({ view, design }: { view: View; design: Design }) {
+function DesignReview({ orderId, view, design }: { orderId: string; view: View; design: Design }) {
   const patch = usePatchDesign(view.order_id, design.version)
   const approve = useApproveDesign(view.order_id, design.version)
   const [note, setNote] = useState(design.note)
@@ -119,28 +122,23 @@ function DesignReview({ view, design }: { view: View; design: Design }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className={s.version}>
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="font-medium">
           Версия {design.version} из {view.versions} · {fmtDate(design.created_at)}
         </h2>
         {design.pdf_url && (
-          <a
-            href={design.pdf_url}
-            target="_blank"
-            rel="noreferrer"
-            className="underline underline-offset-2"
-          >
+          <a href={design.pdf_url} target="_blank" rel="noreferrer" className={s.action}>
             Открыть PDF
           </a>
         )}
+        <Link href={`/admin/orders/${orderId}/3d?version=${design.version}`} className={s.action}>
+          3D-вид
+        </Link>
       </div>
 
       {design.previews.length > 0 ? (
-        <ul
-          className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
-          aria-label="Листы проекта"
-        >
+        <ul className={s.sheets} aria-label="Листы проекта">
           {design.previews.map((src, i) => (
             <li key={src}>
               <a href={src} target="_blank" rel="noreferrer">
@@ -162,7 +160,7 @@ function DesignReview({ view, design }: { view: View; design: Design }) {
         <p className="text-sm text-muted-foreground">Превью листов нет, откройте PDF.</p>
       )}
 
-      <div className="space-y-2">
+      <div className={s.block}>
         <h3 className="font-medium">Жёсткие нарушения</h3>
         {design.hard.length === 0 ? (
           <p className="text-sm text-muted-foreground">Нет.</p>
@@ -194,7 +192,7 @@ function DesignReview({ view, design }: { view: View; design: Design }) {
       <List title="Замечания" items={design.soft} />
       <List title="Задачи дизайнеру" items={design.designer_todo} />
 
-      <div className="space-y-2">
+      <div className={s.block}>
         <Label htmlFor="note">Заметка к версии</Label>
         <textarea
           id="note"
@@ -261,7 +259,7 @@ function DesignReview({ view, design }: { view: View; design: Design }) {
 
 function List({ title, items }: { title: string; items: string[] }) {
   return (
-    <div className="space-y-2">
+    <div className={s.block}>
       <h3 className="font-medium">{title}</h3>
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">Нет.</p>

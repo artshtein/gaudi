@@ -1,5 +1,6 @@
 "use client"
 
+import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { use } from "react"
 
@@ -7,6 +8,8 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/screen-states
 import { buttonVariants } from "@/components/ui/button"
 import { Viewer3D, useProjectScene } from "@/components/viewer3d"
 import { ApiError } from "@/lib/http"
+
+import s from "./view3d.module.css"
 
 export default function Project3DPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -30,12 +33,14 @@ export default function Project3DPage({ params }: { params: Promise<{ id: string
     )
   }
   return (
-    <section className="space-y-3">
-      <h2 className="text-xl font-medium">Квартира в 3D</h2>
-      {q.data.design_version == null && (
-        <p className="text-sm text-muted-foreground">Мебель появится, когда проект будет готов</p>
-      )}
+    <section className={s.view}>
+      <h2>Квартира в 3D</h2>
+      {q.data.design_version == null && <p>Мебель появится, когда проект будет готов</p>}
       <Viewer3D scene={q.data} />
+      {/* /app/p/[id] сам ведёт на текущий шаг: к готовому проекту или туда, где остановились */}
+      <Link href={`/app/p/${id}`} className={s.back}>
+        <ArrowLeft size={17} aria-hidden />К проекту
+      </Link>
     </section>
   )
 }

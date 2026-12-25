@@ -26,6 +26,9 @@ dependencies = [
   "numpy>=2.5.5",
   "scipy>=1.14",
   "onnxruntime>=1.20",
+  "python-multipart>=0.0.37",
+  "pymorphy3>=2.0.6",
+  "pi-heif>=1.0",
 ]
 
 [dependency-groups]
@@ -36,6 +39,7 @@ dev = [
   "mypy>=1.13",
   "moto[s3]>=5.2.7",
   "types-pyyaml>=6.0.12.20261206",
+  "pillow-heif>=1.0",
 ]
 # обучение модели распознавания (R3, D-076): только на машине разработчика, не в CI и не в образе
 train = [

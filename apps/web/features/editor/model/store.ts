@@ -4,7 +4,7 @@ import { create } from "zustand"
 
 import type { Issue, Model, Pt } from "../geometry"
 
-export type Tool = "select" | "wall" | "door" | "window" | "fixed"
+export type Tool = "select" | "wall" | "door" | "window" | "fixed" | "zone"
 export type Selection =
   | { kind: "wall"; id: string }
   | { kind: "opening"; id: string }
@@ -28,6 +28,8 @@ type State = {
   drawFrom: Pt | null
   issues: Issue[]
   conflict: boolean
+  /** При каком масштабе размеры были угаданы, см. model/scale-hint.ts */
+  scaleGuess: string | null
   load: (model: Model, version: number, status: "draft" | "confirmed") => void
   /** Изменение модели с записью в историю (undo). */
   apply: (next: Model) => void
@@ -59,6 +61,7 @@ export const useEditor = create<State>((set, get) => ({
   drawFrom: null,
   issues: [],
   conflict: false,
+  scaleGuess: null,
   load: (model, version, status) =>
     set({
       model,

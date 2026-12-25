@@ -173,3 +173,27 @@ def test_db_store_caches_answer() -> None:
             transport=httpx.MockTransport(lambda r: httpx.Response(500)),
         )
         assert ask(c2) == Pick(variant="a", why="")
+
+
+def test_deadline_covers_keepalive_and_retry() -> None:
+    """DeepSeek, пока думает, шлёт пустые строки: таймаут чтения не срабатывает, срок работает."""
+    import time
+
+    def slow(r: httpx.Request) -> httpx.Response:
+        def body():
+            for _ in range(100):
+                time.sleep(0.02)
+                yield b"\n"
+
+        return httpx.Response(200, content=body())
+
+    seen: list[int] = []
+
+    def h(r: httpx.Request) -> httpx.Response:
+        seen.append(1)
+        return slow(r)
+
+    c = LlmClient(settings(), transport=httpx.MockTransport(h), deadline_s=0.1)
+    t0 = time.monotonic()
+    assert ask(c) is None
+    assert time.monotonic() - t0 < 1 and len(seen) == 1

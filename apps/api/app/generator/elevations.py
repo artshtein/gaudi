@@ -21,6 +21,15 @@ from app.generator.walls import NEAR_WALL, from_wall
 ALL_WALLS = (*BATH_ROOMS, "kitchen", "kitchen_living")
 SHOWN = ("wardrobe", "wardrobe_sliding", "tv_unit", "bed_double", "desk", "kids_desk", "shelving")
 FIRST_SHEET = 23
+# как на листах 19-20: вывод кабеля и слаботочка не розетки 220 В
+SOCKET_MARK = {
+    "ac": "output",
+    "hood": "output",
+    "mirror": "output",
+    "thermostat": "output",
+    "lan": "low",
+    "tv_antenna": "low",
+}
 # поля вокруг развёртки на листе, мм бумаги: слева и справа размеры и подписи, сверху заголовок
 PAD_X, PAD_TOP, PAD_BOTTOM, GAP = 6.0, 10.0, 12.0, 6.0
 
@@ -41,7 +50,7 @@ class Box:
 class Mark:
     x: int
     h: int
-    kind: str  # socket, switch, cold, hot, sewer, light
+    kind: str  # socket, output, low, switch, cold, hot, sewer, light
     label: str = ""
     anchor: int | None = None  # x привязки в цепочке, если знак нарисован со сдвигом от неё
 
@@ -112,7 +121,8 @@ def view(m: ApartmentModel, plan: RoomPlan, side: Side, design: DesignModel) -> 
     for s in el.sockets:
         got = from_wall(m, plan, s.wall_id, s.offset) if s.room_id == rid else None
         if got and got[0] == side:
-            v.marks.append(Mark(got[1], s.h, "socket", f"{s.count}×" if s.count > 1 else ""))
+            kind = SOCKET_MARK.get(s.purpose, "socket")
+            v.marks.append(Mark(got[1], s.h, kind, f"{s.count}×" if s.count > 1 else ""))
     for sw in el.switches:
         got = from_wall(m, plan, sw.wall_id, sw.offset) if sw.room_id == rid else None
         if got and got[0] == side:
@@ -134,7 +144,12 @@ def view(m: ApartmentModel, plan: RoomPlan, side: Side, design: DesignModel) -> 
         q = (x.position.x, x.position.y)
         _, _, d0, _ = world_to_local(plan.rect, side, Rect(q[0], q[1], q[0] + 1, q[1] + 1))
         if d0 <= _r("elevations.wall_light_near"):
-            v.marks.append(Mark(to_side(plan.rect, side, q), x.h, "light"))
+            t = to_side(plan.rect, side, q)
+            # свет зеркала и его вывод в одной точке: показываем вывод, его и делает электрик
+            if not any(
+                k.kind == "output" and k.h == x.h and abs(k.x - t) <= SAME_X for k in v.marks
+            ):
+                v.marks.append(Mark(t, x.h, "light"))
     return v
 
 
@@ -152,7 +167,7 @@ def pick(
                 out.append((rid, side, 0))
                 continue
             v = view(m, plan, side, design)
-            sockets = sum(1 for mk in v.marks if mk.kind == "socket")
+            sockets = sum(1 for mk in v.marks if mk.kind in ("socket", "output", "low"))
             if any(z.kind in ("accent", "backsplash") for z in v.zones) or any(
                 f.kind in SHOWN for f in v.furniture
             ):

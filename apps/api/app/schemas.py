@@ -1,9 +1,18 @@
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+)
+
+from app.domain.brief.notes import MAX_ITEMS, MAX_LENGTH
 
 City = Literal["moscow", "spb", "other"]
 
@@ -92,6 +101,13 @@ class ProjectPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=120)
     city: City | None = None
     address: str | None = Field(default=None, max_length=300)
+
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("Введите название проекта")
+        return v
 
 
 # events
@@ -243,6 +259,19 @@ class BriefStateOut(BaseModel):
     completed_at: datetime | None
 
 
+class BriefPhoto(BaseModel):
+    key: str
+    tags: list[str]
+
+
+class BriefPhotosOut(BaseModel):
+    photos: list[BriefPhoto]
+
+
+class PhotoCommitIn(BaseModel):
+    file_key: str = Field(max_length=300)
+
+
 class BriefCompleteOut(BaseModel):
     status: str
     next_route: str
@@ -271,11 +300,28 @@ class TzSection(BaseModel):
     items: list[str]
 
 
+class TzNotes(BaseModel):
+    """Как мы поняли «Что мы упустили». pending: разбор можно запросить, running: он уже идёт,
+    parsed: пункты готовы, source: показываем слова клиента, none: клиент ничего не написал."""
+
+    status: Literal["none", "pending", "running", "parsed", "source"]
+    text: str
+    items: list[str]
+
+
+NoteItem = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_LENGTH)]
+
+
+class TzNotesIn(BaseModel):
+    items: list[NoteItem] = Field(max_length=MAX_ITEMS)
+
+
 class TzOut(BaseModel):
     profile_version: int
     conflicts: list[ConflictOut]
     sections: list[TzSection]
     tz_text: str
+    notes: TzNotes
     confirmed: bool
     unresolved: list[str]
 
@@ -553,9 +599,15 @@ class AdminEventOut(BaseModel):
     props: dict[str, Any]
 
 
+class AdminPhotoOut(BaseModel):
+    url: str
+    tags: list[str]
+
+
 class AdminBriefItem(BaseModel):
     question: str
     answer: str
+    photos: list[AdminPhotoOut]  # только у вопросов типа photos, у остальных пусто
 
 
 class AdminBriefBlock(BaseModel):

@@ -7,8 +7,8 @@ from pydantic import ValidationError
 
 from app.core import storage
 from app.core.config import Settings, get_settings
-from app.core.errors import ApiError
 from tests.conftest import API, new_project, register
+from tests.test_plan_api import _pdf
 
 
 @pytest.fixture
@@ -67,17 +67,95 @@ def test_link_quotes_key_and_opens_inline(local, client) -> None:
     assert r.headers["x-content-type-options"] == "nosniff"
 
 
-def test_no_plan_upload_in_local(local, client) -> None:
-    with pytest.raises(ApiError) as e:
-        storage.presign_upload("plans/p/1", "image/png", 100)
-    assert e.value.status == 503
-    register(client)
-    pid = new_project(client)
+def _upload_url(client, pid: str, ctype: str = "application/pdf", size: int = 1000) -> dict:
     r = client.post(
         f"{API}/projects/{pid}/plan/upload-url",
-        json={"filename": "a.png", "content_type": "image/png", "size": 10},
+        json={"filename": "plan.pdf", "content_type": ctype, "size": size},
     )
-    assert r.status_code == 503 and r.json()["error"]["code"] == "upload_unavailable"
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _post(client, up: dict, data: bytes, **override):
+    fields = {**up["fields"], **override}
+    return client.post(
+        up["url"], data=fields, files={"file": ("plan.pdf", data, "application/pdf")}
+    )
+
+
+def test_plan_upload_in_local(local, client) -> None:
+    """Демо-стенд без S3 (D-077): браузер шлёт форму на /files/upload, дальше как с S3."""
+    register(client)
+    pid = new_project(client)
+    up = _upload_url(client, pid)
+    assert up["url"] == f"{API}/files/upload" and up["fields"]["key"] == up["file_key"]
+    r = _post(client, up, _pdf(2))
+    assert r.status_code == 204, r.text
+    assert storage.head_size(up["file_key"]) == len(_pdf(2))
+    r = client.post(f"{API}/projects/{pid}/plan/commit", json={"file_key": up["file_key"]})
+    assert r.status_code == 200, r.text
+    assert len(r.json()["pages"]) == 2
+
+
+def test_local_upload_checks_signature(local, client) -> None:
+    register(client)
+    pid = new_project(client)
+    up = _upload_url(client, pid)
+    other = _upload_url(client, pid)
+    assert _post(client, up, b"%PDF-1", sig=other["fields"]["sig"]).status_code == 403
+    assert _post(client, up, b"%PDF-1", key=other["file_key"]).status_code == 403
+    assert _post(client, up, b"%PDF-1", max_bytes="999999999").status_code == 403
+    assert _post(client, up, b"%PDF-1", content_type="image/png").status_code == 403
+    old = int(time.time()) - 1
+    expired = {
+        "key": up["file_key"],
+        "content_type": "application/pdf",
+        "max_bytes": up["fields"]["max_bytes"],
+        "exp": str(old),
+    }
+    expired["sig"] = storage.upload_sign(
+        expired["key"], expired["content_type"], int(expired["max_bytes"]), old
+    )
+    assert _post(client, up, b"%PDF-1", **expired).status_code == 403
+    assert storage.head_size(up["file_key"]) is None
+
+
+def test_local_upload_size_limit(local, client, monkeypatch) -> None:
+    monkeypatch.setenv("UPLOAD_MAX_BYTES", "100")
+    get_settings.cache_clear()
+    register(client)
+    pid = new_project(client)
+    up = _upload_url(client, pid, size=50)
+    r = _post(client, up, b"%PDF-" + b"x" * 200)
+    assert r.status_code == 413 and r.json()["error"]["code"] == "file_size"
+    assert storage.head_size(up["file_key"]) is None
+    assert not list(local.rglob("*.part"))
+
+
+def test_local_upload_key_cannot_escape(local, client) -> None:
+    exp = int(time.time()) + 60
+    key = "../escape.pdf"
+    fields = {
+        "key": key,
+        "content_type": "application/pdf",
+        "max_bytes": "1000",
+        "exp": str(exp),
+        "sig": storage.upload_sign(key, "application/pdf", 1000, exp),
+    }
+    r = client.post(
+        f"{API}/files/upload", data=fields, files={"file": ("a.pdf", b"%PDF-1", "application/pdf")}
+    )
+    assert r.status_code == 404
+    assert not (local.parent / "escape.pdf").exists()
+
+
+def test_upload_route_off_with_s3(client) -> None:
+    r = client.post(
+        f"{API}/files/upload",
+        data={"key": "a", "content_type": "x", "max_bytes": "1", "exp": "1", "sig": "x"},
+        files={"file": ("a.pdf", b"%PDF-1", "application/pdf")},
+    )
+    assert r.status_code == 404
 
 
 def test_files_route_off_with_s3(client) -> None:
@@ -86,9 +164,20 @@ def test_files_route_off_with_s3(client) -> None:
     assert client.get(f"{API}/files/a.pdf?exp={exp}&sig={sig}").status_code == 404
 
 
-def test_local_only_in_dev_test_e2e() -> None:
+def test_local_only_in_dev_test_e2e_demo() -> None:
     for env in ("production", "prod", "staging"):
         with pytest.raises(ValidationError):
             Settings(env=env, storage_backend="local")
-    for env in ("dev", "test", "e2e"):
+    for env in ("dev", "test", "e2e", "demo"):
         assert Settings(env=env, storage_backend="local").storage_backend == "local"
+
+
+def test_upload_form_works_without_csrf_header(local, client) -> None:
+    """Браузер шлёт форму как в S3, без заголовков приложения: её защищает подпись."""
+    form = storage.presign_upload("plans/p/a", "image/png", 100)
+    del client.headers["x-gaudi-csrf"]
+    r = client.post(form["url"], data=form["fields"], files={"file": ("a.png", b"1")})
+    assert r.status_code == 204
+    bad = {**form["fields"], "key": "plans/other/a"}
+    r = client.post(form["url"], data=bad, files={"file": ("a.png", b"1")})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "bad_link"

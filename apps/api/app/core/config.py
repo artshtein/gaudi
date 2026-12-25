@@ -12,7 +12,8 @@ def _default_packages() -> Path:
     return parents[4] / "packages" if len(parents) > 4 else Path("/packages")
 
 
-LOCAL_STORAGE_ENVS = ("dev", "test", "e2e")
+# demo: стенд для показа на одной машине без S3 (D-077), не прод с клиентами
+LOCAL_STORAGE_ENVS = ("dev", "test", "e2e", "demo")
 
 
 class Settings(BaseSettings):
@@ -53,6 +54,7 @@ class Settings(BaseSettings):
     llm_model_fast: str = "deepseek-flash"
     llm_model_smart: str = "deepseek-v4-pro"
     llm_timeout_s: int = 60
+    llm_notes_timeout_s: float = 20  # разбор «Что мы упустили» на экране ТЗ, вместе с повтором
     llm_tokens_per_project: int = 60_000
     llm_max_output_tokens: int = 8000
     # без Redis (тесты, скрипты) задача генерации выполняется сразу в процессе API
@@ -68,6 +70,8 @@ class Settings(BaseSettings):
     # маска стен растра от своей модели сегментации (R3, D-076); без walls.onnx классика.
     # Включена с весами круга 2 (D-094); выключение возвращает классику
     recognition_model: bool = True
+    # срок распознавания растра, с; пусто: RASTER_BUDGET_S. На медленном CPU демо-стенда больше
+    recognition_raster_budget_s: float | None = None
     llm_record: bool = False  # с deepseek пишет ответы в фикстуры replay (make llm-record)
 
     login_ip_limit_per_minute: int = 10

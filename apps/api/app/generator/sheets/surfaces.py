@@ -21,11 +21,12 @@ from app.generator.drawing.text import fit_text, table
 from app.generator.finish import TILE, has_skirting, skirting_spans
 from app.generator.geom import side_point
 from app.generator.plan.draw import base_drawing, place_labels, room_labels
-from app.generator.plan.electric import INWARD, light_items, underlay
+from app.generator.plan.electric import INWARD, underlay
 from app.generator.plan.measure import room_inner
 from app.generator.rules import rule
-from app.generator.sheets.electric import _legend, _side
+from app.generator.sheets.electric import _legend, _side, light_marks
 from app.generator.sheets.furniture import side_text
+from app.generator.sheets.zones import renamed
 
 FLOORS = "План полов: покрытия и раскладка"
 SKIRTING = "План плинтусов"
@@ -61,7 +62,7 @@ def materials(floors: list[Floor]) -> list[str]:
 
 def floor_rows(ctx: Context) -> tuple[list[list[str]], float]:
     """Ведомость полов: покрытие, помещения, площадь, с запасом. Второе значение: итог, м²."""
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     reserve = 1 + float(rule("finish", "floor.reserve")) / 100
     rows = []
     total = 0.0
@@ -140,7 +141,7 @@ def render_floors(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[
         fills.append(Poly(pts, style[f.material]))
     d = _with_fills(ctx, scale, fills)
     d.add(*_thresholds(ctx, plans))
-    items, texts = room_labels(ctx.model, scale, [])
+    items, texts = room_labels(renamed(ctx), scale, [])
     boxes = [text_box(t, scale) for t in texts]
     rooms = {r.id: r for r in ctx.model.rooms}
     for f in floors:
@@ -196,7 +197,7 @@ def render_floors(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[
 
 
 def skirting_rows(ctx: Context) -> tuple[list[list[str]], int]:
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     by_room: dict[str, tuple[str, int]] = {}
     for s in ctx.design.skirting:
         kind, total = by_room.get(s.room_id, (s.type, 0))
@@ -226,7 +227,7 @@ def render_skirting(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
                         "skirting",
                     )
                 )
-    items, texts = room_labels(ctx.model, scale, [])
+    items, texts = room_labels(renamed(ctx), scale, [])
     d.add(*items, *texts)
     place(page, d, lay.field, scale)
     soft = [f"Лист 15: подписи «{a.text}» и «{b.text}» налезают" for a, b in overlaps(texts, scale)]
@@ -298,9 +299,9 @@ def render_ceilings(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
             )
     for x in ctx.design.electric.lights:
         if x.room_id in plans:
-            d.add(*light_items(x, plans[x.room_id].rect, scale))
+            d.add(*light_marks(ctx, plans[x.room_id], x, scale))
     held = _light_places(ctx, scale)
-    items, texts = room_labels(ctx.model, scale, held)
+    items, texts = room_labels(renamed(ctx), scale, held)
     cands: list[list[Text]] = []
     for c in ceilings:
         room = next(r for r in ctx.model.rooms if r.id == c.room_id)
@@ -339,7 +340,7 @@ def render_ceilings(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
         7,
     )
     y += 4 * mm
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     rows = [
         [
             names.get(c.room_id, c.room_id),

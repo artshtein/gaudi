@@ -8,7 +8,6 @@ import {
   ROOM_LABELS,
   WALL_KIND_LABELS,
   recompute,
-  scaleModel,
   setWallLength,
   totalArea,
   wallLength,
@@ -19,7 +18,9 @@ import {
   type Wall,
 } from "../geometry"
 import { useEditor } from "../model/store"
+import ui from "./editor-ui.module.css"
 import { NumField, SelectField, TextField } from "./fields"
+import { ScaleForm } from "./scale"
 
 const SWING = {
   left_in: "Петли слева, внутрь",
@@ -30,10 +31,16 @@ const SWING = {
   none: "Без полотна",
 } as const
 
-export function PropertiesPanel({ readOnly }: { readOnly?: boolean }) {
+export function PropertiesPanel({
+  readOnly,
+  onScaleConfirmed,
+}: {
+  readOnly?: boolean
+  onScaleConfirmed: () => void
+}) {
   const model = useEditor((s) => s.model)
   const selection = useEditor((s) => s.selection)
-  const { apply, select } = useEditor.getState()
+  const { apply, select, setTool } = useEditor.getState()
   if (!model) return null
 
   const upd = <K extends "walls" | "openings" | "rooms" | "fixed">(
@@ -84,13 +91,15 @@ export function PropertiesPanel({ readOnly }: { readOnly?: boolean }) {
           disabled={disabled}
           onCommit={(v) => apply(setWallLength(model, w.id, Math.round(v)))}
         />
+        {!disabled && <ScaleForm wall={w} onSame={onScaleConfirmed} />}
         <NumField
           label="Толщина"
           value={w.thickness}
           min={50}
           max={800}
           disabled={disabled}
-          onCommit={(v) => upd("walls", w.id, { thickness: Math.round(v) })}
+          // введена руками: больше не догадка распознавания, масштаб её не меняет
+          onCommit={(v) => upd("walls", w.id, { thickness: Math.round(v), confidence: null })}
         />
         <SelectField
           label="Тип"
@@ -106,20 +115,6 @@ export function PropertiesPanel({ readOnly }: { readOnly?: boolean }) {
           disabled={disabled}
           onChange={(load_bearing) => upd("walls", w.id, { load_bearing })}
         />
-        {!disabled && (
-          <div className="rounded-md bg-muted p-2">
-            <NumField
-              label="Масштаб: настоящая длина этой стены"
-              value={L}
-              min={100}
-              max={50000}
-              onCommit={(v) => apply(scaleModel(model, v / L))}
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              Весь план растянется или сожмётся под эту длину
-            </p>
-          </div>
-        )}
       </>
     )
   } else if (selection?.kind === "opening") {
@@ -207,6 +202,13 @@ export function PropertiesPanel({ readOnly }: { readOnly?: boolean }) {
           />
         )}
         <p className="text-sm">Площадь: {r.area_m2?.toFixed(2).replace(".", ",")} м²</p>
+        {!disabled && (
+          <div className="hidden md:block">
+            <button type="button" className={ui.link} onClick={() => setTool("zone")}>
+              Разделить на зоны
+            </button>
+          </div>
+        )}
       </>
     )
   } else if (selection?.kind === "fixed") {
@@ -313,6 +315,12 @@ export function PropertiesPanel({ readOnly }: { readOnly?: boolean }) {
         <p className="text-xs text-muted-foreground">
           Выберите стену, проём или помещение, чтобы поправить размеры.
         </p>
+        {!disabled && model.walls.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Все размеры не сходятся с документами? Выберите стену, длину которой знаете: по ней
+            пересчитаем весь план.
+          </p>
+        )}
       </>
     )
   }

@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { use, useEffect } from "react"
 import { toast } from "sonner"
@@ -57,6 +58,9 @@ export default function OperatorPlan({ params }: { params: Promise<{ jobId: stri
   return (
     <section className="space-y-3">
       <div>
+        <Link href="/admin/plans" className="text-sm text-muted-foreground hover:underline">
+          ← Очередь планов
+        </Link>
         <h1 className="text-xl font-medium">План клиента</h1>
         <p className="text-sm text-muted-foreground">
           Обведите стены по подложке, задайте масштаб по длинной стене, расставьте проёмы, стояки и

@@ -2,31 +2,34 @@
 # Меняется только здесь (скилл gaudi-brief). Бэкенд отдаёт конфиг как есть: GET /api/v1/brief/config.
 #
 # Поля вопроса:
-#   id, type (single|multi|scale|people|rooms|rank|palette|pairs|text), text, hint
+#   id, type (single|multi|scale|people|rooms|rank|palette|pairs|text|photos),
+#                                  text, hint
 #   options: [{id, label, value?, image?, exclusive?, show_if?}]  value уходит в профиль вместо id
 #   options_from: styles|palette   варианты берутся из общего списка
 #   images: true                   у вариантов будут картинки: image у варианта или стиля, путь от public/
 #                                  (например /brief/q_finish_state/white_box.jpg); без image плейсхолдер
-#   limit                          максимум выбранных (multi, rank, palette)
+#   limit                          максимум выбранных (multi, rank, palette) или картинок (photos)
+#   photos                         клиент загружает свои картинки; options это пометки к картинке, ответ
+#                                  [{key, tags}], файлы и список ключей ведёт API (routers/brief_photos.py)
 #   required: true                 нельзя пропустить и выбрать «на усмотрение»
 #   default / default_if           значение, если пропущено или «на усмотрение» (default_if: JSONLogic)
 #   show_if                        JSONLogic; переменные answers.*, derived.*, plan.*
 #   maps_to                        поле BriefProfile
 # Ответ "auto" означает «на усмотрение дизайнера» для вопроса любого типа.
 
-version: 1
+version: 2
 
 styles:
-  - { id: minimal, label: "Минимализм" }
-  - { id: scandi, label: "Скандинавский" }
-  - { id: japandi, label: "Джапанди" }
-  - { id: modern, label: "Современный" }
-  - { id: neoclassic, label: "Неоклассика" }
-  - { id: classic, label: "Классика" }
-  - { id: loft, label: "Лофт" }
-  - { id: eco, label: "Эко" }
-  - { id: boho, label: "Бохо" }
-  - { id: artdeco, label: "Ар-деко" }
+  - { id: minimal, label: "Минимализм", image: "/brief/styles/minimal.webp" }
+  - { id: scandi, label: "Скандинавский", image: "/brief/styles/scandi.webp" }
+  - { id: japandi, label: "Джапанди", image: "/brief/styles/japandi.webp" }
+  - { id: modern, label: "Современный", image: "/brief/styles/modern.webp" }
+  - { id: neoclassic, label: "Неоклассика", image: "/brief/styles/neoclassic.webp" }
+  - { id: classic, label: "Классика", image: "/brief/styles/classic.webp" }
+  - { id: loft, label: "Лофт", image: "/brief/styles/loft.webp" }
+  - { id: eco, label: "Эко", image: "/brief/styles/eco.webp" }
+  - { id: boho, label: "Бохо", image: "/brief/styles/boho.webp" }
+  - { id: artdeco, label: "Ар-деко", image: "/brief/styles/artdeco.webp" }
 
 # пары для экрана «эта или эта»: показываем 3 пары, где больше всего понравившихся стилей
 style_pairs:
@@ -76,10 +79,10 @@ blocks:
         required: true
         text: В каком состоянии квартира сейчас?
         options:
-          - { id: no_finish, label: "Без отделки, бетон" }
-          - { id: white_box, label: "White box, предчистовая отделка" }
-          - { id: developer, label: "С отделкой от застройщика" }
-          - { id: secondary, label: "Вторичка, ремонт под замену" }
+          - { id: no_finish, image: "/brief/finish/concrete.webp", label: "Без отделки, бетон" }
+          - { id: white_box, image: "/brief/finish/white-box.webp", label: "White box, предчистовая отделка" }
+          - { id: developer, image: "/brief/finish/developer.webp", label: "С отделкой от застройщика" }
+          - { id: secondary, image: "/brief/finish/secondary.webp", label: "Вторичка, ремонт под замену" }
         maps_to: object.finish_state
       - id: q_done_works
         type: multi
@@ -150,11 +153,11 @@ blocks:
         images: true
         text: Есть ли домашние животные?
         options:
-          - { id: none, label: "Нет", exclusive: true }
-          - { id: cat, label: "Кошка" }
-          - { id: small_dog, label: "Маленькая собака" }
-          - { id: big_dog, label: "Крупная собака" }
-          - { id: other, label: "Другое: птица, грызун, аквариум" }
+          - { id: none, label: "Нет", exclusive: true, image: "/brief/q_pets/none.webp" }
+          - { id: cat, label: "Кошка", image: "/brief/q_pets/cat.webp" }
+          - { id: small_dog, label: "Маленькая собака", image: "/brief/q_pets/small_dog.webp" }
+          - { id: big_dog, label: "Крупная собака", image: "/brief/q_pets/big_dog.webp" }
+          - { id: other, label: "Другое: птица, грызун, аквариум", image: "/brief/q_pets/other.webp" }
         default: []
         maps_to: household.pets
       - id: q_pet_needs
@@ -232,16 +235,16 @@ blocks:
         images: true
         text: Чем любите заниматься дома?
         options:
-          - { id: reading, label: "Чтение" }
-          - { id: cooking, label: "Готовка" }
-          - { id: sport, label: "Спорт" }
-          - { id: music, label: "Музыка, инструмент" }
-          - { id: crafts, label: "Рисование, рукоделие" }
-          - { id: videogames, label: "Видеоигры" }
-          - { id: boardgames, label: "Настольные игры" }
-          - { id: plants, label: "Растения" }
-          - { id: collections, label: "Коллекции" }
-          - { id: movies, label: "Кино" }
+          - { id: reading, label: "Чтение", image: "/brief/q_hobbies/reading.webp" }
+          - { id: cooking, label: "Готовка", image: "/brief/q_hobbies/cooking.webp" }
+          - { id: sport, label: "Спорт", image: "/brief/q_hobbies/sport.webp" }
+          - { id: music, label: "Музыка, инструмент", image: "/brief/q_hobbies/music.webp" }
+          - { id: crafts, label: "Рисование, рукоделие", image: "/brief/q_hobbies/crafts.webp" }
+          - { id: videogames, label: "Видеоигры", image: "/brief/q_hobbies/videogames.webp" }
+          - { id: boardgames, label: "Настольные игры", image: "/brief/q_hobbies/boardgames.webp" }
+          - { id: plants, label: "Растения", image: "/brief/q_hobbies/plants.webp" }
+          - { id: collections, label: "Коллекции", image: "/brief/q_hobbies/collections.webp" }
+          - { id: movies, label: "Кино", image: "/brief/q_hobbies/movies.webp" }
         default: []
         maps_to: lifestyle.hobbies
       - id: q_sport
@@ -249,11 +252,11 @@ blocks:
         images: true
         text: Какой спорт дома?
         options:
-          - { id: mat, label: "Коврик, йога" }
-          - { id: dumbbells, label: "Гантели" }
-          - { id: pullup, label: "Турник" }
-          - { id: cardio, label: "Беговая дорожка или велотренажёр" }
-          - { id: wall_bars, label: "Шведская стенка" }
+          - { id: mat, label: "Коврик, йога", image: "/brief/q_sport/mat.webp" }
+          - { id: dumbbells, label: "Гантели", image: "/brief/q_sport/dumbbells.webp" }
+          - { id: pullup, label: "Турник", image: "/brief/q_sport/pullup.webp" }
+          - { id: cardio, label: "Беговая дорожка или велотренажёр", image: "/brief/q_sport/cardio.webp" }
+          - { id: wall_bars, label: "Шведская стенка", image: "/brief/q_sport/wall_bars.webp" }
         default: [mat]
         show_if: { in: [sport, { var: answers.q_hobbies }] }
         maps_to: lifestyle.sport_equipment
@@ -269,11 +272,11 @@ blocks:
         images: true
         text: Каким может быть это место?
         options:
-          - { id: room, label: "Отдельная комната" }
-          - { id: armchair_window, label: "Кресло у окна" }
-          - { id: bedroom_corner, label: "Уголок в спальне" }
-          - { id: balcony, label: "Место на балконе или лоджии" }
-          - { id: auto, label: "На усмотрение дизайнера" }
+          - { id: room, label: "Отдельная комната", image: "/brief/q_privacy_place/room.webp" }
+          - { id: armchair_window, label: "Кресло у окна", image: "/brief/q_privacy_place/armchair_window.webp" }
+          - { id: bedroom_corner, label: "Уголок в спальне", image: "/brief/q_privacy_place/bedroom_corner.webp" }
+          - { id: balcony, label: "Место на балконе или лоджии", image: "/brief/q_privacy_place/balcony.webp" }
+          - { id: auto, label: "На усмотрение дизайнера", image: "/brief/designer.webp" }
         default: auto
         show_if: { ">=": [{ var: answers.q_privacy }, 4] }
         maps_to: lifestyle.privacy_place
@@ -315,10 +318,10 @@ blocks:
         images: true
         text: Какой должна быть кухня?
         options:
-          - { id: separate, label: "Отдельная" }
-          - { id: kitchen_living, label: "Объединённая с гостиной" }
-          - { id: as_plan, label: "Как в плане" }
-          - { id: auto, label: "На усмотрение дизайнера" }
+          - { id: separate, label: "Отдельная", image: "/brief/q_kitchen_type/separate.webp" }
+          - { id: kitchen_living, label: "Объединённая с гостиной", image: "/brief/q_kitchen_type/kitchen_living.webp" }
+          - { id: as_plan, label: "Как в плане", image: "/brief/q_kitchen_type/as_plan.webp" }
+          - { id: auto, label: "На усмотрение дизайнера", image: "/brief/designer.webp" }
         default: as_plan
         maps_to: spaces.kitchen_type
       - id: q_priority_rooms
@@ -379,15 +382,21 @@ blocks:
         images: true
         text: Светлый или тёмный интерьер?
         options:
-          - { id: light, label: "Светлый" }
-          - { id: medium, label: "Средний" }
-          - { id: dark, label: "Тёмный" }
-          - { id: contrast, label: "Контрастный" }
+          - { id: light, label: "Светлый", image: "/brief/q_light_dark/light.webp" }
+          - { id: medium, label: "Средний", image: "/brief/q_light_dark/medium.webp" }
+          - { id: dark, label: "Тёмный", image: "/brief/q_light_dark/dark.webp" }
+          - { id: contrast, label: "Контрастный", image: "/brief/q_light_dark/contrast.webp" }
         default: light
         maps_to: style.tone
       - id: q_detail
         type: scale
         images: true
+        options:
+          - { id: "1", label: "1", image: "/brief/q_detail/1.webp" }
+          - { id: "2", label: "2", image: "/brief/q_detail/2.webp" }
+          - { id: "3", label: "3", image: "/brief/q_detail/3.webp" }
+          - { id: "4", label: "4", image: "/brief/q_detail/4.webp" }
+          - { id: "5", label: "5", image: "/brief/q_detail/5.webp" }
         text: Минимализм или детали?
         min_label: Пусто и чисто
         max_label: Много вещей, декора, картин
@@ -411,9 +420,9 @@ blocks:
         images: true
         text: Яркие акценты
         options:
-          - { id: none, label: "Не нужны" }
-          - { id: some, label: "Немного: текстиль, картина" }
-          - { id: bold, label: "Смело: цветная стена, мебель" }
+          - { id: none, label: "Не нужны", image: "/brief/q_accents/none.webp" }
+          - { id: some, label: "Немного: текстиль, картина", image: "/brief/q_accents/some.webp" }
+          - { id: bold, label: "Смело: цветная стена, мебель", image: "/brief/q_accents/bold.webp" }
         default: some
         maps_to: style.accents
       - id: q_materials
@@ -421,14 +430,14 @@ blocks:
         images: true
         text: Какие материалы нравятся?
         options:
-          - { id: light_wood, label: "Светлое дерево" }
-          - { id: dark_wood, label: "Тёмное дерево" }
-          - { id: stone, label: "Камень, мрамор" }
-          - { id: metal, label: "Металл" }
-          - { id: glass, label: "Стекло" }
-          - { id: concrete, label: "Бетон, микроцемент" }
-          - { id: rattan_linen, label: "Ротанг, лён" }
-          - { id: ceramics, label: "Керамика" }
+          - { id: light_wood, label: "Светлое дерево", image: "/brief/q_materials/light_wood.webp" }
+          - { id: dark_wood, label: "Тёмное дерево", image: "/brief/q_materials/dark_wood.webp" }
+          - { id: stone, label: "Камень, мрамор", image: "/brief/q_materials/stone.webp" }
+          - { id: metal, label: "Металл", image: "/brief/q_materials/metal.webp" }
+          - { id: glass, label: "Стекло", image: "/brief/q_materials/glass.webp" }
+          - { id: concrete, label: "Бетон, микроцемент", image: "/brief/q_materials/concrete.webp" }
+          - { id: rattan_linen, label: "Ротанг, лён", image: "/brief/q_materials/rattan_linen.webp" }
+          - { id: ceramics, label: "Керамика", image: "/brief/q_materials/ceramics.webp" }
         default: []
         maps_to: style.materials
       - id: q_walls
@@ -436,10 +445,10 @@ blocks:
         images: true
         text: Что на стенах?
         options:
-          - { id: paint, label: "Краска" }
-          - { id: wallpaper, label: "Обои" }
-          - { id: plaster, label: "Декоративная штукатурка" }
-          - { id: panels, label: "Панели, рейки" }
+          - { id: paint, label: "Краска", image: "/brief/q_walls/paint.webp" }
+          - { id: wallpaper, label: "Обои", image: "/brief/q_walls/wallpaper.webp" }
+          - { id: plaster, label: "Декоративная штукатурка", image: "/brief/q_walls/plaster.webp" }
+          - { id: panels, label: "Панели, рейки", image: "/brief/q_walls/panels.webp" }
         default: []
         maps_to: finish.walls
       - id: q_floor
@@ -447,11 +456,11 @@ blocks:
         images: true
         text: Пол в комнатах
         options:
-          - { id: laminate, label: "Ламинат" }
-          - { id: engineered_wood, label: "Инженерная доска, паркет" }
-          - { id: lvt, label: "Кварцвинил" }
-          - { id: tile, label: "Плитка" }
-          - { id: auto, label: "На усмотрение дизайнера" }
+          - { id: laminate, label: "Ламинат", image: "/brief/q_floor/laminate.webp" }
+          - { id: engineered_wood, label: "Инженерная доска, паркет", image: "/brief/q_floor/engineered_wood.webp" }
+          - { id: lvt, label: "Кварцвинил", image: "/brief/q_floor/lvt.webp" }
+          - { id: tile, label: "Плитка", image: "/brief/q_floor/tile.webp" }
+          - { id: auto, label: "На усмотрение дизайнера", image: "/brief/designer.webp" }
         default: auto
         maps_to: finish.floor
       - id: q_ceiling
@@ -459,10 +468,10 @@ blocks:
         images: true
         text: Какой потолок?
         options:
-          - { id: stretch_matte, label: "Натяжной матовый" }
-          - { id: painted, label: "Окрашенный, ровный" }
-          - { id: drywall_lit, label: "Гипсокартон с подсветкой" }
-          - { id: auto, label: "На усмотрение дизайнера" }
+          - { id: stretch_matte, label: "Натяжной матовый", image: "/brief/q_ceiling/stretch_matte.webp" }
+          - { id: painted, label: "Окрашенный, ровный", image: "/brief/q_ceiling/painted.webp" }
+          - { id: drywall_lit, label: "Гипсокартон с подсветкой", image: "/brief/q_ceiling/drywall_lit.webp" }
+          - { id: auto, label: "На усмотрение дизайнера", image: "/brief/designer.webp" }
         default: stretch_matte
         maps_to: finish.ceiling
       - id: q_curtains
@@ -470,13 +479,25 @@ blocks:
         images: true
         text: Как вешать шторы?
         options:
-          - { id: hidden_niche, label: "Скрытая ниша для штор в потолке" }
-          - { id: wall_rod, label: "Карниз на стене" }
-          - { id: electric, label: "Электрокарниз" }
-          - { id: roller, label: "Рулонные шторы на створках" }
-          - { id: none, label: "Без штор" }
+          - { id: hidden_niche, label: "Скрытая ниша для штор в потолке", image: "/brief/q_curtains/hidden_niche.webp" }
+          - { id: wall_rod, label: "Карниз на стене", image: "/brief/q_curtains/wall_rod.webp" }
+          - { id: electric, label: "Электрокарниз", image: "/brief/q_curtains/electric.webp" }
+          - { id: roller, label: "Рулонные шторы на створках", image: "/brief/q_curtains/roller.webp" }
+          - { id: none, label: "Без штор", image: "/brief/q_curtains/none.webp" }
         default: hidden_niche
         maps_to: finish.curtains
+      - id: q_references
+        type: photos
+        limit: 10
+        text: Есть картинки интерьеров, которые вам нравятся?
+        hint: Необязательно. Добавьте до 10 картинок и отметьте, что в них нравится.
+        options:
+          - { id: color, label: "Цвет" }
+          - { id: furniture, label: "Мебель" }
+          - { id: light, label: "Свет" }
+          - { id: mood, label: "Атмосфера" }
+        default: []
+        maps_to: style.references
 
   # ---------------------------------------------------------------- Б5
   - id: b5_hall
@@ -487,9 +508,9 @@ blocks:
         images: true
         text: Сколько верхней одежды и обуви на виду в сезон?
         options:
-          - { id: small, label: "Мало: до 6 вещей и 10 пар" }
-          - { id: medium, label: "Средне: 6-12 вещей, 10-20 пар" }
-          - { id: large, label: "Много" }
+          - { id: small, label: "Мало: до 6 вещей и 10 пар", image: "/brief/q_hall_storage/small.webp" }
+          - { id: medium, label: "Средне: 6-12 вещей, 10-20 пар", image: "/brief/q_hall_storage/medium.webp" }
+          - { id: large, label: "Много", image: "/brief/q_hall_storage/large.webp" }
         default_if:
           if:
             - { "<=": [{ var: derived.people_count }, 1] }
@@ -503,12 +524,12 @@ blocks:
         images: true
         text: Что ещё нужно в прихожей?
         options:
-          - { id: seat, label: "Сесть и обуться" }
-          - { id: mirror, label: "Зеркало в полный рост" }
-          - { id: keys, label: "Место для ключей и мелочей" }
-          - { id: stroller, label: "Коляска" }
-          - { id: scooter, label: "Самокат или велосипед" }
-          - { id: shoe_dryer, label: "Сушилка для обуви" }
+          - { id: seat, label: "Сесть и обуться", image: "/brief/q_hall_extra/seat.webp" }
+          - { id: mirror, label: "Зеркало в полный рост", image: "/brief/q_hall_extra/mirror.webp" }
+          - { id: keys, label: "Место для ключей и мелочей", image: "/brief/q_hall_extra/keys.webp" }
+          - { id: stroller, label: "Коляска", image: "/brief/q_hall_extra/stroller.webp" }
+          - { id: scooter, label: "Самокат или велосипед", image: "/brief/q_hall_extra/scooter.webp" }
+          - { id: shoe_dryer, label: "Сушилка для обуви", image: "/brief/q_hall_extra/shoe_dryer.webp" }
         default: [seat, mirror, keys]
         maps_to: spaces.hall_extra
 
@@ -540,14 +561,14 @@ blocks:
         images: true
         text: Какая крупная техника нужна?
         options:
-          - { id: fridge, label: "Холодильник обычный" }
-          - { id: fridge_sbs, label: "Холодильник side-by-side" }
-          - { id: fridge_builtin, label: "Встроенный холодильник" }
-          - { id: dw45, label: "Посудомойка 45 см" }
-          - { id: dw60, label: "Посудомойка 60 см" }
-          - { id: oven, label: "Духовой шкаф" }
-          - { id: microwave_builtin, label: "Встроенная микроволновка" }
-          - { id: washer_kitchen, label: "Стиральная машина на кухне" }
+          - { id: fridge, label: "Холодильник обычный", image: "/brief/q_appliances/fridge.webp" }
+          - { id: fridge_sbs, label: "Холодильник side-by-side", image: "/brief/q_appliances/fridge_sbs.webp" }
+          - { id: fridge_builtin, label: "Встроенный холодильник", image: "/brief/q_appliances/fridge_builtin.webp" }
+          - { id: dw45, label: "Посудомойка 45 см", image: "/brief/q_appliances/dw45.webp" }
+          - { id: dw60, label: "Посудомойка 60 см", image: "/brief/q_appliances/dw60.webp" }
+          - { id: oven, label: "Духовой шкаф", image: "/brief/q_appliances/oven.webp" }
+          - { id: microwave_builtin, label: "Встроенная микроволновка", image: "/brief/q_appliances/microwave_builtin.webp" }
+          - { id: washer_kitchen, label: "Стиральная машина на кухне", image: "/brief/q_appliances/washer_kitchen.webp" }
         default: [fridge, dw45, oven]
         maps_to: kitchen.appliances
       - id: q_hob
@@ -566,14 +587,14 @@ blocks:
         text: Что постоянно стоит на столешнице?
         hint: Над этими местами поставим розетки.
         options:
-          - { id: kettle, label: "Чайник" }
-          - { id: coffee, label: "Кофемашина" }
-          - { id: multicooker, label: "Мультиварка" }
-          - { id: airfryer, label: "Аэрогриль" }
-          - { id: toaster, label: "Тостер" }
-          - { id: blender, label: "Блендер" }
-          - { id: breadmaker, label: "Хлебопечка" }
-          - { id: water_filter, label: "Фильтр для воды под мойкой" }
+          - { id: kettle, label: "Чайник", image: "/brief/q_small_appliances/kettle.webp" }
+          - { id: coffee, label: "Кофемашина", image: "/brief/q_small_appliances/coffee.webp" }
+          - { id: multicooker, label: "Мультиварка", image: "/brief/q_small_appliances/multicooker.webp" }
+          - { id: airfryer, label: "Аэрогриль", image: "/brief/q_small_appliances/airfryer.webp" }
+          - { id: toaster, label: "Тостер", image: "/brief/q_small_appliances/toaster.webp" }
+          - { id: blender, label: "Блендер", image: "/brief/q_small_appliances/blender.webp" }
+          - { id: breadmaker, label: "Хлебопечка", image: "/brief/q_small_appliances/breadmaker.webp" }
+          - { id: water_filter, label: "Фильтр для воды под мойкой", image: "/brief/q_small_appliances/water_filter.webp" }
         default: [kettle]
         maps_to: kitchen.countertop
       - id: q_dining_guests
@@ -592,9 +613,9 @@ blocks:
         images: true
         text: Нужен остров или барная стойка?
         options:
-          - { id: "yes", label: "Да" }
-          - { id: if_fits, label: "Если поместится" }
-          - { id: "no", label: "Нет" }
+          - { id: "yes", label: "Да", image: "/brief/q_island/yes.webp" }
+          - { id: if_fits, label: "Если поместится", image: "/brief/q_island/if_fits.webp" }
+          - { id: "no", label: "Нет", image: "/brief/q_island/no.webp" }
         default: if_fits
         show_if: { ">=": [{ var: plan.area }, 45] }
         maps_to: kitchen.island
@@ -603,9 +624,9 @@ blocks:
         images: true
         text: Какое хранение на кухне?
         options:
-          - { id: closed, label: "Всё закрыто фасадами" }
-          - { id: some, label: "Немного открытых полок" }
-          - { id: many, label: "Много открытых полок" }
+          - { id: closed, label: "Всё закрыто фасадами", image: "/brief/q_kitchen_storage/closed.webp" }
+          - { id: some, label: "Немного открытых полок", image: "/brief/q_kitchen_storage/some.webp" }
+          - { id: many, label: "Много открытых полок", image: "/brief/q_kitchen_storage/many.webp" }
         default: some
         maps_to: kitchen.open_storage
 
@@ -636,10 +657,10 @@ blocks:
         images: true
         text: Что будете смотреть?
         options:
-          - { id: tv55, label: "Телевизор до 55\"" }
-          - { id: tv65, label: "Телевизор 65\" и больше" }
-          - { id: projector, label: "Проектор" }
-          - { id: none, label: "Ничего" }
+          - { id: tv55, label: "Телевизор до 55\"", image: "/brief/q_screen/tv55.webp" }
+          - { id: tv65, label: "Телевизор 65\" и больше", image: "/brief/q_screen/tv65.webp" }
+          - { id: projector, label: "Проектор", image: "/brief/q_screen/projector.webp" }
+          - { id: none, label: "Ничего", image: "/brief/q_screen/none.webp" }
         default: tv55
         maps_to: living.screen
       - id: q_sofa_bed
@@ -661,11 +682,11 @@ blocks:
         images: true
         text: Какая кровать нужна?
         options:
-          - { id: "140", label: "140 см", value: 1400 }
-          - { id: "160", label: "160 см", value: 1600 }
-          - { id: "180", label: "180 см", value: 1800 }
-          - { id: "200", label: "200 см", value: 2000 }
-          - { id: auto, label: "На усмотрение дизайнера" }
+          - { id: "140", label: "140 см", value: 1400, image: "/brief/q_bed/140.webp" }
+          - { id: "160", label: "160 см", value: 1600, image: "/brief/q_bed/160.webp" }
+          - { id: "180", label: "180 см", value: 1800, image: "/brief/q_bed/180.webp" }
+          - { id: "200", label: "200 см", value: 2000, image: "/brief/q_bed/200.webp" }
+          - { id: auto, label: "На усмотрение дизайнера", image: "/brief/designer.webp" }
         default_if: { if: [{ ">=": [{ var: derived.adults_count }, 2] }, "180", "160"] }
         maps_to: bedroom.bed_width
       - id: q_bed_access
@@ -673,9 +694,9 @@ blocks:
         images: true
         text: Как подходить к кровати?
         options:
-          - { id: both, label: "С двух сторон, две тумбы" }
-          - { id: one_side, label: "С одной стороны" }
-          - { id: auto, label: "На усмотрение дизайнера" }
+          - { id: both, label: "С двух сторон, две тумбы", image: "/brief/q_bed_access/both.webp" }
+          - { id: one_side, label: "С одной стороны", image: "/brief/q_bed_access/one_side.webp" }
+          - { id: auto, label: "На усмотрение дизайнера", image: "/brief/designer.webp" }
         default_if: { if: [{ ">=": [{ var: derived.adults_count }, 2] }, both, auto] }
         maps_to: bedroom.bed_access
       - id: q_bed_reading
@@ -692,10 +713,10 @@ blocks:
         images: true
         text: Что ещё нужно в спальне?
         options:
-          - { id: tv, label: "Телевизор" }
-          - { id: vanity, label: "Туалетный столик" }
-          - { id: blackout, label: "Блэкаут-шторы, полная темнота" }
-          - { id: armchair, label: "Кресло для чтения" }
+          - { id: tv, label: "Телевизор", image: "/brief/q_bedroom_extra/tv.webp" }
+          - { id: vanity, label: "Туалетный столик", image: "/brief/q_bedroom_extra/vanity.webp" }
+          - { id: blackout, label: "Блэкаут-шторы, полная темнота", image: "/brief/q_bedroom_extra/blackout.webp" }
+          - { id: armchair, label: "Кресло для чтения", image: "/brief/q_bedroom_extra/armchair.webp" }
         default: [blackout]
         maps_to: bedroom.extra
       - id: q_bedroom_wardrobe
@@ -718,11 +739,11 @@ blocks:
         images: true
         text: Что нужно в детской?
         options:
-          - { id: play, label: "Игровая зона" }
-          - { id: desk, label: "Рабочее место", show_if: { ">=": [{ var: derived.max_kid_age }, 5] } }
-          - { id: sport, label: "Спортивный уголок" }
-          - { id: creative, label: "Творчество" }
-          - { id: guest, label: "Место для гостей ребёнка" }
+          - { id: play, label: "Игровая зона", image: "/brief/q_kids_zones/play.webp" }
+          - { id: desk, label: "Рабочее место", show_if: { ">=": [{ var: derived.max_kid_age }, 5] }, image: "/brief/q_kids_zones/desk.webp" }
+          - { id: sport, label: "Спортивный уголок", image: "/brief/q_kids_zones/sport.webp" }
+          - { id: creative, label: "Творчество", image: "/brief/q_kids_zones/creative.webp" }
+          - { id: guest, label: "Место для гостей ребёнка", image: "/brief/q_kids_zones/guest.webp" }
         default_if: { if: [{ "<": [{ var: derived.max_kid_age }, 6] }, [play], [play, desk]] }
         maps_to: kids.zones
       - id: q_kids_grow
@@ -750,10 +771,10 @@ blocks:
         images: true
         text: Какая кровать в детской?
         options:
-          - { id: regular, label: "Обычная" }
-          - { id: bunk, label: "Двухъярусная", show_if: { ">=": [{ var: derived.kids_count }, 2] } }
-          - { id: loft, label: "Кровать-чердак" }
-          - { id: auto, label: "На усмотрение дизайнера" }
+          - { id: regular, label: "Обычная", image: "/brief/q_kids_bed/regular.webp" }
+          - { id: bunk, label: "Двухъярусная", show_if: { ">=": [{ var: derived.kids_count }, 2] }, image: "/brief/q_kids_bed/bunk.webp" }
+          - { id: loft, label: "Кровать-чердак", image: "/brief/q_kids_bed/loft.webp" }
+          - { id: auto, label: "На усмотрение дизайнера", image: "/brief/designer.webp" }
         default: auto
         maps_to: kids.bed
 
@@ -766,15 +787,16 @@ blocks:
         images: true
         text: Ванна или душ?
         options:
-          - { id: bath, label: "Ванна" }
-          - { id: shower, label: "Душ" }
+          - { id: bath, label: "Ванна", image: "/brief/q_bath/bath.webp" }
+          - { id: shower, label: "Душ", image: "/brief/q_bath/shower.webp" }
           - id: both
             label: "И то и другое"
+            image: "/brief/q_bath/both.webp"
             show_if:
               or:
                 - { ">=": [{ var: plan.bathrooms }, 2] }
                 - { ">=": [{ var: plan.bathroom_max_area }, 5] }
-          - { id: auto, label: "На усмотрение дизайнера" }
+          - { id: auto, label: "На усмотрение дизайнера", image: "/brief/designer.webp" }
         default: auto
         maps_to: bath.type
       - id: q_sink
@@ -782,8 +804,8 @@ blocks:
         images: true
         text: Сколько раковин?
         options:
-          - { id: one, label: "Одна", value: 1 }
-          - { id: two, label: "Две", value: 2 }
+          - { id: one, label: "Одна", value: 1, image: "/brief/q_sink/one.webp" }
+          - { id: two, label: "Две", value: 2, image: "/brief/q_sink/two.webp" }
         default: one
         show_if: { ">=": [{ var: derived.adults_count }, 2] }
         maps_to: bath.sinks
@@ -792,9 +814,9 @@ blocks:
         images: true
         text: Какой унитаз?
         options:
-          - { id: wall_hung, label: "Подвесной" }
-          - { id: floor, label: "Напольный" }
-          - { id: auto, label: "На усмотрение дизайнера" }
+          - { id: wall_hung, label: "Подвесной", image: "/brief/q_toilet/wall_hung.webp" }
+          - { id: floor, label: "Напольный", image: "/brief/q_toilet/floor.webp" }
+          - { id: auto, label: "На усмотрение дизайнера", image: "/brief/designer.webp" }
         default: wall_hung
         maps_to: bath.toilet
       - id: q_bidet
@@ -821,11 +843,11 @@ blocks:
         images: true
         text: Как сушите бельё?
         options:
-          - { id: dryer, label: "Сушильная машина" }
-          - { id: washer_dryer_column, label: "Колонна: стиральная и сушильная машины" }
-          - { id: floor_rack, label: "Напольная сушилка" }
-          - { id: balcony, label: "На балконе" }
-          - { id: ceiling_rack, label: "Потолочная сушилка" }
+          - { id: dryer, label: "Сушильная машина", image: "/brief/q_drying/dryer.webp" }
+          - { id: washer_dryer_column, label: "Колонна: стиральная и сушильная машины", image: "/brief/q_drying/washer_dryer_column.webp" }
+          - { id: floor_rack, label: "Напольная сушилка", image: "/brief/q_drying/floor_rack.webp" }
+          - { id: balcony, label: "На балконе", image: "/brief/q_drying/balcony.webp" }
+          - { id: ceiling_rack, label: "Потолочная сушилка", image: "/brief/q_drying/ceiling_rack.webp" }
         default: floor_rack
         maps_to: laundry.drying
       - id: q_bath_extra
@@ -848,9 +870,9 @@ blocks:
         images: true
         text: Сколько у вас одежды?
         options:
-          - { id: few, label: "Немного, хватает одного шкафа" }
-          - { id: medium, label: "Средне" }
-          - { id: many, label: "Много, нужна гардеробная" }
+          - { id: few, label: "Немного, хватает одного шкафа", image: "/brief/q_clothes/few.webp" }
+          - { id: medium, label: "Средне", image: "/brief/q_clothes/medium.webp" }
+          - { id: many, label: "Много, нужна гардеробная", image: "/brief/q_clothes/many.webp" }
         default: medium
         maps_to: storage.clothes
       - id: q_store_items
@@ -858,17 +880,17 @@ blocks:
         images: true
         text: Что ещё нужно где-то хранить?
         options:
-          - { id: suitcases, label: "Чемоданы" }
-          - { id: seasonal, label: "Сезонные вещи" }
-          - { id: sport, label: "Спортинвентарь" }
-          - { id: bike, label: "Велосипед" }
-          - { id: xmas, label: "Ёлка и украшения" }
-          - { id: tools, label: "Инструменты" }
-          - { id: ironing_board, label: "Гладильная доска" }
-          - { id: vacuum, label: "Пылесос" }
-          - { id: documents_safe, label: "Документы, сейф" }
-          - { id: chemicals, label: "Запасы бытовой химии" }
-          - { id: books, label: "Много книг" }
+          - { id: suitcases, label: "Чемоданы", image: "/brief/q_store_items/suitcases.webp" }
+          - { id: seasonal, label: "Сезонные вещи", image: "/brief/q_store_items/seasonal.webp" }
+          - { id: sport, label: "Спортинвентарь", image: "/brief/q_store_items/sport.webp" }
+          - { id: bike, label: "Велосипед", image: "/brief/q_store_items/bike.webp" }
+          - { id: xmas, label: "Ёлка и украшения", image: "/brief/q_store_items/xmas.webp" }
+          - { id: tools, label: "Инструменты", image: "/brief/q_store_items/tools.webp" }
+          - { id: ironing_board, label: "Гладильная доска", image: "/brief/q_store_items/ironing_board.webp" }
+          - { id: vacuum, label: "Пылесос", image: "/brief/q_store_items/vacuum.webp" }
+          - { id: documents_safe, label: "Документы, сейф", image: "/brief/q_store_items/documents_safe.webp" }
+          - { id: chemicals, label: "Запасы бытовой химии", image: "/brief/q_store_items/chemicals.webp" }
+          - { id: books, label: "Много книг", image: "/brief/q_store_items/books.webp" }
         default: [suitcases, seasonal, vacuum, ironing_board]
         maps_to: storage.items
       - id: q_robot
@@ -885,9 +907,9 @@ blocks:
         images: true
         text: Шкафы встроенные или отдельные?
         options:
-          - { id: builtin, label: "Встроенные до потолка" }
-          - { id: freestanding, label: "Отдельно стоящие" }
-          - { id: auto, label: "На усмотрение дизайнера" }
+          - { id: builtin, label: "Встроенные до потолка", image: "/brief/q_builtin/builtin.webp" }
+          - { id: freestanding, label: "Отдельно стоящие", image: "/brief/q_builtin/freestanding.webp" }
+          - { id: auto, label: "На усмотрение дизайнера", image: "/brief/designer.webp" }
         default: auto
         maps_to: storage.builtin
       - id: q_clutter
@@ -915,9 +937,9 @@ blocks:
         images: true
         text: Какой свет вам комфортен?
         options:
-          - { id: bright, label: "Яркий" }
-          - { id: dim, label: "Приглушённый" }
-          - { id: mixed, label: "Разный по ситуации" }
+          - { id: bright, label: "Яркий", image: "/brief/q_light_level/bright.webp" }
+          - { id: dim, label: "Приглушённый", image: "/brief/q_light_level/dim.webp" }
+          - { id: mixed, label: "Разный по ситуации", image: "/brief/q_light_level/mixed.webp" }
         default: mixed
         maps_to: light.level
       - id: q_light_temp
@@ -925,9 +947,9 @@ blocks:
         images: true
         text: Какой оттенок света?
         options:
-          - { id: warm, label: "Тёплый, как у лампы накаливания", value: { rest: 2700, work: 3000 } }
-          - { id: neutral, label: "Нейтральный, дневной", value: { rest: 4000, work: 4000 } }
-          - { id: mixed, label: "Тёплый для отдыха, нейтральный для работы", value: { rest: 2700, work: 4000 } }
+          - { id: warm, label: "Тёплый, как у лампы накаливания", value: { rest: 2700, work: 3000 }, image: "/brief/q_light_temp/warm.webp" }
+          - { id: neutral, label: "Нейтральный, дневной", value: { rest: 4000, work: 4000 }, image: "/brief/q_light_temp/neutral.webp" }
+          - { id: mixed, label: "Тёплый для отдыха, нейтральный для работы", value: { rest: 2700, work: 4000 }, image: "/brief/q_light_temp/mixed.webp" }
         default: mixed
         maps_to: light.temp
       - id: q_ceiling_light
@@ -935,11 +957,11 @@ blocks:
         images: true
         text: Какой верхний свет нравится?
         options:
-          - { id: chandeliers, label: "Люстры и подвесы" }
-          - { id: spots, label: "Точечные светильники" }
-          - { id: tracks, label: "Трековые системы" }
-          - { id: hidden, label: "Скрытая подсветка" }
-          - { id: lamps_only, label: "Без верхнего света, только лампы", exclusive: true }
+          - { id: chandeliers, label: "Люстры и подвесы", image: "/brief/q_ceiling_light/chandeliers.webp" }
+          - { id: spots, label: "Точечные светильники", image: "/brief/q_ceiling_light/spots.webp" }
+          - { id: tracks, label: "Трековые системы", image: "/brief/q_ceiling_light/tracks.webp" }
+          - { id: hidden, label: "Скрытая подсветка", image: "/brief/q_ceiling_light/hidden.webp" }
+          - { id: lamps_only, label: "Без верхнего света, только лампы", exclusive: true, image: "/brief/q_ceiling_light/lamps_only.webp" }
         default: []
         maps_to: light.ceiling
       - id: q_dimmers
@@ -969,11 +991,11 @@ blocks:
         text: Где заряжаете телефоны и гаджеты?
         hint: В этих местах поставим розетки с USB-A и Type-C.
         options:
-          - { id: bed, label: "У кровати" }
-          - { id: kitchen, label: "На кухне" }
-          - { id: hall, label: "В прихожей" }
-          - { id: sofa, label: "У дивана" }
-          - { id: desk, label: "На рабочем месте" }
+          - { id: bed, label: "У кровати", image: "/brief/q_charging/bed.webp" }
+          - { id: kitchen, label: "На кухне", image: "/brief/q_charging/kitchen.webp" }
+          - { id: hall, label: "В прихожей", image: "/brief/q_charging/hall.webp" }
+          - { id: sofa, label: "У дивана", image: "/brief/q_charging/sofa.webp" }
+          - { id: desk, label: "На рабочем месте", image: "/brief/q_charging/desk.webp" }
         default: [bed, sofa]
         maps_to: power.charging
       - id: q_router
@@ -990,13 +1012,13 @@ blocks:
         images: true
         text: Какие ещё приборы будут?
         options:
-          - { id: console, label: "Игровая приставка" }
-          - { id: pc, label: "Компьютер" }
-          - { id: humidifier, label: "Увлажнитель или очиститель" }
-          - { id: curtain_motors, label: "Электрокарнизы" }
-          - { id: aquarium, label: "Аквариум" }
-          - { id: garlands, label: "Гирлянды, ёлка" }
-          - { id: scooter_charging, label: "Зарядка самоката" }
+          - { id: console, label: "Игровая приставка", image: "/brief/q_devices/console.webp" }
+          - { id: pc, label: "Компьютер", image: "/brief/q_devices/pc.webp" }
+          - { id: humidifier, label: "Увлажнитель или очиститель", image: "/brief/q_devices/humidifier.webp" }
+          - { id: curtain_motors, label: "Электрокарнизы", image: "/brief/q_devices/curtain_motors.webp" }
+          - { id: aquarium, label: "Аквариум", image: "/brief/q_devices/aquarium.webp" }
+          - { id: garlands, label: "Гирлянды, ёлка", image: "/brief/q_devices/garlands.webp" }
+          - { id: scooter_charging, label: "Зарядка самоката", image: "/brief/q_devices/scooter_charging.webp" }
         default: []
         maps_to: power.devices
 
@@ -1009,12 +1031,12 @@ blocks:
         images: true
         text: Где нужен тёплый пол?
         options:
-          - { id: bathroom, label: "Санузел" }
-          - { id: kitchen, label: "Кухня" }
-          - { id: hallway, label: "Прихожая" }
-          - { id: balcony, label: "Лоджия или балкон" }
-          - { id: kids, label: "Детская" }
-          - { id: none, label: "Нигде", exclusive: true }
+          - { id: bathroom, label: "Санузел", image: "/brief/q_warm_floor/bathroom.webp" }
+          - { id: kitchen, label: "Кухня", image: "/brief/q_warm_floor/kitchen.webp" }
+          - { id: hallway, label: "Прихожая", image: "/brief/q_warm_floor/hallway.webp" }
+          - { id: balcony, label: "Лоджия или балкон", image: "/brief/q_warm_floor/balcony.webp" }
+          - { id: kids, label: "Детская", image: "/brief/q_warm_floor/kids.webp" }
+          - { id: none, label: "Нигде", exclusive: true, image: "/brief/q_warm_floor/none.webp" }
         default: [bathroom]
         maps_to: climate.warm_floor
       - id: q_ac
@@ -1059,9 +1081,9 @@ blocks:
         required: true
         text: Какой уровень мебели ближе?
         options:
-          - { id: budget, label: "Доступный: Hoff, Лемана ПРО, маркетплейсы" }
-          - { id: mid, label: "Средний: Divan.ru, Askona, российские фабрики" }
-          - { id: premium, label: "Выше среднего: европейские бренды, мебель на заказ" }
+          - { id: budget, label: "Доступный: Hoff, Лемана ПРО, маркетплейсы", image: "/brief/q_tier/budget.webp" }
+          - { id: mid, label: "Средний: Divan.ru, Askona, российские фабрики", image: "/brief/q_tier/mid.webp" }
+          - { id: premium, label: "Выше среднего: европейские бренды, мебель на заказ", image: "/brief/q_tier/premium.webp" }
         maps_to: budget.tier
       - id: q_budget_furniture
         type: single
@@ -1131,7 +1153,7 @@ blocks:
           - { id: to_3, label: "В ближайшие 3 месяца" }
           - { id: "3_6", label: "Через 3-6 месяцев" }
           - { id: "6_12", label: "Через 6-12 месяцев" }
-          - { id: no_rush, label: "Не горит" }
+          - { id: no_rush, label: "С переездом не спешим" }
         default: "3_6"
         maps_to: timeline.move_in
       - id: q_contractor
@@ -1139,7 +1161,7 @@ blocks:
         text: Кто будет делать ремонт?
         options:
           - { id: have, label: "Бригада уже есть" }
-          - { id: searching, label: "Ищем" }
+          - { id: searching, label: "Ищем бригаду" }
           - { id: self, label: "Сами" }
         default: searching
         maps_to: timeline.contractor

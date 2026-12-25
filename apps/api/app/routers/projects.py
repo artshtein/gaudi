@@ -5,8 +5,10 @@ from typing import Any
 from fastapi import APIRouter
 from sqlalchemy import select
 
-from app.db.models import Event, Project
+from app.core.errors import ApiError
+from app.db.models import Event, Order, Project
 from app.deps import DB, CurrentUser, owned_project
+from app.domain.order_status import OrderStatus
 from app.domain.project_status import step_for
 from app.schemas import ErrorResponse, ProjectCreate, ProjectOut, ProjectPatch, StepOut
 
@@ -79,8 +81,13 @@ def patch_project(
     return to_out(p)
 
 
-@router.delete("/{project_id}", status_code=204, responses=NOT_FOUND)
+@router.delete(
+    "/{project_id}", status_code=204, responses={**NOT_FOUND, 409: {"model": ErrorResponse}}
+)
 def archive_project(project_id: uuid.UUID, user: CurrentUser, db: DB) -> None:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
+    status = db.scalar(select(Order.status).where(Order.project_id == p.id))
+    if status not in (None, OrderStatus.delivered, OrderStatus.cancelled):
+        raise ApiError(409, "order_in_work", "Команда уже готовит этот проект, удалить его нельзя")
     p.archived_at = datetime.now(UTC)
     db.commit()

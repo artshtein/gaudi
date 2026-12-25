@@ -7,10 +7,11 @@ from typing import Any
 from fastapi import APIRouter
 
 from app.core.errors import ApiError
-from app.db.models import Event
+from app.db.models import BriefProfile, Event, Project
 from app.deps import DB, CurrentUser, owned_project
 from app.domain.project_status import ProjectStatus as S
-from app.schemas import ConflictOut, ErrorResponse, ResolveIn, TzOut, TzSection
+from app.schemas import ConflictOut, ErrorResponse, ResolveIn, TzNotes, TzNotesIn, TzOut, TzSection
+from app.services import notes
 from app.services.projects import ensure_not_ordered, idx
 from app.services.tz import TzState, evaluate, persist
 
@@ -22,7 +23,7 @@ ERR: dict[int | str, dict[str, Any]] = {
 }
 
 
-def _out(st: TzState) -> TzOut:
+def _out(p: Project, st: TzState) -> TzOut:
     return TzOut(
         profile_version=st.profile_row.version,
         conflicts=[
@@ -39,6 +40,11 @@ def _out(st: TzState) -> TzOut:
         ],
         sections=[TzSection(**s) for s in st.sections],
         tz_text=st.text,
+        notes=TzNotes(
+            status=notes.status(p, st.profile_row),
+            text=notes.source(st.profile_row),
+            items=notes.items(st.profile_row),
+        ),
         confirmed=st.profile_row.confirmed_at is not None,
         unresolved=st.unresolved,
     )
@@ -46,7 +52,7 @@ def _out(st: TzState) -> TzOut:
 
 @router.get("", responses=ERR)
 def get_tz(project_id: uuid.UUID, user: CurrentUser, db: DB) -> TzOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     st = evaluate(db, p)
     persist(st)
     if p.status == S.brief_done:
@@ -54,12 +60,49 @@ def get_tz(project_id: uuid.UUID, user: CurrentUser, db: DB) -> TzOut:
     if idx(p.status) < idx(S.tz_confirmed) and st.profile_row.confirmed_at is not None:
         st.profile_row.confirmed_at = None  # план или анкета поменялись после подтверждения
     db.commit()
-    return _out(st)
+    return _out(p, st)
+
+
+def _reopen(p: Project, row: BriefProfile) -> None:
+    """ТЗ поменялось: его нужно подтвердить заново, концепцию выбрать после этого."""
+    row.confirmed_at = None
+    if idx(p.status) >= idx(S.brief_done):
+        p.status = S.tz_review
+
+
+@router.post("/notes/parse", responses=ERR)
+def parse_notes(project_id: uuid.UUID, user: CurrentUser, db: DB) -> TzOut:
+    """Разбирает «Что мы упустили» в пункты. Экран ТЗ зовёт отдельно и показывает ТЗ, не дожидаясь
+    ответа. Повторный вызов с тем же текстом модель не трогает."""
+    p = owned_project(db, user, project_id)
+    evaluate(db, p)  # 409, если анкета или план не готовы
+    notes.parse(db, p, user)
+    p = owned_project(db, user, project_id, lock=True)
+    st = evaluate(db, p)
+    persist(st)
+    db.commit()
+    return _out(p, st)
+
+
+@router.put("/notes", responses=ERR)
+def save_notes(project_id: uuid.UUID, body: TzNotesIn, user: CurrentUser, db: DB) -> TzOut:
+    """Правка пунктов клиентом. Сбрасывает подтверждение ТЗ, как любая правка анкеты."""
+    p = owned_project(db, user, project_id, lock=True)
+    ensure_not_ordered(p)
+    row = evaluate(db, p).profile_row
+    if notes.status(p, row) != "parsed":
+        raise ApiError(409, "notes_not_parsed", "Пунктов пока нет, обновите страницу")
+    if notes.edit(row, body.items):
+        _reopen(p, row)
+    st = evaluate(db, p)
+    persist(st)
+    db.commit()
+    return _out(p, st)
 
 
 @router.post("/resolve", responses=ERR)
 def resolve_conflict(project_id: uuid.UUID, body: ResolveIn, user: CurrentUser, db: DB) -> TzOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     st = evaluate(db, p)
     c = next((c for c in st.conflicts if c["id"] == body.conflict_id), None)
@@ -67,18 +110,17 @@ def resolve_conflict(project_id: uuid.UUID, body: ResolveIn, user: CurrentUser, 
         raise ApiError(422, "unknown_option", "Такого решения нет, обновите страницу")
     row = st.profile_row
     row.resolutions = {**(row.resolutions or {}), body.conflict_id: body.option_id}
-    row.confirmed_at = None
-    if idx(p.status) >= idx(S.brief_done):
-        p.status = S.tz_review
+    _reopen(p, row)
     st = evaluate(db, p)
     persist(st)
     db.commit()
-    return _out(st)
+    return _out(p, st)
 
 
 @router.post("/confirm", responses=ERR)
 def confirm_tz(project_id: uuid.UUID, user: CurrentUser, db: DB) -> TzOut:
-    p = owned_project(db, user, project_id)
+    # блокировка: разбор пожеланий не должен поменять ТЗ в момент подтверждения
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     st = evaluate(db, p)
     if st.unresolved:
@@ -101,4 +143,4 @@ def confirm_tz(project_id: uuid.UUID, user: CurrentUser, db: DB) -> TzOut:
         )
     )
     db.commit()
-    return _out(st)
+    return _out(p, st)

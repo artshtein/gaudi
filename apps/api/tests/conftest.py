@@ -2,6 +2,7 @@
 создаётся миграциями Alembic (так в CI), и заодно проверяется, что миграции совпадают с моделями.
 """
 
+import atexit
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,8 +13,9 @@ from sqlalchemy import text
 
 TEST_DB = os.environ.get("TEST_DATABASE_URL")
 if not TEST_DB:
-    db_file = Path(__file__).parent / ".test.sqlite3"
-    db_file.unlink(missing_ok=True)
+    # своя база на процесс: части набора можно гонять одновременно
+    db_file = Path(__file__).parent / f".test-{os.getpid()}.sqlite3"
+    atexit.register(db_file.unlink, missing_ok=True)
     TEST_DB = f"sqlite:///{db_file}"
 os.environ["DATABASE_URL"] = TEST_DB
 os.environ.pop("REDIS_URL", None)

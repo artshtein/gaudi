@@ -1,75 +1,135 @@
 "use client"
 
+import { ArrowRight } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { use, useEffect } from "react"
+import { use, useEffect, useState } from "react"
 
-import { ErrorState, LoadingState } from "@/components/screen-states"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { useManualPlan, usePlan } from "@/features/plan/model/hooks"
 import { errorMessage } from "@/lib/http"
 
-const STAGES = ["Масштаб", "Стены", "Двери и окна", "Помещения"]
+import frame from "../choice.module.css"
+import { PlanLink, PlanNext } from "../plan-link"
+import { PlanDrawing } from "./plan-drawing"
+import s from "./scan.module.css"
+
+function Underlay({ url, waiting }: { url: string; waiting: boolean }) {
+  // Подписанный адрес обновляется при опросе, сам лист остаётся прежним.
+  const [src, setSrc] = useState(url)
+  const [failed, setFailed] = useState(false)
+  if (failed && src === url) return <p role="status">Не удалось показать файл.</p>
+  return (
+    <div className={s.sheet} data-waiting={waiting}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={failed ? url : src}
+        alt="Загруженный план"
+        onError={() => {
+          setSrc(url)
+          setFailed(true)
+        }}
+        onLoad={(e) => {
+          setSrc(e.currentTarget.src)
+          setFailed(false)
+        }}
+      />
+    </div>
+  )
+}
 
 export default function ProcessingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const router = useRouter()
   const plan = usePlan(id, true)
   const manual = useManualPlan(id)
-
-  useEffect(() => {
-    if (plan.data?.has_apartment) router.replace(`/app/p/${id}/plan/review`)
-    else if (plan.data && plan.data.pages.length > 1 && plan.data.chosen_page === null)
-      router.replace(`/app/p/${id}/plan/upload`)
-  }, [plan.data, id, router])
-
-  if (plan.isPending) return <LoadingState rows={1} />
-  if (plan.isError)
-    return <ErrorState message={errorMessage(plan.error)} onRetry={() => plan.refetch()} />
   const d = plan.data
-  const waiting = d.job_status === "queued" || d.job_status === "running"
+  const destination = d?.has_apartment
+    ? "review"
+    : d && d.pages.length > 1 && d.chosen_page === null
+      ? "upload"
+      : null
+  useEffect(() => {
+    if (destination) router.replace(`/app/p/${id}/plan/${destination}`)
+  }, [destination, id, router])
+
+  const waiting = d?.job_status === "queued" || d?.job_status === "running"
+  const manualAllowed = d?.job_status === "needs_operator" || d?.job_status === "failed"
+  const title = waiting
+    ? "Распознаём план"
+    : d?.job_status === "failed"
+      ? "Не удалось распознать план"
+      : d?.job_status
+        ? "План у нас"
+        : "Загрузите план квартиры"
+  const upload = `/app/p/${id}/plan/upload`
 
   return (
-    <section className="max-w-2xl space-y-4">
-      <h2 className="text-xl font-medium">{waiting ? "Распознаём план" : "План у нас"}</h2>
-      {waiting && (
-        <ol className="flex gap-2 text-sm text-muted-foreground">
-          {STAGES.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ol>
-      )}
-      <Card>
-        <CardContent className="space-y-4">
-          <p>{d.job_message ?? "Ждём файл плана"}</p>
-          {d.underlay_url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={d.underlay_url}
-              alt="Загруженный план"
-              className="max-h-80 rounded border object-contain"
-            />
-          )}
-          {(d.job_status === "needs_operator" || d.job_status === "failed") && (
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => router.push(`/app/p/${id}/brief`)}>
-                Пока заполнить анкету
-              </Button>
-              <Button
-                variant="outline"
-                disabled={manual.isPending}
-                onClick={() =>
-                  manual.mutate(Boolean(d.underlay_url), {
-                    onSuccess: () => router.push(`/app/p/${id}/plan/review`),
-                  })
-                }
-              >
-                Нарисовать план самому поверх загруженного
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+    <section className={frame.choice}>
+      <div className={frame.copy} aria-live="polite">
+        {plan.isError && !d ? (
+          <>
+            <h2>План недоступен</h2>
+            <p role="alert">{errorMessage(plan.error)}</p>
+            <button type="button" className={frame.link} onClick={() => plan.refetch()}>
+              Попробовать снова
+            </button>
+          </>
+        ) : !d || destination ? (
+          <h2>Открываем план…</h2>
+        ) : (
+          <>
+            <h2>{title}</h2>
+            {waiting ? (
+              <p>Проверяем масштаб и ищем на плане стены, двери, окна и границы комнат.</p>
+            ) : (
+              d.job_message && <p>{d.job_message}</p>
+            )}
+            {manualAllowed && (
+              <div className={s.actions}>
+                <PlanNext>
+                  <button type="button" onClick={() => router.push(`/app/p/${id}/brief`)}>
+                    Пока заполнить анкету
+                    <ArrowRight size={19} aria-hidden />
+                  </button>
+                </PlanNext>
+                <button
+                  className={frame.link}
+                  type="button"
+                  disabled={manual.isPending}
+                  onClick={() =>
+                    manual.mutate(Boolean(d.underlay_url), {
+                      onSuccess: () => router.push(`/app/p/${id}/plan/review`),
+                    })
+                  }
+                >
+                  {d.underlay_url
+                    ? "Нарисовать план поверх загруженного"
+                    : "Нарисовать план самому"}
+                </button>
+                {manual.error && <p role="alert">{errorMessage(manual.error)}</p>}
+              </div>
+            )}
+            {(!d.job_status || d.job_status === "failed") && (
+              <PlanLink className={frame.link} href={upload}>
+                {d.job_status ? "Загрузить другой файл" : "Выбрать файл"}
+              </PlanLink>
+            )}
+          </>
+        )}
+      </div>
+      <figure className={frame.panel}>
+        {d?.underlay_url ? (
+          <Underlay
+            key={`${d.source_id}-${d.chosen_page}`}
+            url={d.underlay_url}
+            waiting={waiting}
+          />
+        ) : (
+          <div className={s.example}>
+            <PlanDrawing waiting={waiting} />
+            <figcaption>Пример планировки</figcaption>
+          </div>
+        )}
+      </figure>
     </section>
   )
 }

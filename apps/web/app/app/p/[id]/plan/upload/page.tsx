@@ -1,17 +1,45 @@
 "use client"
 
-import Link from "next/link"
+import { ArrowRight } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { use, useState } from "react"
 
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { useChoosePage, usePlan, useUploadPlan } from "@/features/plan/model/hooks"
-import { errorMessage, type Schemas } from "@/lib/http"
-import { cn } from "@/lib/utils"
+import { ApiError, errorMessage } from "@/lib/http"
 
-const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic,application/pdf,image/*"
+import { PlanNext } from "../plan-link"
+import project from "../../../../new/project.module.css"
+import frame from "../choice.module.css"
+import s from "./upload.module.css"
+
+const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*"
+
+function PlanDrawing() {
+  return (
+    <svg
+      className={s.drawing}
+      viewBox="0 0 152 116"
+      fill="none"
+      stroke="currentColor"
+      aria-hidden="true"
+    >
+      <g strokeWidth=".8" opacity=".8">
+        <path d="M6 9h138M14 4v13M68 4v13M136 4v13M10 13l8-8m46 8 8-8m60 8 8-8M5 18v92m-4-87h8m-8 81h8" />
+        <path d="M26 21h29v4H26zM86 21h34v4H86zM134 45h4v32h-4zM40 21v4m63-4v4m31 36h4" />
+        <path d="M48 69V53a16 16 0 0 1 16 16M52 87H36a16 16 0 0 0 16 16M87 104V86a18 18 0 0 1 18 18" />
+      </g>
+      <path strokeWidth="3.5" d="M26 23H14v81h73m18 0h31V77m0-32V23h-16m-34 0H55" />
+      <path strokeWidth="2.4" d="M68 23v46h-4m-16 0H14m38 0v18m32-15h20m10 0h22" />
+      <g opacity=".85">
+        <path d="M17 33h28v26H17zM24 33v26m-7-13h7M17 72h11v29H17zM17 30v-4h8v4zM17 62h8v4h-8zM116 101V88h17v13z" />
+        <rect x="81" y="34" width="13" height="27" rx="2" />
+        <path d="M81 43h13m-13 9h13M84 34v27" />
+        <circle cx="109" cy="48" r="7" />
+      </g>
+    </svg>
+  )
+}
 
 export default function UploadPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -21,124 +49,181 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
   const existing = usePlan(id)
   const [pct, setPct] = useState(0)
   const [drag, setDrag] = useState(false)
-  const [uploaded, setUploaded] = useState<Schemas["PlanOut"] | null>(null)
+  const [replace, setReplace] = useState(false)
   const [selection, setSelection] = useState<{ source: string | null; index: number } | null>(null)
-  const current = uploaded ?? existing.data
-  const plan = current && current.pages.length > 1 && current.chosen_page === null ? current : null
-  const page = selection && selection.source === plan?.source_id ? selection.index : 0
+  const plan = existing.data
+  const processing = () => router.push(`/app/p/${id}/plan/processing`)
 
   const start = (file: File | undefined) => {
-    if (!file) return
+    if (!file || upload.isPending) return
     setPct(0)
     upload.mutate(
       { file, onProgress: setPct },
       {
         onSuccess: (p) => {
-          if (p.pages.length > 1 && p.chosen_page === null) setUploaded(p)
-          else router.push(`/app/p/${id}/plan/processing`)
+          if (p.pages.length > 1 && p.chosen_page === null) setReplace(false)
+          else processing()
         },
       },
     )
   }
 
-  if (plan) {
+  if (!replace && plan && plan.pages.length > 1 && plan.chosen_page === null) {
+    const selected =
+      (selection?.source === plan.source_id &&
+        plan.pages.find((pg) => pg.index === selection.index)) ||
+      plan.pages[0]
+    const page = selected.index
     return (
-      <section className="space-y-4">
-        <h2 className="text-xl font-medium">На какой странице план квартиры?</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {plan.pages.map((pg) => (
-            <button
-              key={pg.index}
-              type="button"
-              onClick={() => setSelection({ source: plan.source_id, index: pg.index })}
-              className={cn(
-                "overflow-hidden rounded-lg border-2 text-sm",
-                page === pg.index ? "border-primary" : "border-transparent",
-              )}
-              aria-pressed={page === pg.index}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={pg.url} alt={`Страница ${pg.index + 1}`} className="w-full bg-muted" />
-              <span className="block p-1">Страница {pg.index + 1}</span>
-            </button>
-          ))}
+      <section className={frame.choice}>
+        <div className={s.copy}>
+          <h2>На какой странице план квартиры?</h2>
+          <p>Выберите лист, где видны все комнаты, стены и размеры.</p>
+          <button
+            type="button"
+            className={s.link}
+            disabled={choose.isPending}
+            onClick={() => {
+              choose.reset()
+              upload.reset()
+              setReplace(true)
+            }}
+          >
+            Выбрать другой файл
+          </button>
         </div>
-        <Button
-          onClick={() =>
-            choose.mutate(
-              { page, source_id: plan.source_id },
-              {
-                onSuccess: () => router.push(`/app/p/${id}/plan/processing`),
-              },
-            )
-          }
-          disabled={choose.isPending}
-        >
-          Дальше
-        </Button>
-        {choose.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{errorMessage(choose.error)}</AlertDescription>
-          </Alert>
-        )}
+        <div className={s.pages}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className={s.preview} src={selected.url} alt={`Выбрана страница ${page + 1}`} />
+          <div className={s.strip} role="group" aria-label="Страницы PDF">
+            {plan.pages.map((pg) => (
+              <button
+                key={pg.index}
+                type="button"
+                disabled={choose.isPending}
+                onClick={() => setSelection({ source: plan.source_id, index: pg.index })}
+                aria-pressed={page === pg.index}
+                aria-label={`Страница ${pg.index + 1}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={pg.url} alt="" />
+                {pg.index + 1}
+              </button>
+            ))}
+          </div>
+          {choose.error && (
+            <p className={s.error} role="alert">
+              {errorMessage(choose.error)}
+            </p>
+          )}
+          <PlanNext>
+            <button
+              type="button"
+
+              onClick={() =>
+                choose.mutate(
+                  { page, source_id: plan.source_id },
+                  {
+                    onSuccess: processing,
+                    onError: (error) => {
+                      if (error instanceof ApiError && error.status === 409) void existing.refetch()
+                    },
+                  },
+                )
+              }
+              disabled={choose.isPending}
+            >
+              {choose.isPending ? "Сохраняем…" : "Дальше"}
+              <ArrowRight size={19} aria-hidden />
+            </button>
+          </PlanNext>
+        </div>
       </section>
     )
   }
 
+  const busy = upload.isPending || upload.isSuccess || choose.isSuccess || choose.isPending
   return (
-    <section className="max-w-xl space-y-4">
-      <h2 className="text-xl font-medium">Загрузите план квартиры</h2>
-      <p className="text-sm text-muted-foreground">
-        PDF, JPG, PNG или WEBP до 25 МБ. План есть в договоре долевого участия, на сайте
-        застройщика, на Циане или в поэтажном плане БТИ.
-      </p>
-      <label
-        onDragOver={(e) => {
-          e.preventDefault()
-          setDrag(true)
-        }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          setDrag(false)
-          start(e.dataTransfer.files[0])
-        }}
-        className={cn(
-          "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed p-10 text-center",
-          drag && "border-primary bg-primary/5",
-        )}
+    <section className={frame.choice}>
+      <div className={s.copy}>
+        <h2>Загрузите план квартиры</h2>
+        <p>
+          Поищите план в договоре долевого участия, на сайте застройщика или на Циане. Подойдёт и
+          фото плана БТИ.
+        </p>
+      </div>
+      <div
+        className={s.picker}
+        onDrop={(e) => e.preventDefault()}
+        onDragOver={(e) => e.preventDefault()}
       >
-        <span className="font-medium">Перетащите файл сюда</span>
-        <span className="text-sm text-muted-foreground">или нажмите, чтобы выбрать</span>
-        <input
-          type="file"
-          accept={ACCEPT}
-          className="sr-only"
-          aria-label="Файл плана"
-          onChange={(e) => start(e.target.files?.[0])}
-          disabled={upload.isPending}
-        />
-      </label>
-      {upload.isPending && (
-        <div className="space-y-1">
-          <Progress value={pct} />
-          <p className="text-sm text-muted-foreground">
-            {pct < 100 ? `Загружаем: ${pct}%` : "Готовим план…"}
-          </p>
-        </div>
-      )}
-      {upload.error && (
-        <Alert variant="destructive">
-          <AlertDescription>
+        {existing.isPending || busy ? (
+          <div className={s.zone} role="status">
+            <PlanDrawing />
+            {existing.isPending ? (
+              "Проверяем план…"
+            ) : (
+              <>
+                <span>
+                  {pct < 100 && upload.isPending ? `Загружаем: ${pct}%` : "Готовим план…"}
+                </span>
+                <Progress
+                  className={s.progress}
+                  value={upload.isPending ? pct : 100}
+                  aria-label="Загрузка плана"
+                />
+              </>
+            )}
+          </div>
+        ) : existing.isError ? (
+          <div className={s.zone}>
+            <p role="alert">{errorMessage(existing.error)}</p>
+            <button type="button" className={project.submit} onClick={() => existing.refetch()}>
+              Повторить
+            </button>
+          </div>
+        ) : (
+          <label
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDrag(true)
+            }}
+            onDragLeave={() => setDrag(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDrag(false)
+              start(e.dataTransfer.files[0])
+            }}
+            className={s.zone}
+            data-drag={drag}
+          >
+            <PlanDrawing />
+            <span className={s.prompt}>{drag ? "Отпустите файл" : "Перетащите файл сюда"}</span>
+            <span className={`${project.submit} ${s.select}`}>Выбрать файл</span>
+            <span className={s.hint} id="formats">
+              PDF, JPG, PNG, WEBP или HEIC до 25 МБ
+            </span>
+            <input
+              type="file"
+              accept={ACCEPT}
+              className="sr-only"
+              aria-label="Файл плана"
+              aria-describedby="formats"
+              onChange={(e) => {
+                start(e.target.files?.[0])
+                e.target.value = ""
+              }}
+            />
+          </label>
+        )}
+        {upload.error && (
+          <p className={s.error} role="alert">
             {upload.error.message === "upload"
               ? "Файл не загрузился. Проверьте интернет и попробуйте ещё раз"
               : errorMessage(upload.error)}
-          </AlertDescription>
-        </Alert>
-      )}
-      <Link href={`/app/p/${id}/plan`} className="text-sm underline underline-offset-2">
-        Другой способ
-      </Link>
+          </p>
+        )}
+      </div>
     </section>
   )
 }

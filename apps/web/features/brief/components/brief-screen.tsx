@@ -1,17 +1,20 @@
 "use client"
 
+import { ArrowLeft, ArrowRight } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { Progress } from "@/components/ui/progress"
+import { StepNavigation } from "@/components/step-navigation"
+import step from "@/components/project-step.module.css"
+import { track } from "@/features/projects/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
 
 import { context, isAnswered, resolve } from "../logic"
 import { useAnswers, useCompleteBrief } from "../model/hooks"
+import { uploadsSettled } from "../model/photos"
 import type { Answers, BriefConfig, PlanVars } from "../types"
+import s from "./brief.module.css"
 import { QuestionView } from "./question"
 
 const SUMMARY = "summary"
@@ -40,9 +43,11 @@ export function BriefScreen({
 }) {
   const router = useRouter()
   const search = useSearchParams()
-  const { answers, set, flush, status } = useAnswers(projectId, initial)
+  const { answers, set, flush, status, rejected, refusedNow } = useAnswers(projectId, initial)
   const complete = useCompleteBrief(projectId)
   const [showErrors, setShowErrors] = useState(false)
+  const [finishing, setFinishing] = useState(false)
+  const waiting = finishing || complete.isPending
 
   const { visible, effective } = useMemo(() => resolve(cfg, answers, plan), [cfg, answers, plan])
   const ctx = useMemo(() => context(effective, plan), [effective, plan])
@@ -61,12 +66,52 @@ export function BriefScreen({
     )
     return b?.id ?? screens[0]
   }
+  // без ?b= раздел выбираем один раз, иначе ответ на последний вопрос сам перекинет дальше
+  const [entry] = useState(firstOpen)
+  const target = search.get("b")
+  const requested = target === "last" ? screens.at(-1) : target
   const current =
-    search.get("b") && screens.includes(search.get("b")!) ? search.get("b")! : firstOpen()
+    requested && screens.includes(requested)
+      ? requested
+      : screens.includes(entry)
+        ? entry
+        : firstOpen()
   const i = screens.indexOf(current)
   const block = blocks.find((b) => b.id === current)
   const questions = block ? block.questions.filter((q) => vis.has(q.id)) : []
   const missing = questions.filter((q) => q.required && !isAnswered(q, answers[q.id]))
+
+  // время в разделе; раздел мог открыться повторно, поэтому считаем от последнего входа
+  const opened = useRef<{ block: string; at: number } | null>(null)
+  useEffect(() => {
+    if (opened.current?.block === current) return
+    if (current === SUMMARY) {
+      opened.current = null
+      return
+    }
+    opened.current = { block: current, at: Date.now() }
+    track("brief_block_started", { block: current }, projectId)
+  }, [current, projectId])
+  const blockDone = () => {
+    if (!opened.current || opened.current.block !== current) return
+    const seconds = Math.round((Date.now() - opened.current.at) / 1000)
+    opened.current = null
+    track("brief_block_done", { block: current, seconds }, projectId)
+  }
+
+  // непринятый ответ показываем там, где он стоит; обрыв связи дальше идти не мешает
+  const rejectedBlock = (ids: string[]) =>
+    blocks.find((b) => b.questions.some((q) => ids.includes(q.id)))?.id
+  const notSaved = () => {
+    const at = rejectedBlock(refusedNow())
+    if (at && at !== current) void go(at)
+    toast.error(
+      at
+        ? "Один ответ не подошёл. Исправьте его, и мы всё сохраним"
+        : "Нет связи с сервером. Ответы целы на этом устройстве, отправим их, когда связь появится",
+      { id: "brief-save" },
+    )
+  }
 
   const go = async (to: string) => {
     void flush()
@@ -82,11 +127,20 @@ export function BriefScreen({
         ?.scrollIntoView({ behavior: "smooth" })
       return
     }
-    if (i < screens.length - 1) return go(screens[i + 1])
+    if (i < screens.length - 1) {
+      blockDone()
+      return go(screens[i + 1])
+    }
+    setFinishing(true)
+    await uploadsSettled()
     const ok = await flush()
-    if (!ok) return toast.error("Не получилось сохранить ответы. Проверьте интернет")
+    setFinishing(false)
+    if (!ok) return notSaved()
     complete.mutate(undefined, {
-      onSuccess: (r) => router.push(`/app/p/${projectId}/${r.next_route}`),
+      onSuccess: (r) => {
+        blockDone()
+        router.push(`/app/p/${projectId}/${r.next_route}`)
+      },
       onError: (e) => {
         const miss =
           e instanceof ApiError ? (e.details?.required_missing as string[] | undefined) : undefined
@@ -102,75 +156,121 @@ export function BriefScreen({
   const d = ctx.derived
   const roomsCount = plan.rooms_count as number | undefined
 
+  const leave = async (href: string) => {
+    if (await flush()) {
+      if (href === "/app") track("brief_abandoned", { block: current }, projectId)
+      router.push(href)
+    } else notSaved()
+  }
+
   return (
-    <section className="max-w-3xl space-y-6">
-      <div className="space-y-2">
-        <div className="flex items-baseline justify-between gap-2 text-sm text-muted-foreground">
+    <section className={step.step}>
+      <div className={step.intro}>
+        <h2 className={step.title} key={`title-${current}`}>
+          {current === SUMMARY ? "Что мы поняли про вашу квартиру" : block?.title}
+        </h2>
+        <div className={s.stats}>
           <span>
             Раздел {i + 1} из {screens.length}
           </span>
           <span aria-live="polite">
             Ответов {answered} из {visible.length}
-            {status === "saving" ? " · сохраняем" : status === "error" ? " · не сохранилось" : ""}
           </span>
         </div>
-        <Progress value={(answered / Math.max(1, visible.length)) * 100} aria-label="Заполнено" />
-      </div>
-
-      {current === SUMMARY ? (
-        <div className="space-y-4">
-          <h2 className="text-xl font-medium">Что мы поняли про вашу квартиру</h2>
-          <ul className="space-y-1">
-            <li>
-              Живут: {d.people_count} {plural(d.people_count, "человек", "человека", "человек")}
-              {d.kids_count ? `, из них детей: ${d.kids_count}` : ""}
-            </li>
-            <li>Нужно отдельных комнат, включая гостиную: {d.rooms_needed}</li>
-            <li>
-              {roomsCount == null ? "План ещё проверяется" : `Жилых комнат в плане: ${roomsCount}`}
-            </li>
-          </ul>
-          {roomsCount != null && d.rooms_needed > roomsCount && (
-            <Alert>
-              <AlertDescription>
-                Комнат в плане меньше, чем нужно. Это решаемо: зонирование, перегородки,
-                мебель-трансформер. Варианты покажем после анкеты, а пока продолжим.
-              </AlertDescription>
-            </Alert>
-          )}
-          <p className="text-sm text-muted-foreground">
-            Дальше про стиль, потом про быт в каждой комнате.
-          </p>
+        <div
+          className={s.meter}
+          role="progressbar"
+          aria-label="Разделы анкеты"
+          aria-valuenow={i + 1}
+          aria-valuemin={1}
+          aria-valuemax={screens.length}
+        >
+          {screens.map((id, index) => (
+            <span key={id} data-filled={index <= i} />
+          ))}
         </div>
-      ) : (
-        block && (
-          <div className="space-y-8">
-            <h2 className="text-xl font-medium">{block.title}</h2>
-            {questions.map((q) => (
+        <div className={s.save}>
+          <button
+            type="button"
+            className={step.link}
+            disabled={status === "saving" || waiting}
+            onClick={() => void leave("/app")}
+          >
+            Сохранить и выйти
+          </button>
+          <span role="status" data-problem={status === "offline" || status === "error"}>
+            {status === "saving"
+              ? "Сохраняем…"
+              : status === "offline"
+                ? "Нет связи. Ответы целы, отправим их позже"
+                : status === "error"
+                  ? "Не сохранилось"
+                  : status === "saved"
+                    ? "Сохранено"
+                    : ""}
+          </span>
+        </div>
+      </div>
+      <div key={current} className={step.body}>
+        {current === SUMMARY ? (
+          <div className={s.summary}>
+            <ul>
+              <li>
+                Живут {d.people_count} {plural(d.people_count, "человек", "человека", "человек")}
+                {d.kids_count ? `, из них детей: ${d.kids_count}` : ""}
+              </li>
+              <li>Нужно отдельных комнат, включая гостиную: {d.rooms_needed}</li>
+              <li>
+                {roomsCount == null
+                  ? "План ещё проверяется"
+                  : `Жилых комнат в плане: ${roomsCount}`}
+              </li>
+            </ul>
+            {roomsCount != null && d.rooms_needed > roomsCount && (
+              <p className={s.warning} role="note">
+                Комнат меньше, чем нужно. После анкеты покажем, где помогут перегородки, зонирование
+                или мебель-трансформер.
+              </p>
+            )}
+            <p>Дальше поговорим о стиле и о том, как вы будете пользоваться каждой комнатой.</p>
+          </div>
+        ) : (
+          questions.map((q) => (
+            <div className={step.item} key={q.id}>
               <QuestionView
-                key={q.id}
                 q={q}
                 cfg={cfg}
                 ctx={ctx}
                 value={answers[q.id]}
                 onChange={(v) => set(q.id, v)}
-                error={showErrors && missing.includes(q) ? "Ответьте на этот вопрос" : undefined}
+                error={
+                  rejected[q.id] ??
+                  (showErrors && missing.includes(q) ? "Ответьте на этот вопрос" : undefined)
+                }
               />
-            ))}
-          </div>
-        )
-      )}
-
-      <div className="sticky bottom-0 flex gap-2 border-t bg-background py-3">
-        {i > 0 && (
-          <Button variant="outline" onClick={() => go(screens[i - 1])}>
-            Назад
-          </Button>
+            </div>
+          ))
         )}
-        <Button className="ml-auto" onClick={next} disabled={complete.isPending}>
-          {i < screens.length - 1 ? "Дальше" : complete.isPending ? "Сохраняем…" : "Готово"}
-        </Button>
       </div>
+      <StepNavigation
+        current={2}
+        back={
+          <button
+            type="button"
+
+            disabled={waiting || (i === 0 && status === "saving")}
+            onClick={() => (i > 0 ? go(screens[i - 1]) : leave(`/app/p/${projectId}/plan/review`))}
+          >
+            <ArrowLeft size={17} aria-hidden /> Назад
+          </button>
+        }
+        next={
+          <button type="button" onClick={next} disabled={waiting}>
+            {i < screens.length - 1 ? "Дальше" : waiting ? "Сохраняем…" : "Готово"}
+            <ArrowRight size={19} aria-hidden />
+          </button>
+        }
+      />
     </section>
   )
 }
