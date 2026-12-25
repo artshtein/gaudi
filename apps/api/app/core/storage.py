@@ -5,6 +5,7 @@
 import hashlib
 import hmac
 import time
+from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -140,6 +141,28 @@ def put_bytes(key: str, data: bytes, content_type: str) -> None:
     client().put_object(
         Bucket=get_settings().s3_bucket, Key=key, Body=data, ContentType=content_type
     )
+
+
+def delete(key: str) -> None:
+    """Удаляет файл; если его уже нет, ничего не делает."""
+    if _local():
+        local_path(key).unlink(missing_ok=True)
+        return
+    client().delete_object(Bucket=get_settings().s3_bucket, Key=key)
+
+
+def list_files(prefix: str) -> Iterator[tuple[str, float]]:
+    """Файлы папки (prefix с «/» на конце) со всеми вложенными: ключ и время записи, unix."""
+    if _local():
+        root = Path(get_settings().local_storage_dir).resolve()
+        for path in local_path(prefix).rglob("*"):
+            if path.is_file() and not path.is_symlink():
+                yield path.relative_to(root).as_posix(), path.stat().st_mtime
+        return
+    pages = client().get_paginator("list_objects_v2")
+    for page in pages.paginate(Bucket=get_settings().s3_bucket, Prefix=prefix):
+        for obj in page.get("Contents", []):
+            yield obj["Key"], obj["LastModified"].timestamp()
 
 
 def head_size(key: str) -> int | None:

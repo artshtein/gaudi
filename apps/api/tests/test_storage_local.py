@@ -170,3 +170,14 @@ def test_local_only_in_dev_test_e2e_demo() -> None:
             Settings(env=env, storage_backend="local")
     for env in ("dev", "test", "e2e", "demo"):
         assert Settings(env=env, storage_backend="local").storage_backend == "local"
+
+
+def test_upload_form_works_without_csrf_header(local, client) -> None:
+    """Браузер шлёт форму как в S3, без заголовков приложения: её защищает подпись."""
+    form = storage.presign_upload("plans/p/a", "image/png", 100)
+    del client.headers["x-gaudi-csrf"]
+    r = client.post(form["url"], data=form["fields"], files={"file": ("a.png", b"1")})
+    assert r.status_code == 204
+    bad = {**form["fields"], "key": "plans/other/a"}
+    r = client.post(form["url"], data=bad, files={"file": ("a.png", b"1")})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "bad_link"

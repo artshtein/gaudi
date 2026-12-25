@@ -13,6 +13,7 @@ import { useProject } from "@/features/projects/model/hooks"
 import { errorMessage } from "@/lib/http"
 
 import s from "./plan/choice.module.css"
+import view3d from "./3d/view3d.module.css"
 import { PlanNavigationProvider } from "./plan/plan-link"
 import review from "./plan/review/review.module.css"
 
@@ -41,6 +42,14 @@ export default function ProjectLayout({
     )
   }
   const reviewPlan = pathname.endsWith("/plan/review")
+  if (pathname.endsWith("/3d")) {
+    return (
+      <div className={view3d.layout}>
+        <h1 className={s.project}>{q.data.title}</h1>
+        {children}
+      </div>
+    )
+  }
   const activeStep = reviewPlan
     ? 1
     : pathname.endsWith("/brief")

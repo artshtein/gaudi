@@ -113,6 +113,7 @@
   margin-top: clamp(20px, 4svh, 40px);
 }
 .message .view3d {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -250,6 +251,7 @@
     font-size: 12px;
   }
   .description .facts {
+    font-size: 11px;
     margin-top: 9px;
   }
   .enlarge {

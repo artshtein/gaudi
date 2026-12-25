@@ -31,6 +31,10 @@
   font-size: 12px;
   color: var(--muted);
 }
+.save span[data-problem="true"] {
+  font-size: 14px;
+  color: var(--ink);
+}
 .summary {
   font-size: clamp(14px, 1.1vw, 19px);
   line-height: 1.65;

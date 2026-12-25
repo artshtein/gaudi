@@ -6,12 +6,11 @@ import {
   WET_ROOMS,
   along,
   centroid,
+  dist,
   insetPolygon,
-  pointInPolygon,
   roomInsets,
   wallChain,
   wallDir,
-  wallLength,
   wallNormal,
   type Fixed,
   type Model,
@@ -19,6 +18,7 @@ import {
   type Pt,
   type Wall,
 } from "../geometry"
+import { innerChains, visibleChains } from "../geometry/inner"
 import { drawingTheme as T, fixedStyle } from "../theme"
 import type { Selection } from "../model/store"
 
@@ -42,42 +42,24 @@ function wallPolygon(w: Wall): Pt[] {
   ]
 }
 
-/** С какой стороны стены рисовать размеры: туда, где помещение. */
-function dimSide(w: Wall, m: Model): 1 | -1 {
-  const mid = along(w, wallLength(w) / 2)
-  const n = wallNormal(w)
-  const probe = {
-    x: mid.x + n.x * (w.thickness / 2 + 300),
-    y: mid.y + n.y * (w.thickness / 2 + 300),
-  }
-  return m.rooms.some((r) => pointInPolygon(probe, r.polygon)) ? 1 : -1
-}
-
-function DimChain({ w, m }: { w: Wall; m: Model }) {
-  const cuts = wallChain(w, m.openings)
-  const s = dimSide(w, m)
-  const n = wallNormal(w)
-  const d = wallDir(w)
-  const L = wallLength(w)
-  const rows: { off: number; marks: number[] }[] = [
-    { off: w.thickness / 2 + T.dimGap, marks: cuts },
-  ]
-  if (cuts.length > 2) rows.push({ off: w.thickness / 2 + T.dimGap2, marks: [0, L] })
+/** Цепочка размеров: от точки a по направлению d, со сдвигом в сторону n от грани стены. */
+function DimRows({ a, d, n, marks }: { a: Pt; d: Pt; n: Pt; marks: number[] }) {
+  const rows = [{ off: T.dimGap, marks }]
+  if (marks.length > 2) rows.push({ off: T.dimGap2, marks: [marks[0], marks[marks.length - 1]] })
   const angle = (Math.atan2(d.y, d.x) * 180) / Math.PI
   const textAngle = angle > 90 || angle <= -90 ? angle + 180 : angle
+  const rad = (textAngle * Math.PI) / 180
+  // подпись уходит от стены: вниз от линии, если помещение ниже базовой линии текста
+  const below = -Math.sin(rad) * n.x + Math.cos(rad) * n.y > 0
   return (
     <g stroke={T.dimension} strokeWidth={T.dimStroke} fill={T.dimension}>
       {rows.map(({ off, marks }, ri) => {
-        const o = { x: n.x * off * s, y: n.y * off * s }
-        const P = (t: number) => {
-          const p = along(w, t)
-          return { x: p.x + o.x, y: p.y + o.y }
-        }
-        const a = P(marks[0])
-        const b = P(marks[marks.length - 1])
+        const P = (t: number) => ({ x: a.x + d.x * t + n.x * off, y: a.y + d.y * t + n.y * off })
+        const from = P(marks[0])
+        const to = P(marks[marks.length - 1])
         return (
           <g key={ri}>
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+            <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
             {marks.map((t) => {
               const p = P(t)
               const k = T.tick
@@ -95,7 +77,7 @@ function DimChain({ w, m }: { w: Wall; m: Model }) {
               const len = Math.round(t - marks[i])
               if (len < 150) return null
               const mid = P((t + marks[i]) / 2)
-              const tp = { x: mid.x + n.x * s * 70, y: mid.y + n.y * s * 70 }
+              const tp = { x: mid.x + n.x * 70, y: mid.y + n.y * 70 }
               return (
                 <text
                   key={t}
@@ -103,7 +85,7 @@ function DimChain({ w, m }: { w: Wall; m: Model }) {
                   y={tp.y}
                   fontSize={T.dimFont}
                   textAnchor="middle"
-                  dominantBaseline={s > 0 ? "hanging" : "auto"}
+                  dominantBaseline={below ? "hanging" : "auto"}
                   stroke="none"
                   transform={`rotate(${textAngle} ${tp.x} ${tp.y})`}
                 >
@@ -114,6 +96,34 @@ function DimChain({ w, m }: { w: Wall; m: Model }) {
           </g>
         )
       })}
+    </g>
+  )
+}
+
+/**
+ * Размеры помещений по внутренним граням, те же числа, что на листе «Обмерный план». У стены, рядом
+ * с которой помещений ещё нет, показываем длину по оси.
+ */
+function Dimensions({ m }: { m: Model }) {
+  const chains = innerChains(m)
+  const measured = new Set(chains.flatMap((c) => c.wallIds))
+  return (
+    <g data-testid="dimensions">
+      {visibleChains(chains).map((c) => {
+        const L = dist(c.a, c.b)
+        const d = { x: (c.b.x - c.a.x) / L, y: (c.b.y - c.a.y) / L }
+        return (
+          <DimRows key={`${c.roomId}-${c.edges[0]}`} a={c.a} d={d} n={c.inward} marks={c.marks} />
+        )
+      })}
+      {m.walls
+        .filter((w) => !measured.has(w.id))
+        .map((w) => {
+          const n = wallNormal(w)
+          const h = w.thickness / 2
+          const a = { x: w.start.x + n.x * h, y: w.start.y + n.y * h }
+          return <DimRows key={w.id} a={a} d={wallDir(w)} n={n} marks={wallChain(w, m.openings)} />
+        })}
     </g>
   )
 }
@@ -350,7 +360,7 @@ export const PlanLayers = memo(function PlanLayers({
       {m.fixed.map((f) => (
         <FixedShape key={f.id} f={f} selected={sel("fixed", f.id)} />
       ))}
-      {showDimensions && m.walls.map((w) => <DimChain key={`d-${w.id}`} w={w} m={m} />)}
+      {showDimensions && <Dimensions m={m} />}
       {showLabels &&
         m.rooms.map((r) => {
           const c = centroid(insetPolygon(r.polygon, roomInsets(r, m.walls)))

@@ -194,6 +194,7 @@ html:has(.dialog[open]) {
   letter-spacing: -0.065em;
   gap: 10px;
   line-height: 1;
+  min-height: 44px;
 }
 .brand svg {
   height: 39px;

@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from app.core import storage
 from app.core.errors import ApiError, not_found
@@ -24,6 +24,7 @@ from app.schemas import (
     ErrorResponse,
     IssueOut,
 )
+from app.services import measure_sheet
 from app.services.projects import (
     ensure_not_ordered,
     latest_apartment,
@@ -63,6 +64,28 @@ def _get(db: DB, p: Project, *, staff: bool = False) -> Apartment:
 @router.get("", response_model=ApartmentOut, responses=ERR)
 def get_apartment(project_id: uuid.UUID, user: CurrentUser, db: DB) -> ApartmentOut:
     return apartment_out(_get(db, owned_project(db, user, project_id)))
+
+
+@router.get(
+    "/measure.pdf",
+    response_class=Response,
+    responses={**ERR, 200: measure_sheet.PDF_RESPONSE},
+)
+def measure_pdf(project_id: uuid.UUID, user: CurrentUser, db: DB) -> Response:
+    """Обмерный план на A3 по последней версии квартиры, до анкеты и заказа."""
+    p = owned_project(db, user, project_id)
+    return measure_sheet.response(p.id, _get(db, p), "pdf")
+
+
+@router.get(
+    "/measure.png",
+    response_class=Response,
+    responses={**ERR, 200: measure_sheet.PNG_RESPONSE},
+)
+def measure_png(project_id: uuid.UUID, user: CurrentUser, db: DB) -> Response:
+    """Тот же лист картинкой."""
+    p = owned_project(db, user, project_id)
+    return measure_sheet.response(p.id, _get(db, p), "png")
 
 
 def save_model(

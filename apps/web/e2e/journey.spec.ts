@@ -16,6 +16,8 @@ test("регистрация, проект, выход, вход сразу на
 
   await page.getByRole("checkbox").click()
   await page.getByRole("button", { name: "Зарегистрироваться" }).click()
+  await expect(page).toHaveURL("/app/welcome")
+  await page.getByRole("button", { name: "Пропустить" }).click()
   await expect(page).toHaveURL(/\/app\/new/)
   await expect(page.getByRole("link", { name: "Назад" })).toHaveAttribute("href", "/")
   await expect(page.getByRole("link", { name: "Мои проекты", exact: true })).toHaveCount(0)

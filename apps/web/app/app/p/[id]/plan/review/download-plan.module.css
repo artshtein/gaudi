@@ -1,0 +1,24 @@
+.download {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.download:not(:first-child) {
+  margin-top: 16px;
+}
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 22px;
+}
+.file {
+  composes: link from "../../../../../../components/project-step.module.css";
+}
+.file svg {
+  flex: none;
+}
+.download p.error {
+  margin-top: 6px;
+  padding: 0;
+  background: none;
+  color: var(--destructive);
+}

@@ -5,10 +5,32 @@ import { useState } from "react"
 
 import { Checkbox } from "@/components/ui/checkbox"
 import { useConsent, useRegister } from "@/features/auth/model/hooks"
+import { afterRegisterHref } from "@/features/welcome/model/once"
 import { errorMessage } from "@/lib/http"
 
 import { AuthField } from "../auth-field"
 import s from "../auth.module.css"
+
+type Problem = { field: "name" | "email" | "password" | "consent"; text: string }
+
+/** Первое незаполненное поле сверху вниз: на нём и ставим курсор. */
+function check(
+  form: { name: string; email: string; password: string },
+  agreed: boolean,
+): Problem | null {
+  if (!form.name.trim()) return { field: "name", text: "Введите имя" }
+  if (!form.email.trim()) return { field: "email", text: "Введите email" }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
+    return { field: "email", text: "Проверьте email, например anna@example.com" }
+  if (!/[a-zа-яё]/i.test(form.password) || !/\d/.test(form.password) || form.password.length < 8)
+    return {
+      field: "password",
+      text: "Пароль: минимум 8 символов, хотя бы одна буква и одна цифра",
+    }
+  if (!agreed)
+    return { field: "consent", text: "Чтобы продолжить, дайте согласие на обработку данных" }
+  return null
+}
 
 export function RegistrationForm() {
   const router = useRouter()
@@ -17,27 +39,21 @@ export function RegistrationForm() {
   const [form, setForm] = useState({ name: "", email: "", password: "" })
   const [agreed, setAgreed] = useState(false)
   const [showConsent, setShowConsent] = useState(false)
-  const [localError, setLocalError] = useState<string | null>(null)
+  const [localError, setLocalError] = useState<Problem | null>(null)
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
-    setLocalError(null)
-    if (!agreed) return setLocalError("Чтобы продолжить, дайте согласие на обработку данных")
-    if (
-      !/[a-zа-яё]/i.test(form.password) ||
-      !/\d/.test(form.password) ||
-      form.password.length < 8
-    ) {
-      return setLocalError("Пароль: минимум 8 символов, хотя бы одна буква и одна цифра")
-    }
+    const problem = check(form, agreed)
+    setLocalError(problem)
+    if (problem) return document.getElementById(problem.field)?.focus()
     if (!consent.data) return
     register.mutate(
       { ...form, consent_version: consent.data.version },
-      { onSuccess: () => router.push("/app/new") },
+      { onSuccess: (user) => router.push(afterRegisterHref(user.id)) },
     )
   }
 
-  const error = localError ?? (register.error ? errorMessage(register.error) : null)
+  const error = localError?.text ?? (register.error ? errorMessage(register.error) : null)
 
   return (
     <form
@@ -54,18 +70,21 @@ export function RegistrationForm() {
       <p className={s.lead}>Займёт минуту. Затем вы сможете добавить план квартиры.</p>
       <AuthField
         name="name"
+        aria-invalid={localError?.field === "name"}
         autoComplete="given-name"
         value={form.name}
         onChange={(name) => setForm({ ...form, name })}
       />
       <AuthField
         name="email"
+        aria-invalid={localError?.field === "email"}
         autoComplete="email"
         value={form.email}
         onChange={(email) => setForm({ ...form, email })}
       />
       <AuthField
         name="password"
+        aria-invalid={localError?.field === "password"}
         autoComplete="new-password"
         value={form.password}
         onChange={(password) => setForm({ ...form, password })}

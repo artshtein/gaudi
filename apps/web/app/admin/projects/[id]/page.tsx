@@ -11,6 +11,7 @@ import { errorMessage } from "@/lib/http"
 
 import s from "../../admin.module.css"
 import { Status } from "../../records"
+import { Photos } from "./photos"
 
 // подписи серверных и клиентских событий воронки (apps/api/app/domain/events.py)
 const EVENT: Record<string, string> = {
@@ -18,10 +19,18 @@ const EVENT: Record<string, string> = {
   plan_method_selected: "Выбран способ плана",
   plan_uploaded: "План загружен",
   recognition_done: "Распознавание закончено",
+  plan_recognized: "План распознан",
   operator_plan_done: "Инженер подготовил план",
+  plan_edit_action: "Правка плана",
   plan_confirmed: "План подтверждён",
+  brief_block_started: "Открыт раздел анкеты",
+  brief_block_done: "Пройден раздел анкеты",
+  brief_abandoned: "Вышел из анкеты",
   brief_completed: "Анкета заполнена",
+  conflict_shown: "Показано, что не сходится",
+  conflict_resolved: "Выбрано решение",
   tz_confirmed: "ТЗ подтверждено",
+  concepts_shown: "Показаны концепции",
   concepts_more: "Попросил ещё концепции",
   concept_selected: "Концепция выбрана",
   order_created: "Заказ создан",
@@ -119,7 +128,10 @@ export default function AdminProject({ params }: { params: Promise<{ id: string 
                 {b.items.map((i) => (
                   <div key={i.question} className="contents">
                     <dt className="text-muted-foreground">{i.question}</dt>
-                    <dd className="break-words">{i.answer}</dd>
+                    <dd className="break-words">
+                      {i.answer}
+                      {i.photos.length > 0 && <Photos items={i.photos} />}
+                    </dd>
                   </div>
                 ))}
               </dl>

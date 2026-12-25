@@ -22,6 +22,7 @@ class SheetMeta:
     project_code: str
     concept: str
     date: str
+    concept_label: str = "Концепция"  # до выбора концепции в этой строке штампа версия плана
 
 
 @dataclass
@@ -69,7 +70,7 @@ def _stamp(page: pymupdf.Page, r: pymupdf.Rect, m: SheetMeta) -> bool:
         (cell(1, 2), f"№ {m.project_code}", 8.0, False),
         (cell(2, 2), "Дата", 8.0, False),
         (cell(3, 2), m.date, 8.0, False),
-        (cell(0, 3), "Концепция", 8.0, False),
+        (cell(0, 3), m.concept_label, 8.0, False),
         (cell(1, 3, 3, 3), m.concept, 8.0, False),
     ]
     thin = style("frame_thin")

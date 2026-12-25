@@ -67,7 +67,9 @@ export const OPERATOR = { email: "operator@example.com", password: "secret123" }
 
 /** Инженер в отдельном контексте браузера. Роль даёт DEV_STAFF_EMAILS (только dev и e2e). */
 export async function operatorPage(browser: Browser) {
-  const ctx = await browser.newContext({ baseURL: "http://localhost:3000" })
+  const ctx = await browser.newContext({
+    baseURL: `http://localhost:${process.env.E2E_WEB_PORT ?? "3000"}`,
+  })
   const page = await ctx.newPage()
   const h = { "x-gaudi-csrf": "1" }
   const consent = await (await page.request.get("/api/v1/consents/current")).json()

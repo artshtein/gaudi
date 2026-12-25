@@ -27,6 +27,7 @@
   justify-content: space-between;
 }
 .screen header > a {
+  min-height: 44px;
   gap: 10px;
   font-size: 30px;
   font-weight: 500;
@@ -292,7 +293,7 @@
     width: min(20vw, 100px);
   }
   .cities span {
-    font-size: clamp(10px, 2.84vw, 14px);
+    font-size: clamp(10px, 3.2vw, 14px);
   }
   .cities label {
     gap: 7px;

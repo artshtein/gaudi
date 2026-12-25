@@ -9,6 +9,7 @@ import { ErrorState, LoadingState } from "@/components/screen-states"
 import { conceptSlides, Photo } from "@/features/concepts/components/concept-card"
 import { useForcedState } from "@/features/dev/model/use-forced-state"
 import { useFinish } from "@/features/order/model/hooks"
+import { ProjectSettings } from "@/features/projects/components/project-settings"
 import { useProjects } from "@/features/projects/model/hooks"
 import { CITY_LABELS, projectHref } from "@/features/projects/model/routes"
 import { errorMessage, type Project, type Schemas } from "@/lib/http"
@@ -108,6 +109,7 @@ function Featured({
             Статус заказа
           </Link>
           {alone && <NewProject />}
+          <ProjectSettings project={project} locked />
         </div>
       </div>
       <div className={s.concept}>
@@ -151,6 +153,7 @@ function ProjectCard({ project: p, summary }: { project: Project; summary?: Summ
         <Location project={p} />
         <h3>{p.title}</h3>
       </div>
+      <ProjectSettings project={p} locked={active} className={s.settings} />
       <div className={s.meta}>
         <div className={s.track} aria-hidden="true">
           {Array.from({ length: p.step.total }, (_, i) => (

@@ -2,10 +2,12 @@
 
 import Image from "next/image"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Suspense, useEffect, useRef } from "react"
 
 import { GaudiMark } from "@/components/gaudi-mark"
 import { SiteHeader } from "@/components/site-header"
+import { afterLoginHref, useMe } from "@/features/auth/model/hooks"
 
 import { playPendant } from "../(marketing)/pendant"
 import "../gaudi-fonts.css"
@@ -62,6 +64,19 @@ function AuthBackdrop({ active }: { active: boolean }) {
   )
 }
 
+/** Вошедшему на странице входа делать нечего, ведём к проектам. Смотрим только на первый ответ:
+ * после регистрации здесь же клиент идёт на экран знакомства, и мешать этому нельзя. */
+function useSkipIfSignedIn(standalone: boolean) {
+  const { data: me } = useMe()
+  const router = useRouter()
+  const known = useRef(false)
+  useEffect(() => {
+    if (!standalone || known.current || me === undefined) return
+    known.current = true
+    if (me) router.replace(afterLoginHref([], new URLSearchParams(location.search).get("next")))
+  }, [me, router, standalone])
+}
+
 export function AuthScreen({
   mode,
   scene,
@@ -71,6 +86,7 @@ export function AuthScreen({
   scene?: React.RefObject<HTMLDivElement | null>
   active?: boolean
 }) {
+  useSkipIfSignedIn(!scene)
   return (
     <div
       className={s.page}

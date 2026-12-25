@@ -2,15 +2,17 @@
 
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { StepNavigation } from "@/components/step-navigation"
 import step from "@/components/project-step.module.css"
+import { track } from "@/features/projects/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
 
 import { context, isAnswered, resolve } from "../logic"
 import { useAnswers, useCompleteBrief } from "../model/hooks"
+import { uploadsSettled } from "../model/photos"
 import type { Answers, BriefConfig, PlanVars } from "../types"
 import s from "./brief.module.css"
 import { QuestionView } from "./question"
@@ -41,9 +43,11 @@ export function BriefScreen({
 }) {
   const router = useRouter()
   const search = useSearchParams()
-  const { answers, set, flush, status } = useAnswers(projectId, initial)
+  const { answers, set, flush, status, rejected, refusedNow } = useAnswers(projectId, initial)
   const complete = useCompleteBrief(projectId)
   const [showErrors, setShowErrors] = useState(false)
+  const [finishing, setFinishing] = useState(false)
+  const waiting = finishing || complete.isPending
 
   const { visible, effective } = useMemo(() => resolve(cfg, answers, plan), [cfg, answers, plan])
   const ctx = useMemo(() => context(effective, plan), [effective, plan])
@@ -62,13 +66,52 @@ export function BriefScreen({
     )
     return b?.id ?? screens[0]
   }
+  // без ?b= раздел выбираем один раз, иначе ответ на последний вопрос сам перекинет дальше
+  const [entry] = useState(firstOpen)
   const target = search.get("b")
   const requested = target === "last" ? screens.at(-1) : target
-  const current = requested && screens.includes(requested) ? requested : firstOpen()
+  const current =
+    requested && screens.includes(requested)
+      ? requested
+      : screens.includes(entry)
+        ? entry
+        : firstOpen()
   const i = screens.indexOf(current)
   const block = blocks.find((b) => b.id === current)
   const questions = block ? block.questions.filter((q) => vis.has(q.id)) : []
   const missing = questions.filter((q) => q.required && !isAnswered(q, answers[q.id]))
+
+  // время в разделе; раздел мог открыться повторно, поэтому считаем от последнего входа
+  const opened = useRef<{ block: string; at: number } | null>(null)
+  useEffect(() => {
+    if (opened.current?.block === current) return
+    if (current === SUMMARY) {
+      opened.current = null
+      return
+    }
+    opened.current = { block: current, at: Date.now() }
+    track("brief_block_started", { block: current }, projectId)
+  }, [current, projectId])
+  const blockDone = () => {
+    if (!opened.current || opened.current.block !== current) return
+    const seconds = Math.round((Date.now() - opened.current.at) / 1000)
+    opened.current = null
+    track("brief_block_done", { block: current, seconds }, projectId)
+  }
+
+  // непринятый ответ показываем там, где он стоит; обрыв связи дальше идти не мешает
+  const rejectedBlock = (ids: string[]) =>
+    blocks.find((b) => b.questions.some((q) => ids.includes(q.id)))?.id
+  const notSaved = () => {
+    const at = rejectedBlock(refusedNow())
+    if (at && at !== current) void go(at)
+    toast.error(
+      at
+        ? "Один ответ не подошёл. Исправьте его, и мы всё сохраним"
+        : "Нет связи с сервером. Ответы целы на этом устройстве, отправим их, когда связь появится",
+      { id: "brief-save" },
+    )
+  }
 
   const go = async (to: string) => {
     void flush()
@@ -84,11 +127,20 @@ export function BriefScreen({
         ?.scrollIntoView({ behavior: "smooth" })
       return
     }
-    if (i < screens.length - 1) return go(screens[i + 1])
+    if (i < screens.length - 1) {
+      blockDone()
+      return go(screens[i + 1])
+    }
+    setFinishing(true)
+    await uploadsSettled()
     const ok = await flush()
-    if (!ok) return toast.error("Не получилось сохранить ответы. Проверьте интернет")
+    setFinishing(false)
+    if (!ok) return notSaved()
     complete.mutate(undefined, {
-      onSuccess: (r) => router.push(`/app/p/${projectId}/${r.next_route}`),
+      onSuccess: (r) => {
+        blockDone()
+        router.push(`/app/p/${projectId}/${r.next_route}`)
+      },
       onError: (e) => {
         const miss =
           e instanceof ApiError ? (e.details?.required_missing as string[] | undefined) : undefined
@@ -105,8 +157,10 @@ export function BriefScreen({
   const roomsCount = plan.rooms_count as number | undefined
 
   const leave = async (href: string) => {
-    if (await flush()) router.push(href)
-    else toast.error("Не получилось сохранить ответы. Проверьте их и попробуйте ещё раз")
+    if (await flush()) {
+      if (href === "/app") track("brief_abandoned", { block: current }, projectId)
+      router.push(href)
+    } else notSaved()
   }
 
   return (
@@ -139,19 +193,21 @@ export function BriefScreen({
           <button
             type="button"
             className={step.link}
-            disabled={status === "saving" || complete.isPending}
-            onClick={() => leave("/app")}
+            disabled={status === "saving" || waiting}
+            onClick={() => void leave("/app")}
           >
             Сохранить и выйти
           </button>
-          <span role="status">
+          <span role="status" data-problem={status === "offline" || status === "error"}>
             {status === "saving"
               ? "Сохраняем…"
-              : status === "error"
-                ? "Не сохранилось"
-                : status === "saved"
-                  ? "Сохранено"
-                  : ""}
+              : status === "offline"
+                ? "Нет связи. Ответы целы, отправим их позже"
+                : status === "error"
+                  ? "Не сохранилось"
+                  : status === "saved"
+                    ? "Сохранено"
+                    : ""}
           </span>
         </div>
       </div>
@@ -187,7 +243,10 @@ export function BriefScreen({
                 ctx={ctx}
                 value={answers[q.id]}
                 onChange={(v) => set(q.id, v)}
-                error={showErrors && missing.includes(q) ? "Ответьте на этот вопрос" : undefined}
+                error={
+                  rejected[q.id] ??
+                  (showErrors && missing.includes(q) ? "Ответьте на этот вопрос" : undefined)
+                }
               />
             </div>
           ))
@@ -199,15 +258,15 @@ export function BriefScreen({
           <button
             type="button"
 
-            disabled={complete.isPending || (i === 0 && status === "saving")}
+            disabled={waiting || (i === 0 && status === "saving")}
             onClick={() => (i > 0 ? go(screens[i - 1]) : leave(`/app/p/${projectId}/plan/review`))}
           >
             <ArrowLeft size={17} aria-hidden /> Назад
           </button>
         }
         next={
-          <button type="button" onClick={next} disabled={complete.isPending}>
-            {i < screens.length - 1 ? "Дальше" : complete.isPending ? "Сохраняем…" : "Готово"}
+          <button type="button" onClick={next} disabled={waiting}>
+            {i < screens.length - 1 ? "Дальше" : waiting ? "Сохраняем…" : "Готово"}
             <ArrowRight size={19} aria-hidden />
           </button>
         }

@@ -14,6 +14,7 @@ import { useEditor } from "@/features/editor/model/store"
 import { usePlan } from "@/features/plan/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
 
+import { DownloadPlan } from "./download-plan"
 import s from "./review.module.css"
 
 export default function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
@@ -22,7 +23,9 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const q = useApartment(id)
   const confirm = useConfirmPlan(id)
   const plan = usePlan(id)
-  const recognized = plan.data?.issues ?? []
+  const planIssues = plan.data?.issues ?? []
+  // про масштаб говорит сам редактор: там же, где его задают
+  const recognized = planIssues.filter((i) => i.code !== "scale_guess")
   const { save } = useEditorSync(id)
   const issues = useEditor((s) => s.issues)
   const status = useEditor((s) => s.status)
@@ -57,10 +60,13 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const confirmed = status === "confirmed"
   const blocked = !confirmed && (errors > 0 || (warnings > 0 && !ackWarnings))
   const busy = leaving || confirm.isPending
-  const onLeave = async (direction: "back" | "confirm") => {
+  const saveAll = async () => {
     let ok = await save()
     if (ok && useEditor.getState().dirty) ok = await save() // правили во время сохранения
-    if (!ok || useEditor.getState().dirty) {
+    return ok && !useEditor.getState().dirty
+  }
+  const onLeave = async (direction: "back" | "confirm") => {
+    if (!(await saveAll())) {
       toast.error("Не получилось сохранить план. Попробуйте ещё раз")
       return
     }
@@ -107,6 +113,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
         )}
         <PlanEditor
           showZoom
+          scaleGuessed={!confirmed && planIssues.length > recognized.length}
           projectId={id}
           underlayUrl={q.data.underlay_url}
           recognitionMarks={
@@ -128,6 +135,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
                   Предупреждения ({warnings}) проверил, всё верно
                 </label>
               ) : null}
+              <DownloadPlan projectId={id} save={saveAll} />
             </div>
           }
         />

@@ -3,7 +3,7 @@ import path from "node:path"
 
 import { describe, expect, it } from "vitest"
 
-import { apply, derived, pickPairs, resolve } from "./logic"
+import { apply, derived, isAnswered, pickPairs, resolve } from "./logic"
 import type { BriefConfig } from "./types"
 
 const PKG = path.resolve(__dirname, "../../../../packages/brief")
@@ -35,6 +35,15 @@ describe("JSONLogic", () => {
     expect(apply({ if: [false, 1, true, 2, 3] }, {})).toBe(2)
     expect(apply({ "!": [{ var: "a" }] }, { a: [] })).toBe(true)
   })
+})
+
+it("ребёнок без возраста: ответ о жильцах неполный", () => {
+  const q = cfg.blocks.flatMap((b) => b.questions).find((x) => x.id === "q_people")!
+  const adult = { role: "adult" }
+  expect(isAnswered(q, [adult])).toBe(true)
+  expect(isAnswered(q, [adult, { role: "child", age: null }])).toBe(false)
+  expect(isAnswered(q, [adult, { role: "child", age: 0 }])).toBe(true)
+  expect(isAnswered(q, [{ role: "child", age: 7 }])).toBe(false)
 })
 
 it("пары стилей: сначала с понравившимися", () => {

@@ -59,7 +59,7 @@
   color: #ffda98;
 }
 
-:global(body):has(.admin) :global(.toaster) {
+:global(body):has(.surface) :global(.toaster) {
   --popover: #412e23;
   --popover-foreground: #fff9f0;
   --border: #fff1df50;
