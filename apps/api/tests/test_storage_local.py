@@ -89,9 +89,10 @@ def test_plan_upload_in_local(local, client) -> None:
     pid = new_project(client)
     up = _upload_url(client, pid)
     assert up["url"] == f"{API}/files/upload" and up["fields"]["key"] == up["file_key"]
-    r = _post(client, up, _pdf(2))
+    pdf = _pdf(2)  # один раз: случайный ID внутри PDF меняет длину файла на байт
+    r = _post(client, up, pdf)
     assert r.status_code == 204, r.text
-    assert storage.head_size(up["file_key"]) == len(_pdf(2))
+    assert storage.head_size(up["file_key"]) == len(pdf)
     r = client.post(f"{API}/projects/{pid}/plan/commit", json={"file_key": up["file_key"]})
     assert r.status_code == 200, r.text
     assert len(r.json()["pages"]) == 2
