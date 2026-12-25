@@ -50,3 +50,75 @@ test("без ?b= ответ на последний вопрос не перек
   await expect(page.getByText("Сохранено")).toBeVisible()
   await expect(title).toHaveText(before!)
 })
+
+const savedNotes = async (page: import("@playwright/test").Page, projectId: string) => {
+  const r = await page.request.get(`/api/v1/projects/${projectId}/brief`, { headers: H })
+  return JSON.stringify((await r.json()).answers)
+}
+
+test("связь пропала: ответ не теряется, уходит сам, когда она вернулась", async ({ page }) => {
+  const { projectId } = await signUpWithProject(page)
+  await confirmTemplatePlan(page, projectId)
+  await completeBrief(page, projectId)
+  await page.goto(`/app/p/${projectId}/brief?b=last`)
+  let offline = true
+  await page.route(`**/projects/${projectId}/brief`, (r) =>
+    offline && r.request().method() === "PATCH" ? r.abort() : r.fallback(),
+  )
+  await page.getByRole("textbox").last().fill("Нужен стол у окна")
+  await expect(page.getByText("Нет связи. Ответы целы")).toBeVisible()
+  await page.getByRole("button", { name: "Готово" }).click()
+  await expect(page.getByText("Ответы целы на этом устройстве")).toBeVisible()
+  await expect(page).toHaveURL(/\/brief/)
+  offline = false
+  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible({ timeout: 10_000 })
+  expect(await savedNotes(page, projectId)).toContain("Нужен стол у окна")
+})
+
+test("вкладку закрыли без связи: ответ возвращается при следующем входе", async ({ page }) => {
+  const { projectId } = await signUpWithProject(page)
+  await confirmTemplatePlan(page, projectId)
+  await completeBrief(page, projectId)
+  await page.goto(`/app/p/${projectId}/brief?b=last`)
+  const url = `**/projects/${projectId}/brief`
+  await page.route(url, (r) => (r.request().method() === "PATCH" ? r.abort() : r.fallback()))
+  await page.getByRole("textbox").last().fill("Нужен стол у окна")
+  await expect(page.getByText("Нет связи. Ответы целы")).toBeVisible()
+  await page.goto("about:blank")
+  expect(await savedNotes(page, projectId)).not.toContain("Нужен стол у окна")
+  await page.unroute(url)
+  await page.goto(`/app/p/${projectId}/brief?b=last`)
+  await expect(page.getByRole("textbox").last()).toHaveValue("Нужен стол у окна")
+  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible()
+  expect(await savedNotes(page, projectId)).toContain("Нужен стол у окна")
+  expect(
+    await page.evaluate((id) => localStorage.getItem(`gaudi:brief:${id}`), projectId),
+  ).toBeNull()
+})
+
+test("один непринятый ответ не держит остальные", async ({ page }) => {
+  const { projectId } = await signUpWithProject(page)
+  await confirmTemplatePlan(page, projectId)
+  await completeBrief(page, projectId)
+  // ответ, который сервер не примет, лежит в очереди с прошлого раза вместе с хорошим
+  await page.goto(`/app/p/${projectId}`)
+  await page.evaluate(
+    (id) =>
+      localStorage.setItem(
+        `gaudi:brief:${id}`,
+        JSON.stringify({
+          at: Date.now(),
+          answers: { q_finish_state: "нет такого", q_gone: "x", q_horizon: null },
+        }),
+      ),
+    projectId,
+  )
+  await page.goto(`/app/p/${projectId}/brief?b=last`)
+  await expect(page.getByText("Не сохранилось")).toBeVisible()
+  expect(await savedNotes(page, projectId)).not.toContain("q_horizon")
+  await page.getByRole("button", { name: "Готово" }).click()
+  await expect(page.getByText("Один ответ не подошёл")).toBeVisible()
+  const question = page.locator('[data-question="q_finish_state"]')
+  await question.getByRole("radio").first().click()
+  await expect(page.getByText("Сохранено", { exact: true })).toBeVisible()
+})

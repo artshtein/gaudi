@@ -43,7 +43,7 @@ export function BriefScreen({
 }) {
   const router = useRouter()
   const search = useSearchParams()
-  const { answers, set, flush, status } = useAnswers(projectId, initial)
+  const { answers, set, flush, status, rejected, refusedNow } = useAnswers(projectId, initial)
   const complete = useCompleteBrief(projectId)
   const [showErrors, setShowErrors] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -99,6 +99,20 @@ export function BriefScreen({
     track("brief_block_done", { block: current, seconds }, projectId)
   }
 
+  // непринятый ответ показываем там, где он стоит; обрыв связи дальше идти не мешает
+  const rejectedBlock = (ids: string[]) =>
+    blocks.find((b) => b.questions.some((q) => ids.includes(q.id)))?.id
+  const notSaved = () => {
+    const at = rejectedBlock(refusedNow())
+    if (at && at !== current) void go(at)
+    toast.error(
+      at
+        ? "Один ответ не подошёл. Исправьте его, и мы всё сохраним"
+        : "Нет связи с сервером. Ответы целы на этом устройстве, отправим их, когда связь появится",
+      { id: "brief-save" },
+    )
+  }
+
   const go = async (to: string) => {
     void flush()
     setShowErrors(false)
@@ -121,7 +135,7 @@ export function BriefScreen({
     await uploadsSettled()
     const ok = await flush()
     setFinishing(false)
-    if (!ok) return toast.error("Не получилось сохранить ответы. Проверьте интернет")
+    if (!ok) return notSaved()
     complete.mutate(undefined, {
       onSuccess: (r) => {
         blockDone()
@@ -146,7 +160,7 @@ export function BriefScreen({
     if (await flush()) {
       if (href === "/app") track("brief_abandoned", { block: current }, projectId)
       router.push(href)
-    } else toast.error("Не получилось сохранить ответы. Проверьте их и попробуйте ещё раз")
+    } else notSaved()
   }
 
   return (
@@ -184,14 +198,16 @@ export function BriefScreen({
           >
             Сохранить и выйти
           </button>
-          <span role="status">
+          <span role="status" data-problem={status === "offline" || status === "error"}>
             {status === "saving"
               ? "Сохраняем…"
-              : status === "error"
-                ? "Не сохранилось"
-                : status === "saved"
-                  ? "Сохранено"
-                  : ""}
+              : status === "offline"
+                ? "Нет связи. Ответы целы, отправим их позже"
+                : status === "error"
+                  ? "Не сохранилось"
+                  : status === "saved"
+                    ? "Сохранено"
+                    : ""}
           </span>
         </div>
       </div>
@@ -227,7 +243,10 @@ export function BriefScreen({
                 ctx={ctx}
                 value={answers[q.id]}
                 onChange={(v) => set(q.id, v)}
-                error={showErrors && missing.includes(q) ? "Ответьте на этот вопрос" : undefined}
+                error={
+                  rejected[q.id] ??
+                  (showErrors && missing.includes(q) ? "Ответьте на этот вопрос" : undefined)
+                }
               />
             </div>
           ))

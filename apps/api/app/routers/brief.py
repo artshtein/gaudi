@@ -88,12 +88,14 @@ def patch_brief(
     styles = {s["id"] for s in cfg["styles"]}
     for qid, v in body.answers.items():
         if qid not in qmap:
-            raise ApiError(422, "unknown_question", f"Нет такого вопроса: {qid}")
+            raise ApiError(
+                422, "unknown_question", f"Нет такого вопроса: {qid}", {"question_id": qid}
+            )
         if v is not None:
             try:
                 check_answer(qmap[qid], v, styles)
             except AnswerError as e:
-                raise ApiError(422, "invalid_answer", str(e)) from e
+                raise ApiError(422, "invalid_answer", str(e), {"question_id": qid}) from e
 
     row = brief_answers(db, p.id)
     merged = dict(row.answers or {}) if row else {}
@@ -103,7 +105,7 @@ def patch_brief(
             try:
                 kept = photos.merge_tags(merged.get(qid), v or [], photos.prefix(p.id))
             except AnswerError as e:
-                raise ApiError(422, "invalid_answer", str(e)) from e
+                raise ApiError(422, "invalid_answer", str(e), {"question_id": qid}) from e
             if kept:
                 merged[qid] = kept
         elif v is None:
