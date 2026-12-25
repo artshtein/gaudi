@@ -40,12 +40,16 @@ class LlmClient:
         store: LlmStore | None = None,
         transport: httpx.BaseTransport | None = None,
         fixtures_dir: Path | None = None,
+        deadline_s: float | None = None,
     ) -> None:
         self.s = settings or get_settings()
         self.store = store
         self.transport = transport
         self.fixtures = fixtures_dir or FIXTURES
         self.used_tokens = 0
+        # общий срок одного вопроса с повтором: DeepSeek, пока думает, шлёт пустые строки, и
+        # таймаут чтения сам по себе не срабатывает
+        self.deadline_s = deadline_s
         self.calls = 0
 
     @property
@@ -90,9 +94,12 @@ class LlmClient:
             "max_tokens": self.s.llm_max_output_tokens,
         }
         content, tokens, result, t0 = "", 0, None, time.monotonic()
+        until = t0 + self.deadline_s if self.deadline_s is not None else None
         for _attempt in range(2):
+            if until is not None and time.monotonic() >= until:
+                break
             try:
-                content, used = self._post(body)
+                content, used = self._post(body, until)
             except (httpx.HTTPError, KeyError, ValueError) as e:
                 log.warning("llm %s: %s", task, e)
                 continue
@@ -121,16 +128,24 @@ class LlmClient:
             )
         return result
 
-    def _post(self, body: dict[str, Any]) -> tuple[str, int]:
+    def _post(self, body: dict[str, Any], until: float | None = None) -> tuple[str, int]:
+        timeout: float = self.s.llm_timeout_s
+        if until is not None:
+            timeout = min(timeout, max(until - time.monotonic(), 0.1))
         with httpx.Client(
             base_url=self.s.deepseek_base_url,
-            timeout=self.s.llm_timeout_s,
+            timeout=timeout,
             transport=self.transport,
             headers={"Authorization": f"Bearer {self.s.deepseek_api_key or ''}"},
         ) as http:
-            r = http.post("/chat/completions", json=body)
-            r.raise_for_status()
-            data = r.json()
+            with http.stream("POST", "/chat/completions", json=body) as r:
+                r.raise_for_status()
+                raw = b""
+                for chunk in r.iter_bytes():
+                    raw += chunk
+                    if until is not None and time.monotonic() >= until:
+                        raise httpx.ReadTimeout("вышел срок ответа", request=r.request)
+            data = json.loads(raw)
         return data["choices"][0]["message"]["content"], int(data["usage"]["total_tokens"])
 
 

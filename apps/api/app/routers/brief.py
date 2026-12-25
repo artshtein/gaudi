@@ -18,6 +18,7 @@ from app.domain.brief.validate import AnswerError, check_answer
 from app.domain.project_status import ProjectStatus as S
 from app.domain.project_status import step_for
 from app.schemas import BriefCompleteOut, BriefPatch, BriefStateOut, ErrorResponse
+from app.services import notes
 from app.services.projects import (
     brief_answers,
     brief_changed,
@@ -150,6 +151,7 @@ def complete_brief(project_id: uuid.UUID, user: CurrentUser, db: DB) -> BriefCom
             "Ответьте на обязательные вопросы",
             {"required_missing": pr["required_missing"]},
         )
+    profile = normalize(answers, plan)
     now = datetime.now(UTC)
     row.completed_at = now
     prev = latest_profile(db, p.id)
@@ -158,9 +160,10 @@ def complete_brief(project_id: uuid.UUID, user: CurrentUser, db: DB) -> BriefCom
             project_id=p.id,
             version=(prev.version + 1) if prev else 1,
             apartment_version=apt_version,
-            profile=normalize(answers, plan),
+            profile=profile,
             # решения конфликтов переносим: если конфликт остался, выбор клиента сохранится
             resolutions=dict(prev.resolutions or {}) if prev else {},
+            notes=notes.carry(prev, profile),
         )
     )
     if idx(p.status) >= idx(S.plan_confirmed):

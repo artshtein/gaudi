@@ -1,9 +1,18 @@
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+)
+
+from app.domain.brief.notes import MAX_ITEMS, MAX_LENGTH
 
 City = Literal["moscow", "spb", "other"]
 
@@ -278,11 +287,28 @@ class TzSection(BaseModel):
     items: list[str]
 
 
+class TzNotes(BaseModel):
+    """Как мы поняли «Что мы упустили». pending: разбор можно запросить, running: он уже идёт,
+    parsed: пункты готовы, source: показываем слова клиента, none: клиент ничего не написал."""
+
+    status: Literal["none", "pending", "running", "parsed", "source"]
+    text: str
+    items: list[str]
+
+
+NoteItem = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_LENGTH)]
+
+
+class TzNotesIn(BaseModel):
+    items: list[NoteItem] = Field(max_length=MAX_ITEMS)
+
+
 class TzOut(BaseModel):
     profile_version: int
     conflicts: list[ConflictOut]
     sections: list[TzSection]
     tz_text: str
+    notes: TzNotes
     confirmed: bool
     unresolved: list[str]
 
@@ -568,7 +594,7 @@ class AdminPhotoOut(BaseModel):
 class AdminBriefItem(BaseModel):
     question: str
     answer: str
-    photos: list[AdminPhotoOut] = []
+    photos: list[AdminPhotoOut]  # только у вопросов типа photos, у остальных пусто
 
 
 class AdminBriefBlock(BaseModel):

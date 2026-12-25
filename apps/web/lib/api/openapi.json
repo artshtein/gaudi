@@ -2834,6 +2834,176 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/tz/notes/parse": {
+      "post": {
+        "tags": [
+          "tz"
+        ],
+        "summary": "Parse Notes",
+        "description": "Разбирает «Что мы упустили» в пункты. Экран ТЗ зовёт отдельно и показывает ТЗ, не дожидаясь\nответа. Повторный вызов с тем же текстом модель не трогает.",
+        "operationId": "parse_notes",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TzOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/tz/notes": {
+      "put": {
+        "tags": [
+          "tz"
+        ],
+        "summary": "Save Notes",
+        "description": "Правка пунктов клиентом. Сбрасывает подтверждение ТЗ, как любая правка анкеты.",
+        "operationId": "save_notes",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TzNotesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TzOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/tz/resolve": {
       "post": {
         "tags": [
@@ -6335,14 +6505,14 @@
               "$ref": "#/components/schemas/AdminPhotoOut"
             },
             "type": "array",
-            "title": "Photos",
-            "default": []
+            "title": "Photos"
           }
         },
         "type": "object",
         "required": [
           "question",
-          "answer"
+          "answer",
+          "photos"
         ],
         "title": "AdminBriefItem"
       },
@@ -10017,6 +10187,58 @@
         ],
         "title": "TemplateWorkspaceOut"
       },
+      "TzNotes": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "pending",
+              "running",
+              "parsed",
+              "source"
+            ],
+            "title": "Status"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "text",
+          "items"
+        ],
+        "title": "TzNotes",
+        "description": "Как мы поняли «Что мы упустили». pending: разбор можно запросить, running: он уже идёт,\nparsed: пункты готовы, source: показываем слова клиента, none: клиент ничего не написал."
+      },
+      "TzNotesIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "TzNotesIn"
+      },
       "TzOut": {
         "properties": {
           "profile_version": {
@@ -10041,6 +10263,9 @@
             "type": "string",
             "title": "Tz Text"
           },
+          "notes": {
+            "$ref": "#/components/schemas/TzNotes"
+          },
           "confirmed": {
             "type": "boolean",
             "title": "Confirmed"
@@ -10059,6 +10284,7 @@
           "conflicts",
           "sections",
           "tz_text",
+          "notes",
           "confirmed",
           "unresolved"
         ],

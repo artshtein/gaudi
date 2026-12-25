@@ -11,9 +11,10 @@ import { cn } from "@/lib/utils"
 import { AUTO, pickPairs, visibleOptions, visibleRows, type Derived } from "../logic"
 import type { BriefConfig, Option, Person, Question } from "../types"
 import { Choice } from "./choice"
+import { Photos } from "./photos"
 import s from "./question.module.css"
 
-type Props = {
+export type Props = {
   q: Question
   value: unknown
   onChange: (v: unknown) => void
@@ -309,13 +310,14 @@ const RENDER = {
   rooms: Rooms,
   pairs: Pairs,
   text: Text,
+  photos: Photos,
 }
 
 export function QuestionView(props: Props) {
   const { q, value, onChange, error } = props
   const R = RENDER[q.type]
   const hasAutoOption = (q.options ?? []).some((o) => o.id === AUTO)
-  const canAuto = !q.required && !hasAutoOption && q.type !== "text" && q.type !== "people"
+  const canAuto = !q.required && !hasAutoOption && !["text", "people", "photos"].includes(q.type)
   return (
     <fieldset className={s.question} data-question={q.id}>
       <legend id={`${q.id}-t`} className={s.title}>

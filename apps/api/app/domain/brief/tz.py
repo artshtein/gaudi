@@ -71,6 +71,13 @@ def _references(L: Labels, refs: list[dict[str, Any]]) -> str:
     return f"Свои картинки: {len(refs)}" + (f". Нравится: {', '.join(tags)}" if tags else "")
 
 
+def _notes(notes: dict[str, Any]) -> list[str]:
+    """Пункты, которые мы поняли из текста клиента, и сам текст: он остаётся источником."""
+    text = (notes.get("free_text") or "").strip()
+    items = notes.get("free_text_structured") or []
+    return [*items, f"Вашими словами: {text}"] if items else [text]
+
+
 def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Section]:
     L = Labels()
     p = profile
@@ -402,7 +409,7 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
         ],
     )
 
-    sec("notes", "Особые пожелания", "b16_final", [p["notes"]["free_text"] or ""])
+    sec("notes", "Особые пожелания", "b16_final", _notes(p["notes"]))
     sec(
         "decisions",
         "Решения по ограничениям квартиры",

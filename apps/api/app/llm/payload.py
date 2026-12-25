@@ -25,10 +25,12 @@ def scrub_tree(value: Any) -> Any:
 
 
 def _profile(effective: dict[str, Any]) -> dict[str, Any]:
-    """Профиль без картинок клиента: ни файлы, ни их ключи во внешнюю LLM не уходят."""
+    """Профиль без картинок клиента и его свободного текста. Картинки во внешнюю LLM не уходят, а
+    текст уходит только через mask() в services/notes.py: в нём бывают имена и адреса."""
     out = scrub_tree(effective)
     if isinstance(out.get("style"), dict):
         out["style"].pop("references", None)
+    out.pop("notes", None)
     return out
 
 
@@ -41,7 +43,9 @@ def llm_payload(package: dict[str, Any]) -> dict[str, Any]:
     return {
         "apartment": model,
         "profile": _profile(package["brief_profile"]["effective"]),
-        "tz_sections": scrub_tree(package.get("tz_sections", [])),
+        "tz_sections": scrub_tree(
+            [s for s in package.get("tz_sections", []) if s.get("id") != "notes"]
+        ),
         "concept": {k: concept[k] for k in CONCEPT_FIELDS if k in concept},
         "city": (package.get("client") or {}).get("city"),
     }

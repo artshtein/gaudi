@@ -512,6 +512,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/tz/notes/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parse Notes
+         * @description Разбирает «Что мы упустили» в пункты. Экран ТЗ зовёт отдельно и показывает ТЗ, не дожидаясь
+         *     ответа. Повторный вызов с тем же текстом модель не трогает.
+         */
+        post: operations["parse_notes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/tz/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Notes
+         * @description Правка пунктов клиентом. Сбрасывает подтверждение ТЗ, как любая правка анкеты.
+         */
+        put: operations["save_notes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/tz/resolve": {
         parameters: {
             query?: never;
@@ -1231,11 +1272,8 @@ export interface components {
             question: string;
             /** Answer */
             answer: string;
-            /**
-             * Photos
-             * @default []
-             */
-            photos?: components["schemas"]["AdminPhotoOut"][];
+            /** Photos */
+            photos: components["schemas"]["AdminPhotoOut"][];
         };
         /** AdminBriefOut */
         AdminBriefOut: {
@@ -2638,6 +2676,27 @@ export interface components {
              */
             project_id: string;
         };
+        /**
+         * TzNotes
+         * @description Как мы поняли «Что мы упустили». pending: разбор можно запросить, running: он уже идёт,
+         *     parsed: пункты готовы, source: показываем слова клиента, none: клиент ничего не написал.
+         */
+        TzNotes: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "pending" | "running" | "parsed" | "source";
+            /** Text */
+            text: string;
+            /** Items */
+            items: string[];
+        };
+        /** TzNotesIn */
+        TzNotesIn: {
+            /** Items */
+            items: string[];
+        };
         /** TzOut */
         TzOut: {
             /** Profile Version */
@@ -2648,6 +2707,7 @@ export interface components {
             sections: components["schemas"]["TzSection"][];
             /** Tz Text */
             tz_text: string;
+            notes: components["schemas"]["TzNotes"];
             /** Confirmed */
             confirmed: boolean;
             /** Unresolved */
@@ -4532,6 +4592,112 @@ export interface operations {
             };
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TzOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    parse_notes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TzOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_notes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TzNotesIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -224,6 +224,8 @@ class BriefProfile(Base):
     resolutions: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     tz: Mapped[list[Any]] = mapped_column(JSONType, default=list)
     tz_text: Mapped[str] = mapped_column(Text, default="")
+    # разбор «Что мы упустили» (services/notes.py): хеш текста, статус, пункты, токены проекта
+    notes: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
