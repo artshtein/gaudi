@@ -8,12 +8,15 @@ from PIL import Image, ImageOps
 
 pi_heif.register_heif_opener()  # фото с айфона (HEIC) открываются как обычные картинки
 
-PHOTOS = {"image/png", "image/jpeg", "image/webp", "image/heic"}  # референсы клиента
-ALLOWED = {"application/pdf", *PHOTOS}  # план
-HEIC_BRANDS = (b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"heif")
+ALLOWED = {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/heic"}
 THUMB_PX = 480
 UNDERLAY_PX = 2400
+PHOTOS = {"image/png", "image/jpeg", "image/webp", "image/heic"}  # референсы клиента
 PHOTO_PX = 2000
+# HEIC читается в память целиком. Полный кадр айфона это 8064×6048 (48,8 Мп), у Samsung 49,9 Мп:
+# предел 40 Мп отказал бы обычным снимкам
+HEIC_MAX_PIXELS = 50_000_000
+HEIC_BRANDS = (b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"heif")
 PHOTO_MAX_PIXELS = 120_000_000  # снимок 108 Мп проходит, картинка-бомба нет
 
 
@@ -59,35 +62,56 @@ def _on_white(img: Image.Image) -> Image.Image:
     return img.convert("RGB")
 
 
-def _bare(img: Image.Image) -> Image.Image:
-    """Только пиксели: Pillow часть метаданных (EXIF, комментарии) сохраняет сам."""
+def open_heic(data: bytes) -> bytes:
+    """HEIC становится JPEG без метаданных, остальные файлы возвращаются как есть. Дальше картинка
+    идёт обычным путём, а распакованный кадр в 48 Мп живёт в памяти один раз. Поворот применяет
+    сам декодер. Размер проверяется по заголовку, до распаковки."""
+    if sniff(data) != "image/heic":
+        return data
+    with Image.open(io.BytesIO(data)) as img:
+        if img.width * img.height > HEIC_MAX_PIXELS:
+            raise ValueError("слишком большой HEIC")
+        rgb = img if img.mode == "RGB" else _on_white(img)
+        rgb.info.clear()
+        buf = io.BytesIO()
+        rgb.save(buf, format="JPEG", quality=95, exif=b"")
+        return buf.getvalue()
+
+
+def without_metadata(data: bytes) -> tuple[bytes, str]:
+    """Полноразмерная копия фото плана и её тип: повёрнута по EXIF, самого EXIF нет, потому что
+    геометка на фото плана это адрес клиента. PNG остаётся PNG, остальное становится JPEG."""
+    src = Image.open(io.BytesIO(data))
+    img = _on_white(ImageOps.exif_transpose(src))
     clean = Image.new("RGB", img.size)
     clean.paste(img)
-    return clean
-
-
-def _jpeg(img: Image.Image, quality: int) -> bytes:
     buf = io.BytesIO()
-    _bare(img).save(buf, format="JPEG", quality=quality, optimize=True)
-    return buf.getvalue()
+    if src.format == "PNG":
+        clean.save(buf, format="PNG")
+        return buf.getvalue(), "image/png"
+    clean.save(buf, format="JPEG", quality=92)
+    return buf.getvalue(), "image/jpeg"
 
 
-def plan_photo(data: bytes, max_px: int) -> tuple[bytes, bytes]:
-    """Подложка PNG и полноразмерный JPEG на замену исходнику: оба повёрнуты по EXIF и без
-    метаданных. На фото плана с телефона геометка это адрес клиента."""
-    img = _on_white(ImageOps.exif_transpose(Image.open(io.BytesIO(data))))
-    full = _jpeg(img, 92)
+def image_to_png(data: bytes, max_px: int) -> bytes:
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+    img = _on_white(img)
     img.thumbnail((max_px, max_px))
-    return _png(_bare(img)), full
+    return _png(img)
 
 
 def photo_to_jpeg(data: bytes) -> bytes:
     """Картинка клиента без метаданных: поворот из EXIF применяется к пикселям, а сам EXIF
-    с геометкой, XMP и комментарии не переносятся."""
+    с геометкой, XMP и комментарии не переносятся. Пиксели копируются в новое изображение,
+    потому что Pillow часть метаданных сохраняет сам."""
     src = Image.open(io.BytesIO(data))
     if src.width * src.height > PHOTO_MAX_PIXELS:
         raise ValueError("слишком большая картинка")
     src.draft("RGB", (PHOTO_PX, PHOTO_PX))  # JPEG сразу читается уменьшенным, память цела
     img = _on_white(ImageOps.exif_transpose(src))
     img.thumbnail((PHOTO_PX, PHOTO_PX))
-    return _jpeg(img, 88)
+    clean = Image.new("RGB", img.size)
+    clean.paste(img)
+    buf = io.BytesIO()
+    clean.save(buf, format="JPEG", quality=88, optimize=True)
+    return buf.getvalue()

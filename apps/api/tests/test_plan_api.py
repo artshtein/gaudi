@@ -179,7 +179,7 @@ def test_stranger_cannot_touch_plan(make_client):
             assert method == "put"
 
 
-@pytest.mark.parametrize("fmt", ["JPEG", "HEIC"])
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "HEIC"])
 def test_phone_photo_is_turned_and_loses_geotag(client, s3, fmt):
     """Фото плана с телефона: подложка повёрнута, в хранилище не остаётся EXIF с координатами."""
     from tests.test_brief_photos import picture
@@ -205,3 +205,21 @@ def test_phone_photo_is_turned_and_loses_geotag(client, s3, fmt):
     # повтор запроса не ломается о заменённый исходник
     r = client.post(f"{API}/projects/{pid}/plan/commit", json={"file_key": up["file_key"]})
     assert r.status_code == 200
+
+
+def test_heic_pixel_limit():
+    """Полный кадр айфона 48 Мп проходит, кадр больше предела отклоняется до распаковки."""
+    import pillow_heif
+
+    from app.domain import files
+
+    def heic(size) -> bytes:
+        buf = io.BytesIO()
+        pillow_heif.from_pillow(Image.new("RGB", size, "white")).save(buf, quality=10)
+        return buf.getvalue()
+
+    iphone = heic((8064, 6048))
+    small = files.photo_to_jpeg(files.open_heic(iphone))
+    assert Image.open(io.BytesIO(small)).size == (2000, 1500)
+    with pytest.raises(ValueError):
+        files.open_heic(heic((8064, 6400)))

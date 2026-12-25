@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { errorMessage } from "@/lib/http"
 import { cn } from "@/lib/utils"
 
-import { deletePhoto, mergeTags, PHOTO_TYPES, photoUrl, uploadPhoto } from "../model/photos"
+import { deletePhoto, mergeTags, PHOTO_ACCEPT, photoUrl, uploadPhoto } from "../model/photos"
 import type { Photo } from "../types"
 import s from "./photos.module.css"
 import type { Props } from "./question"
@@ -144,7 +144,7 @@ export function Photos({ q, value, onChange }: Props) {
             ref={add}
             type="file"
             multiple
-            accept={PHOTO_TYPES.join(",")}
+            accept={PHOTO_ACCEPT}
             className="sr-only"
             disabled={full || !!busy}
             onChange={(e) => {

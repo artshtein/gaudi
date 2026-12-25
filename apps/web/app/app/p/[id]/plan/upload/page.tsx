@@ -13,7 +13,7 @@ import project from "../../../../new/project.module.css"
 import frame from "../choice.module.css"
 import s from "./upload.module.css"
 
-const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic,application/pdf,image/*"
+const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*"
 
 function PlanDrawing() {
   return (
@@ -201,7 +201,7 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
             <span className={s.prompt}>{drag ? "Отпустите файл" : "Перетащите файл сюда"}</span>
             <span className={`${project.submit} ${s.select}`}>Выбрать файл</span>
             <span className={s.hint} id="formats">
-              PDF, JPG, PNG или WEBP до 25 МБ
+              PDF, JPG, PNG, WEBP или HEIC до 25 МБ
             </span>
             <input
               type="file"

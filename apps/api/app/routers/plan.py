@@ -119,10 +119,10 @@ def _prepare_upload(db: DB, p: Project, key: str, page: int | None) -> PlanSourc
                 _set_pdf_page(src, data, page or 0)
         else:
             uk = f"{key}-underlay.png"
-            underlay, clean = files.plan_photo(data, files.UNDERLAY_PX)
-            storage.put_bytes(uk, underlay, "image/png")
+            data = files.open_heic(data)
+            storage.put_bytes(uk, files.image_to_png(data, files.UNDERLAY_PX), "image/png")
             # исходник заменяем копией без EXIF: в нём координаты квартиры
-            storage.put_bytes(key, clean, "image/jpeg")
+            storage.put_bytes(key, *files.without_metadata(data))
             src.underlay_key = uk
             src.pages = 1
             src.chosen_page = 0

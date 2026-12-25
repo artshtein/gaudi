@@ -85,7 +85,7 @@ def _clean_copy(raw: str) -> bytes:
         data = storage.get_bytes(raw)
         if files.sniff(data) not in files.PHOTOS:
             raise ApiError(400, "file_type", f"Это не картинка. {WRONG_TYPE}")
-        return files.photo_to_jpeg(data)
+        return files.photo_to_jpeg(files.open_heic(data))
     except ApiError:
         raise
     except Exception as e:  # битый файл
