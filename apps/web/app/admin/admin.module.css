@@ -819,7 +819,11 @@
 }
 .layouts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 28px;
+}
+.layouts fieldset {
+  min-width: 0;
 }
 .layouts legend {
   margin-bottom: 10px;

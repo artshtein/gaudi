@@ -59,6 +59,11 @@ test("дизайнер выбирает расстановку комнаты и
   await page.keyboard.press("Space")
   await expect(apply).toBeEnabled()
   await shot(page, "admin-layouts", testInfo.project.name)
+  await page.setViewportSize({ width: 375, height: 812 })
+  const extra = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(extra, "панель шире экрана телефона").toBeLessThanOrEqual(0)
   await apply.click()
   await expect(page.getByText("Генерация идёт")).toBeVisible()
   // новая комната выбрана, закреплённая раньше не сброшена
