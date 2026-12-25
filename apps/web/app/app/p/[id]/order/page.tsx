@@ -11,6 +11,7 @@ import { Collage, conceptSlides, Gallery, Photo } from "@/features/concepts/comp
 import gallery from "@/features/concepts/components/concepts.module.css"
 import { useFinish, useOrder } from "@/features/order/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
+import { firstSentences } from "@/lib/sentences"
 
 import s from "./order.module.css"
 
@@ -67,10 +68,7 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
   const current = slides[shown]
   const status = ready ? "Готов" : cancelled ? "Отменён" : "В работе"
   const description = summary?.concept.description ?? ""
-  const intro = description
-    .split(/(?<=[.!?])\s+/)
-    .slice(0, 2)
-    .join(" ")
+  const intro = firstSentences(description, 2)
   const Icon = ready ? Check : cancelled ? X : Clock3
   const title = ready ? "Проект готов" : cancelled ? "Заказ отменён" : "Команда готовит ваш проект"
   return (

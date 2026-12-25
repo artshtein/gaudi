@@ -8,9 +8,9 @@ test("вошедший клиент на странице входа сразу 
   await expect(page).toHaveURL(/\/app$/)
   await page.goto("/auth/register")
   await expect(page).toHaveURL(/\/app$/)
-  await page.goto(`/auth/login?next=/app/p/${projectId}/plan`)
+  await page.goto(`/auth/login?next=/app/p/${projectId}/plan`, { waitUntil: "commit" })
   await expect(page).toHaveURL(new RegExp(`/app/p/${projectId}/plan$`))
   // чужой адрес в next не открываем
-  await page.goto("/auth/login?next=https://example.com")
+  await page.goto("/auth/login?next=https://example.com", { waitUntil: "commit" })
   await expect(page).toHaveURL(/\/app$/)
 })

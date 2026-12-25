@@ -64,7 +64,7 @@ test("очередь планов: инженер возвращает план 
   await expect(op.page).toHaveURL(/\/admin\/plans$/)
   await expect(op.page.locator(`a[href*="project=${projectId}"]`)).toHaveCount(0)
 
-  await page.goto(`/app/p/${projectId}`)
+  await page.goto(`/app/p/${projectId}`, { waitUntil: "commit" })
   await expect(page).toHaveURL(/plan\/review/)
   await expect(page.getByRole("heading", { name: "Проверьте план" })).toBeVisible()
   await op.close()
