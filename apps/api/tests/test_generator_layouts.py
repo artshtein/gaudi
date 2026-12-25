@@ -60,6 +60,17 @@ def test_rooms_and_parts_named_as_on_sheets() -> None:
     assert labels.count("двуспальная кровать") == 1 and labels.count("тумба") == 2
 
 
+def test_two_kids_rooms_have_numbers() -> None:
+    """Две детские: в щите, ведомости розеток и на листах они различаются."""
+    ctx = make_context(build_case("demo-3k-68", "big_family_2k"), empty_design("case", 1, 1, ""))
+    furnished, _, _ = prepare(ctx, LlmClient(NO_LLM))
+    names = [r.name for r in renamed(ctx).rooms]
+    assert {"Детская 1", "Детская 2"} <= set(names) and len(set(names)) == len(names)
+    assert {p.room.name for p in furnished.plans.values()} == set(names)
+    groups = [g.name for g in ctx.design.electric.groups]
+    assert len(set(groups)) == len(groups)
+
+
 def test_regenerate_with_layout(client, make_client, s3) -> None:
     oid, op = _ordered(client, make_client)
     generation.run(str(_jobs(oid)[0].id))

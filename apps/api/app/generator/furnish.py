@@ -197,15 +197,17 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
     res.soft += option.notes
     labels = names()
     not_reviewed: list[str] = []
+    # дальше комнаты зовутся как на листах: гостиная могла стать спальней, детских может быть две
+    main = {
+        r.plan.room.id: zoning.LABEL.get(r.fns[0], r.fns[0]) for r in rooms if r.variants and r.fns
+    }
+    for rid, name in zoning.room_names(ctx.model.rooms, main).items():
+        if rid in plans:
+            plans[rid].room = plans[rid].room.model_copy(update={"name": name})
     for r in rooms:
         plan, its, variants = r.plan, r.items, r.variants
         if not variants:
             continue
-        # дальше комната зовётся по новой функции, как на листах: гостиная могла стать спальней
-        if r.fns and plan.room.type in zoning.HABITABLE:
-            plan.room = plan.room.model_copy(
-                update={"name": zoning.LABEL.get(r.fns[0], r.fns[0]).capitalize()}
-            )
         wanted = ctx.package.get("layout_picks", {}).get(plan.room.id)
         found = layouts.find(variants, wanted) if wanted else None
         if found is not None:  # выбор дизайнера главнее модели

@@ -97,11 +97,7 @@ def _review(text: str, room: dict[str, Any]) -> str:
 def _pairs(
     d: Any, plans: dict[str, RoomPlan], title: dict[str, str], by_name: dict[str, str]
 ) -> list[str]:
-    """Стыки покрытий: пары помещений без повторов (по id), одинаковые названия с номером."""
-    label, seen = {}, dict[str, int]()
-    for rid in plans:
-        seen[title[rid]] = seen.get(title[rid], 0) + 1
-        label[rid] = title[rid] if seen[title[rid]] == 1 else f"{title[rid]} ({seen[title[rid]]})"
+    """Стыки покрытий: пары помещений без повторов (по id)."""
     out: dict[frozenset[str], str] = {}
     for x in d.floors:
         if not x.threshold or x.room_id not in plans:
@@ -109,7 +105,7 @@ def _pairs(
         for other in re.findall(r"«([^»]+)»", x.threshold):
             oid = by_name.get(other, other)
             key = frozenset((x.room_id, oid))
-            out.setdefault(key, f"«{label[x.room_id]}» и «{label.get(oid, title.get(oid, other))}»")
+            out.setdefault(key, f"«{title[x.room_id]}» и «{title.get(oid, other)}»")
     return list(out.values())
 
 

@@ -5,6 +5,7 @@
 если два лучших близки, выбор делает DeepSeek из перечисленных вариантов.
 """
 
+from collections import Counter
 from dataclasses import dataclass, field
 from itertools import permutations
 from typing import Any
@@ -131,6 +132,21 @@ def _host(
         r for r in rooms if by_id[r].type in HABITABLE or by_id[r].type == "kitchen_living"
     ]
     return max(habitable or list(rooms), key=lambda r: by_id[r].area_m2 or 0)
+
+
+def room_names(rooms: list[Room], main: dict[str, str]) -> dict[str, str]:
+    """Имена помещений на листах и в замечаниях: по главной функции, одинаковые с номером.
+    Без номера электрик не отличит розетки двух детских."""
+    base = {
+        r.id: main[r.id].capitalize() if r.id in main and r.type in HABITABLE else r.name
+        for r in rooms
+    }
+    total, seen = Counter(base.values()), Counter[str]()
+    out = {}
+    for rid, name in base.items():
+        seen[name] += 1
+        out[rid] = f"{name} {seen[name]}" if total[name] > 1 else name
+    return out
 
 
 def options(ctx: Context, plans: dict[str, RoomPlan]) -> list[Option]:
