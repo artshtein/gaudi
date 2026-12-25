@@ -34,6 +34,7 @@ from app.generator.sheets import (
     zones,
 )
 from app.generator.sheets import electric as electric_sheets
+from app.generator.sheets import estimate as estimate_sheet
 from app.llm.client import LlmClient
 
 RENDERED = {
@@ -61,6 +62,7 @@ RENDERED = {
     "30",
     "31",
     "32",
+    "33",
 }  # какие листы из SPEC 14 генератор уже умеет
 
 
@@ -213,6 +215,10 @@ def generate(
         soft += site_checks.render(doc, ctx, meta(31, site_checks.TITLE))
     if "32" in numbers:
         soft += axonometry.render(doc, ctx, meta(32, axonometry.TITLE))
+    if "33" in numbers:
+        soft += estimate_sheet.render(doc, ctx, meta(33, estimate_sheet.TITLE))
+        if no_price := estimate_sheet.build(ctx).unpriced(ctx.profile):
+            design.designer_todo.append(f"смета: нет цены на {', '.join(no_price)}")
     doc.subset_fonts()
     page_count = doc.page_count
     pdf = doc.tobytes(garbage=3, deflate=True)

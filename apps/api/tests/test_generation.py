@@ -222,7 +222,7 @@ def test_wall_finish_and_elevation_sheets() -> None:
     numbers = [int(m.group(1)) for t in pages for m in [re.search(r"Лист (\d+) из", t)] if m]
     el_sheets = sorted({int(e.sheet) for e in r.design.elevations})
     tail = numbers[numbers.index(21) :]
-    assert tail == [21, 22, *el_sheets, 29, 30, 31, 32]
+    assert tail == [21, 22, *el_sheets, 29, 30, 31, 32, 33]
     assert el_sheets == list(range(23, 23 + len(el_sheets)))
     ctx = make_context(pkg, r.design)
     _, total = wall_rows(ctx)
@@ -321,16 +321,16 @@ def test_spec_sheet() -> None:
 
 
 def test_site_checks_sheet_and_full_set() -> None:
-    """Лист 31 с пунктами и пояснениями; все листы комплекта кроме 4 без перегородок, «из 32»."""
+    """Лист 31 с пунктами и пояснениями; все листы комплекта кроме 4 без перегородок, «из 33»."""
     r = generate(build_case("demo-2k-54", "family_2kids_cat"), LlmClient(NO_LLM))
     by = _pages_by_sheet(r.pdf)
     page = "".join(by[31].split())
     for c in r.design.site_checks:
         assert "".join(c.split(": ", 1)[1].split())[:40] in page
     assert "Почемутак" in page
-    expected = {1, 2, 3, *range(5, 23), 30, 29, 31, 32}
+    expected = {1, 2, 3, *range(5, 23), 30, 29, 31, 32, 33}
     assert expected <= set(by) and 4 not in by
-    assert all("из 32" in t for t in by.values())
+    assert all("из 33" in t for t in by.values())
 
 
 def test_collages_fallback_and_todo() -> None:
@@ -429,10 +429,10 @@ def test_backsplash_drawn_over_wall_paint() -> None:
 
 def test_axonometry_sheet() -> None:
     """Лист 32: два вида изометрией со стороны входа и с противоположной, подписи и
-    примечание о срезе; лист последний в комплекте, «из 32» на всех листах."""
+    примечание о срезе; за ним только смета, «из 33» на всех листах."""
     r = generate(build_case("demo-2k-54", "family_2kids_cat"), LlmClient(NO_LLM))
     by = _pages_by_sheet(r.pdf)
-    assert max(by) == 32
+    assert max(by) == 33
     page = " ".join(by[32].split())
     assert "Аксонометрия квартиры" in page
     assert "Вид со стороны входа" in page and "Вид с противоположной стороны" in page
