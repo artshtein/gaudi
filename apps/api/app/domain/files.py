@@ -2,13 +2,17 @@
 
 import io
 
+import pi_heif
 import pymupdf as fitz
 from PIL import Image, ImageOps
 
-ALLOWED = {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/heic"}
+pi_heif.register_heif_opener()  # фото с айфона (HEIC) открываются как обычные картинки
+
+PHOTOS = {"image/png", "image/jpeg", "image/webp", "image/heic"}  # референсы клиента
+ALLOWED = {"application/pdf", *PHOTOS}  # план
+HEIC_BRANDS = (b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"heif")
 THUMB_PX = 480
 UNDERLAY_PX = 2400
-PHOTOS = {"image/png", "image/jpeg", "image/webp"}  # референсы клиента
 PHOTO_PX = 2000
 PHOTO_MAX_PIXELS = 120_000_000  # снимок 108 Мп проходит, картинка-бомба нет
 
@@ -22,7 +26,7 @@ def sniff(data: bytes) -> str | None:
         return "image/jpeg"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
-    if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1", b"heif"):
+    if data[4:8] == b"ftyp" and data[8:12] in HEIC_BRANDS:
         return "image/heic"
     return None
 
@@ -55,25 +59,35 @@ def _on_white(img: Image.Image) -> Image.Image:
     return img.convert("RGB")
 
 
-def image_to_png(data: bytes, max_px: int) -> bytes:
-    img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
-    img = _on_white(img)
+def _bare(img: Image.Image) -> Image.Image:
+    """Только пиксели: Pillow часть метаданных (EXIF, комментарии) сохраняет сам."""
+    clean = Image.new("RGB", img.size)
+    clean.paste(img)
+    return clean
+
+
+def _jpeg(img: Image.Image, quality: int) -> bytes:
+    buf = io.BytesIO()
+    _bare(img).save(buf, format="JPEG", quality=quality, optimize=True)
+    return buf.getvalue()
+
+
+def plan_photo(data: bytes, max_px: int) -> tuple[bytes, bytes]:
+    """Подложка PNG и полноразмерный JPEG на замену исходнику: оба повёрнуты по EXIF и без
+    метаданных. На фото плана с телефона геометка это адрес клиента."""
+    img = _on_white(ImageOps.exif_transpose(Image.open(io.BytesIO(data))))
+    full = _jpeg(img, 92)
     img.thumbnail((max_px, max_px))
-    return _png(img)
+    return _png(_bare(img)), full
 
 
 def photo_to_jpeg(data: bytes) -> bytes:
     """Картинка клиента без метаданных: поворот из EXIF применяется к пикселям, а сам EXIF
-    с геометкой, XMP и комментарии не переносятся. Пиксели копируются в новое изображение,
-    потому что Pillow часть метаданных сохраняет сам."""
+    с геометкой, XMP и комментарии не переносятся."""
     src = Image.open(io.BytesIO(data))
     if src.width * src.height > PHOTO_MAX_PIXELS:
         raise ValueError("слишком большая картинка")
     src.draft("RGB", (PHOTO_PX, PHOTO_PX))  # JPEG сразу читается уменьшенным, память цела
     img = _on_white(ImageOps.exif_transpose(src))
     img.thumbnail((PHOTO_PX, PHOTO_PX))
-    clean = Image.new("RGB", img.size)
-    clean.paste(img)
-    buf = io.BytesIO()
-    clean.save(buf, format="JPEG", quality=88, optimize=True)
-    return buf.getvalue()
+    return _jpeg(img, 88)

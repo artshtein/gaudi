@@ -24,7 +24,7 @@ from app.services.projects import brief_answers, ensure_not_ordered
 
 router = APIRouter(prefix="/projects/{project_id}/brief/photos/{question_id}", tags=["brief"])
 log = logging.getLogger(__name__)
-WRONG_TYPE = "Подойдёт JPG, PNG или WEBP"
+WRONG_TYPE = "Подойдёт JPG, PNG, WEBP или HEIC"
 
 
 def _question(question_id: str) -> dict[str, Any]:
