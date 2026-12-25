@@ -118,6 +118,13 @@ export function useResetTemplateWorkspace(templateId: string) {
   })
 }
 
+const BUSY = ["queued", "generating"]
+
+/** Список заказов обновляется сам: часто, пока проект готовится, иначе ради новых заказов. */
+export function ordersPollMs(orders?: { status: string }[]): number {
+  return orders?.some((o) => BUSY.includes(o.status)) ? 5_000 : 30_000
+}
+
 export function useAdminOrders(status: string) {
   return useQuery({
     queryKey: ["admin", "orders", status],
@@ -125,6 +132,7 @@ export function useAdminOrders(status: string) {
       call(() =>
         api.GET("/api/v1/admin/orders", { params: { query: { status: status || undefined } } }),
       ),
+    refetchInterval: (q) => ordersPollMs(q.state.data),
   })
 }
 
@@ -185,7 +193,7 @@ export function useOrderDesign(orderId: string) {
       call(() => api.GET("/api/v1/admin/orders/{order_id}/design", orderPath(orderId))),
     // пока идёт генерация, статус обновляется сам
     refetchInterval: (q) =>
-      q.state.data && ["queued", "generating"].includes(q.state.data.order_status) ? 3000 : false,
+      q.state.data && BUSY.includes(q.state.data.order_status) ? 3000 : false,
   })
 }
 
