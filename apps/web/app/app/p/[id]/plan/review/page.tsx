@@ -14,6 +14,7 @@ import { useEditor } from "@/features/editor/model/store"
 import { usePlan } from "@/features/plan/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
 
+import { DownloadPlan } from "./download-plan"
 import s from "./review.module.css"
 
 export default function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
@@ -57,10 +58,13 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const confirmed = status === "confirmed"
   const blocked = !confirmed && (errors > 0 || (warnings > 0 && !ackWarnings))
   const busy = leaving || confirm.isPending
-  const onLeave = async (direction: "back" | "confirm") => {
+  const saveAll = async () => {
     let ok = await save()
     if (ok && useEditor.getState().dirty) ok = await save() // правили во время сохранения
-    if (!ok || useEditor.getState().dirty) {
+    return ok && !useEditor.getState().dirty
+  }
+  const onLeave = async (direction: "back" | "confirm") => {
+    if (!(await saveAll())) {
       toast.error("Не получилось сохранить план. Попробуйте ещё раз")
       return
     }
@@ -128,6 +132,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
                   Предупреждения ({warnings}) проверил, всё верно
                 </label>
               ) : null}
+              <DownloadPlan projectId={id} save={saveAll} />
             </div>
           }
         />
