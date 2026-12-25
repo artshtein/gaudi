@@ -126,6 +126,27 @@ def _mask(monkeypatch, p):
     return raster.wall_mask(Image.new("L", p.shape[:0:-1], 255), MM_PER_PX)
 
 
+def test_hole_in_flat_fill_closed(model_on, monkeypatch):
+    """Дыра модели в сплошной заливке стены закрывается, серый радиатор рядом нет."""
+    p = _probs((400, 400), walls=[(50, 170, 50, 90), (240, 350, 50, 90)])
+    a = np.full((400, 400), 255, np.uint8)
+    a[50:350, 50:90] = 110  # стена 3000×400 мм, модель потеряла 700 мм
+    a[180:230, 100:120] = 190  # радиатор
+    monkeypatch.setattr(raster, "seg_probs", lambda img: p)
+    m = raster.wall_mask(Image.fromarray(a), MM_PER_PX)
+    assert m[50:350, 50:90].all() and not m[180:230, 100:120].any()
+
+
+def test_mostly_rejected_fill_stays_out(model_on, monkeypatch):
+    """Заливку, которую модель в основном не считает стеной (шахта), целиком не берём."""
+    p = _probs((400, 400), walls=[(50, 350, 50, 80), (50, 100, 200, 300)])
+    a = np.full((400, 400), 255, np.uint8)
+    a[50:350, 50:80] = 110
+    a[50:250, 200:300] = 60
+    monkeypatch.setattr(raster, "seg_probs", lambda img: p)
+    assert not raster.wall_mask(Image.fromarray(a), MM_PER_PX)[150:250, 200:300].any()
+
+
 def test_loggia_behind_wide_window_kept(model_on, monkeypatch):
     """Лоджия держится за квартиру только широкими окнами: стены рвутся на 1800 мм."""
     flat = [(300, 330, 50, 100), (300, 330, 280, 330), (300, 600, 50, 80), (300, 600, 300, 330)]

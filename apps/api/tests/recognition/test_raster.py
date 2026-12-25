@@ -3,14 +3,28 @@
 import io
 from pathlib import Path
 
+import pytest
 from PIL import Image, ImageDraw
 
+from app.core.config import get_settings
 from app.recognition.dataset import DATASET, render, source
 from app.recognition.pipeline import recognize_image
 from app.recognition.raster import MAX_PX, load, to_prims
 from app.recognition.scale import GUESS_CONF, GUESS_WALL_MM, guess_scale
 
 MM_PER_PX = 10.0  # синтетика: 1 px = 10 мм
+
+
+@pytest.fixture(autouse=True)
+def model(request, monkeypatch):
+    """Файл проверяет классическую маску: она работает без walls.onnx и при выключенной
+    `recognition_model`. Тесты с `both_masks` идут и с моделью."""
+    monkeypatch.setattr(get_settings(), "recognition_model", getattr(request, "param", False))
+
+
+both_masks = pytest.mark.parametrize(
+    "model", [False, True], indirect=True, ids=["classic", "model"]
+)
 
 
 def _png(draw, size=(800, 600)) -> bytes:
@@ -29,6 +43,7 @@ def _room(d: ImageDraw.ImageDraw) -> None:
     d.rectangle((680, 100, 700, 500), fill=0)
 
 
+@both_masks
 def test_filled_room_walls_with_given_scale():
     r = recognize_image(_png(_room), MM_PER_PX)
     assert r.model is not None
@@ -41,6 +56,7 @@ def test_filled_room_walls_with_given_scale():
     assert "scale_guess" not in [i["code"] for i in r.issues]
 
 
+@both_masks
 def test_without_scale_guess_and_low_confidence():
     """Без масштаба: заглушка по толщине стен, issue `scale_guess`, уверенность не выше
     GUESS_CONF, чтобы черновик ушёл оператору."""
@@ -54,6 +70,7 @@ def test_without_scale_guess_and_low_confidence():
     assert abs(s.mm_per_pt - GUESS_WALL_MM / 20) / (GUESS_WALL_MM / 20) < 0.1
 
 
+@both_masks
 def test_blank_image_no_walls_no_crash():
     r = recognize_image(_png(lambda d: None))
     assert r.model is None and r.confidence == 0.0
@@ -90,6 +107,7 @@ def test_given_scale_survives_downscale():
     assert abs(w_a - w_b) / w_a < 0.02
 
 
+@both_masks
 def test_dark_noisy_photo_quick_not_a_plan():
     """Фото в полутени: порог даёт маску почти на всю картинку, detect_walls считал
     минуты. Ранний выход: «не план», быстро (ревью)."""
@@ -158,6 +176,7 @@ def _blob_photo(mean=200, grid=200, blur=15, noise=3, seed=2) -> bytes:
     return buf.getvalue()
 
 
+@both_masks
 def test_blob_photo_quick():
     import time
 
@@ -198,6 +217,7 @@ def test_frame_text_and_dimensions_are_not_walls():
     assert all(150 <= w.thickness <= 250 for w in r.model.walls)
 
 
+@both_masks
 def test_skewed_scan_straightened():
     """Скан повёрнут на 1,5°: стены после выравнивания по осям, их четыре."""
     from app.recognition.raster import skew
@@ -211,6 +231,7 @@ def test_skewed_scan_straightened():
     assert abs(r.deskew_deg + 1.5) <= 0.1
 
 
+@both_masks
 def test_walls_land_on_rotated_underlay():
     """Подложка, повёрнутая на `deskew_deg` той же `rotate`, совпадает со стенами: середина
     каждой стены по кадру подложки попадает в тёмное (ревью: кадр считался по исходной
@@ -342,6 +363,7 @@ def _hatch_of(data: bytes):
     return hatch_mask(Image.open(io.BytesIO(data)).convert("L"), MM_PER_PX)
 
 
+@both_masks
 def test_boxed_italic_label_is_not_wall():
     """Подпись наклонным шрифтом в рамке: промежутки букв срезаны наискось, как ячейки
     перегородки, но кусок короткий и толстый."""

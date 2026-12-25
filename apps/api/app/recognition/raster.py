@@ -34,6 +34,10 @@ SEG_MIN_MM2 = 400_000
 SEG_GAP_MM = 1500
 SEG_PIER_MM2 = 80_000  # внутри скопления остаются и мелкие куски: простенок 550×310 мм
 SEG_CLUSTER_MM = 100  # клетка, на которой ищется скопление
+# однородная заливка: в окне FLAT_PX яркость меняется не больше FLAT_TONE (шум JPEG и скана)
+FLAT_PX, FLAT_TONE = 5, 12
+FLAT_LIGHT = 230  # светлее уже бумага
+FLAT_SHARE = 0.5  # доля пятна заливки, которую модель признала стеной
 SKEW_MAX_DEG = 3.0  # наклон скана ищется в этих пределах
 SKEW_MIN_DEG = 0.2  # меньше не поворачиваем: шум поиска
 SKEW_SIDE_PX = 1200  # поиск наклона на уменьшенной копии
@@ -163,13 +167,30 @@ def wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
     if get_settings().recognition_model:
         probs = seg_probs(img)
         if probs is not None:
-            m = probs[1] > SEG_WALL_P
+            m = _fill_flat(img, probs[1] > SEG_WALL_P)
             if mm_per_px:
                 m &= _plan_area(m, probs[0] < 0.5, mm_per_px)
             return m | ndi.binary_closing(
                 m, structure=np.ones((3, 3), bool), iterations=MASK_JOIN_PX
             )
     return classic_wall_mask(img, mm_per_px)
+
+
+def _fill_flat(img: Image.Image, wall: np.ndarray) -> np.ndarray:
+    """Дыры модели внутри сплошной заливки. Стена на листе залита ровным тоном, а модель на
+    широких участках теряет куски (raster-02, raster-05): арка в целой стене, помещения
+    сливаются. Пятно ровного тона, больше чем наполовину признанное стеной, стена целиком."""
+    a = np.asarray(img.convert("L"))
+    lo, hi = ndi.minimum_filter(a, FLAT_PX), ndi.maximum_filter(a, FLAT_PX)
+    flat = (hi - lo <= FLAT_TONE) & (hi < FLAT_LIGHT)
+    lab, n = ndi.label(flat)
+    if n == 0:
+        return wall
+    share = np.bincount(lab.ravel(), wall.ravel(), n + 1) / np.bincount(lab.ravel(), None, n + 1)
+    share[0] = 0
+    core = (share > FLAT_SHARE)[lab]
+    # окно фильтра съедает края пятна, возвращаем их
+    return wall | ndi.binary_dilation(core, np.ones((FLAT_PX, FLAT_PX), bool)) & (a < FLAT_LIGHT)
 
 
 def _plan_area(wall: np.ndarray, solid: np.ndarray, mm_per_px: float) -> np.ndarray:

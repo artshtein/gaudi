@@ -135,6 +135,9 @@ def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
         issue = SCALE_UNKNOWN if prims.polys else NOT_A_PLAN
         return Result(None, 0.0, [dict(issue)], clock.timings)
     r = _recognize(prims, scale, clock)
+    if r.model and not r.model.walls:
+        # пятна в маске есть, а стен из них не вышло: пустая квартира никому не нужна
+        return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
     if (
         scale.source == "guess"
         and r.model
