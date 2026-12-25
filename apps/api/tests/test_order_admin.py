@@ -212,8 +212,10 @@ def test_dev_staff_emails_only_outside_production(make_client, monkeypatch):
 def test_sheets_with_partitions():
     from app.domain.sheets import sheets_for, sheets_total
 
-    yes = sheets_for({"spaces": {"partitions_allowed": "yes"}})
+    allowed = {"spaces": {"partitions_allowed": "yes"}}
+    yes = sheets_for(allowed, partitions=True)
     assert "4" in [s["number"] for s in yes] and sheets_total(yes) == 33
-    assert "4" not in [
-        s["number"] for s in sheets_for({"spaces": {"partitions_allowed": "furniture_only"}})
-    ]
+    # разрешения мало: пока перегородки в проекте нет, лист не обещаем (D-091)
+    assert "4" not in [s["number"] for s in sheets_for(allowed)]
+    only_furniture = {"spaces": {"partitions_allowed": "furniture_only"}}
+    assert "4" not in [s["number"] for s in sheets_for(only_furniture, partitions=True)]

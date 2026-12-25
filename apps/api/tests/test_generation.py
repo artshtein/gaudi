@@ -495,3 +495,12 @@ def test_axonometry_corner_by_entrance_door() -> None:
     corner, captions = axonometry.views_for(model, build_scene(model, None))
     assert corner == "se"
     assert captions == ("Вид с юго-востока", "Вид с северо-запада")
+
+
+def test_allowed_partitions_do_not_promise_sheet_4() -> None:
+    """Клиент разрешил перегородки, генератор их не ставит: листа 4 нет, дизайнер знает (D-091)."""
+    pkg = build_case("demo-studio-27", "single_studio")
+    pkg["brief_profile"]["effective"]["spaces"]["partitions_allowed"] = "yes"
+    r = generate(pkg, LlmClient(NO_LLM))
+    assert "4" not in [s["number"] for s in r.report["sheets"]]
+    assert any("разрешил лёгкие перегородки" in t for t in r.report["designer_todo"])

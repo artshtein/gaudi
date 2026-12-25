@@ -34,13 +34,14 @@ SHEETS: list[tuple[str, str, str | None, str, str | None]] = [
 
 
 def partitions_allowed(profile: dict[str, Any]) -> bool:
-    """Лист перегородок нужен, только если клиент разрешил настоящие перегородки (q_partitions = yes)."""
+    """Клиент разрешил настоящие перегородки (q_partitions = yes)."""
     v = profile.get("spaces", {}).get("partitions_allowed")
     return v is True or v == "yes"
 
 
-def sheets_for(profile: dict[str, Any]) -> list[dict[str, Any]]:
-    part = partitions_allowed(profile)
+def sheets_for(profile: dict[str, Any], partitions: bool = False) -> list[dict[str, Any]]:
+    """Лист 4 есть, только когда перегородка есть в проекте: разрешения клиента мало (D-091)."""
+    part = partitions and partitions_allowed(profile)
     return [
         {"number": n, "title": t, "scale": sc, "stage": st}
         for n, t, sc, st, cond in SHEETS

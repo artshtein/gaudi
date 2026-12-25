@@ -10,7 +10,7 @@ from typing import Any
 
 import pymupdf
 
-from app.domain.sheets import sheets_for
+from app.domain.sheets import partitions_allowed, sheets_for
 from app.generator import catalog, checks, electric, elevations, finish, furnish, plumbing, texts
 from app.generator.context import Context, make_context
 from app.generator.design import DesignModel, GeneratorInfo, LlmUsage, empty_design
@@ -82,7 +82,10 @@ class GenerationResult:
 
 
 def sheet_plan(ctx: Context) -> list[dict[str, Any]]:
-    return [{**s, "rendered": s["number"] in RENDERED} for s in sheets_for(ctx.profile)]
+    return [
+        {**s, "rendered": s["number"] in RENDERED}
+        for s in sheets_for(ctx.profile, bool(ctx.design.partitions))
+    ]
 
 
 def _span(a: int, b: int) -> str:
@@ -143,6 +146,11 @@ def generate(
     found = checks.hard(design, furnished.plans, ctx)
     hard = [v for v in found if not v.todo] + furnished.missing
     design.designer_todo += [v.text for v in found if v.todo]
+    if partitions_allowed(ctx.profile) and not design.partitions:
+        design.designer_todo.append(
+            "клиент разрешил лёгкие перегородки, генератор их не ставит: решить, нужна ли, "
+            "и тогда добавить лист 4"
+        )
     plan = sheet_plan(ctx)
     pages = [s for s in plan if s["rendered"]]
 
