@@ -88,6 +88,17 @@ def measure_png(project_id: uuid.UUID, user: CurrentUser, db: DB) -> Response:
     return measure_sheet.response(p.id, _get(db, p), "png")
 
 
+@router.get(
+    "/measure.svg",
+    response_class=Response,
+    responses={**ERR, 200: measure_sheet.SVG_RESPONSE},
+)
+def measure_svg(project_id: uuid.UUID, user: CurrentUser, db: DB) -> Response:
+    """Тот же лист вектором: открыть в редакторе или вставить в свой чертёж."""
+    p = owned_project(db, user, project_id)
+    return measure_sheet.response(p.id, _get(db, p), "svg")
+
+
 def save_model(
     db: DB, p: Project, model: ApartmentModel, base_version: int, author: str
 ) -> Apartment:

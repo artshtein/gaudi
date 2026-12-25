@@ -109,6 +109,8 @@ class PlanSource(Base):
     mime: Mapped[str | None] = mapped_column(String(100))
     pages: Mapped[int | None] = mapped_column()
     chosen_page: Mapped[int | None] = mapped_column()
+    # где распознавание нашло план: страница по умолчанию в выборе (recognition/pages.py)
+    suggested_page: Mapped[int | None] = mapped_column()
     page_keys: Mapped[list[str]] = mapped_column(JSONType, default=list)
     underlay_key: Mapped[str | None] = mapped_column(String(300))
     template_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
@@ -131,6 +133,8 @@ class RecognitionJob(Base):
     confidence: Mapped[float | None] = mapped_column()
     issues: Mapped[list[Any]] = mapped_column(JSONType, default=list)
     duration_ms: Mapped[int | None] = mapped_column()
+    stage: Mapped[str | None] = mapped_column(String(20))  # scale|walls|openings|rooms
+    timings: Mapped[dict[str, int] | None] = mapped_column(JSONType)  # мс на шаг
     error: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(

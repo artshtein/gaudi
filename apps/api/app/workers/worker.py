@@ -9,6 +9,8 @@ from redis import Redis
 from redis.exceptions import RedisError
 from rq import Queue, Worker
 
+from app.core import logs
+
 QUEUES = ["generation", "recognition", "default"]
 # что и как часто; после перезапуска воркера обе задачи идут сразу, повтор безвреден
 CLEANUP = {
@@ -41,6 +43,7 @@ class GaudiWorker(Worker):
 
 
 def main() -> None:
+    logs.setup()
     conn = Redis.from_url(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
     GaudiWorker([Queue(q, connection=conn) for q in QUEUES], connection=conn).work()
 

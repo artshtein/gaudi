@@ -1,0 +1,63 @@
+.stages {
+  display: grid;
+  gap: 10px;
+  margin-top: clamp(20px, 3.4svh, 40px);
+  font-size: clamp(14px, 1.1vw, 20px);
+}
+.stages li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+.stages [data-state="current"],
+.stages [data-state="done"] {
+  color: var(--ink);
+}
+.stages [data-state="current"] {
+  font-weight: 550;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+[data-state="current"] .mark,
+[data-state="done"] .mark {
+  border-color: currentColor;
+}
+.mark svg {
+  opacity: 0;
+}
+[data-state="done"] .mark svg {
+  opacity: 1;
+}
+@media (max-width: 900px) {
+  .stages {
+    grid-template-columns: repeat(2, max-content);
+    column-gap: 28px;
+    margin-top: 16px;
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stages li,
+  .mark {
+    transition:
+      color 0.2s ease,
+      border-color 0.2s ease;
+  }
+  .mark svg {
+    transform: scale(0.8);
+    transition:
+      opacity 0.2s var(--motion-ease),
+      transform 0.2s var(--motion-ease);
+  }
+  [data-state="done"] .mark svg {
+    transform: none;
+  }
+}

@@ -546,7 +546,7 @@ GET  /projects/{id}/apartment              текущая версия (draft/co
 PUT  /projects/{id}/apartment              сохранить черновик {model, base_version}
 POST /projects/{id}/apartment/validate     → ошибки и предупреждения
 POST /projects/{id}/apartment/confirm
-GET  /projects/{id}/apartment/measure.pdf  обмерный план A3 по текущей версии (measure.png: картинкой)
+GET  /projects/{id}/apartment/measure.pdf  обмерный план A3 по текущей версии (measure.png: картинкой, measure.svg: чертежом)
 
 GET  /templates?city=&q=&rooms=&area_min=&area_max=
 GET  /templates/{id}

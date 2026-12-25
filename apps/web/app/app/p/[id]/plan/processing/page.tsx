@@ -11,6 +11,7 @@ import frame from "../choice.module.css"
 import { PlanLink, PlanNext } from "../plan-link"
 import { PlanDrawing } from "./plan-drawing"
 import s from "./scan.module.css"
+import { Stages } from "./stages"
 
 function Underlay({ url, waiting }: { url: string; waiting: boolean }) {
   // Подписанный адрес обновляется при опросе, сам лист остаётся прежним.
@@ -36,6 +37,11 @@ function Underlay({ url, waiting }: { url: string; waiting: boolean }) {
   )
 }
 
+// Инженеру замечание написано иначе: клиенту важно, что сделать самому.
+const RETAKE_TEXT: Record<string, string> = {
+  not_a_plan: "На картинке не нашли стен. Проверьте, что это план квартиры целиком.",
+}
+
 export default function ProcessingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const router = useRouter()
@@ -51,6 +57,7 @@ export default function ProcessingPage({ params }: { params: Promise<{ id: strin
     if (destination) router.replace(`/app/p/${id}/plan/${destination}`)
   }, [destination, id, router])
 
+  const retake = d?.retake?.length ? d.retake : null
   const waiting = d?.job_status === "queued" || d?.job_status === "running"
   const manualAllowed = d?.job_status === "needs_operator" || d?.job_status === "failed"
   const title = waiting
@@ -79,9 +86,25 @@ export default function ProcessingPage({ params }: { params: Promise<{ id: strin
           <>
             <h2>{title}</h2>
             {waiting ? (
-              <p>Проверяем масштаб и ищем на плане стены, двери, окна и границы комнат.</p>
+              <>
+                <p>Обычно это занимает меньше минуты. Страницу можно не обновлять.</p>
+                <Stages stage={d.job_stage ?? null} />
+              </>
             ) : (
               d.job_message && <p>{d.job_message}</p>
+            )}
+            {!waiting && retake && (
+              <div className={s.retake}>
+                <h3>Быстрее будет прислать другой файл</h3>
+                {retake.map((i) => (
+                  <p key={i.code}>{RETAKE_TEXT[i.code] ?? i.text}</p>
+                ))}
+              </div>
+            )}
+            {!waiting && d.job_status !== "done" && (
+              <PlanLink className={frame.link} href={upload}>
+                {d.job_status ? "Загрузить другой файл" : "Выбрать файл"}
+              </PlanLink>
             )}
             {manualAllowed && (
               <div className={s.actions}>
@@ -107,11 +130,6 @@ export default function ProcessingPage({ params }: { params: Promise<{ id: strin
                 </button>
                 {manual.error && <p role="alert">{errorMessage(manual.error)}</p>}
               </div>
-            )}
-            {(!d.job_status || d.job_status === "failed") && (
-              <PlanLink className={frame.link} href={upload}>
-                {d.job_status ? "Загрузить другой файл" : "Выбрать файл"}
-              </PlanLink>
             )}
           </>
         )}

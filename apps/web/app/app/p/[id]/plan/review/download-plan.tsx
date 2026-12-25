@@ -10,6 +10,7 @@ import s from "./download-plan.module.css"
 const FILES: { kind: SheetKind; label: string; pending: string }[] = [
   { kind: "pdf", label: "PDF, лист А3", pending: "Готовим PDF…" },
   { kind: "png", label: "Картинка PNG", pending: "Готовим картинку…" },
+  { kind: "svg", label: "Чертёж SVG", pending: "Готовим SVG…" },
 ]
 
 /** save: сохранить несохранённые правки; false, если не вышло. */

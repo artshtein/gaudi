@@ -25,6 +25,7 @@ from app.domain import files
 from app.domain.apartment.model import ApartmentModel, Meta, Underlay
 from app.domain.project_status import ProjectStatus as S
 from app.recognition.extract import is_vector
+from app.recognition.pages import suggest_page
 from app.schemas import (
     CommitIn,
     ErrorResponse,
@@ -113,6 +114,8 @@ def _prepare_upload(db: DB, p: Project, key: str, page: int | None) -> PlanSourc
                 storage.put_bytes(k, files.pdf_render(data, i, files.THUMB_PX), "image/png")
                 keys.append(k)
             src.page_keys = keys
+            if page is None and len(keys) > 1:
+                src.suggested_page = suggest_page(data, len(keys))
             if page is not None and page >= len(keys):
                 raise ApiError(400, "page", "Такой страницы нет")
             if page is not None or pages == 1:
@@ -248,7 +251,9 @@ def _plan_out(db: DB, p: Project) -> PlanOut:
         if src
         else [],
         chosen_page=src.chosen_page if src else None,
+        suggested_page=src.suggested_page if src else None,
         job_status=job.status if job else None,
+        job_stage=job.stage if job and job.status == "running" else None,
         job_message=message,
         underlay_url=storage.presign_get(src.underlay_key) if src and src.underlay_key else None,
         # пока план у инженера, клиенту его не показываем: он увидит готовый после «Готово».
@@ -256,6 +261,8 @@ def _plan_out(db: DB, p: Project) -> PlanOut:
         has_apartment=show_apartment,
         issues=[PlanIssue(**i) for i in recognition.job_issues(job, apt)] if show_apartment else [],
         measurer_request=measurer is not None,
+        # план уже у клиента: пересъёмка не нужна, он правит найденное
+        retake=[] if show_apartment else [PlanIssue(**i) for i in recognition.retake_issues(job)],
     )
 
 

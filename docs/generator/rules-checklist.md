@@ -106,6 +106,8 @@
 | `placement.weights.required_work` | 700 балл | рабочее место уступает шкафу, если оба не помещаются | docs/plans/2026-12-11-generator-g2.md | |
 | `placement.weights.optional` | 50 балл |  | docs/plans/2026-12-11-generator-g2.md | |
 | `placement.weights.alt_rank` | 10 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
+| `placement.weights.compact_step` | -100 балл | за каждый шаг размера меньше обычного: дороже любого удобства, но дешевле, чем потерять предмет | нужно подтверждение Влада | |
+| `placement.weights.compact_step_optional` | -15 балл | то же для необязательного предмета (сам он весит optional) | нужно подтверждение Влада | |
 | `placement.weights.bed_window_wall` | -40 балл | изголовье у окна | docs/GENERATOR.md 6.2 | |
 | `placement.weights.bed_door_wall` | -20 балл | изголовье на стене с дверью: кровать не видит дверь | docs/GENERATOR.md 6.2 | |
 | `placement.weights.bed_center_per_100mm` | -1 балл | вес подбирается по оценкам Влада | docs/GENERATOR.md 6.2 | |
@@ -151,6 +153,9 @@
 | `needs.furniture.bath_sink` | 600 × 500 × 850 мм | тумба с раковиной | нужно подтверждение Влада | |
 | `needs.furniture.bath_sink_small` | 450 × 350 × 850 мм | мини-раковина для тесного санузла | нужно подтверждение Влада | |
 | `needs.furniture.rack` | 1000 × 400 × 2000 мм | стеллаж в кладовой | нужно подтверждение Влада | |
+| `needs.compact.sofa` | [1700, 900] × [1500, 900] мм | диван и диван-кровать | нужно подтверждение Влада | |
+| `needs.compact.desk` | [1000, 600] × [800, 500] мм | рабочий и детский стол | нужно подтверждение Влада | |
+| `needs.compact.wardrobe` | 1200 × 900 мм | ширина шкафа в комнате и прихожей | нужно подтверждение Влада | |
 | `needs.wardrobe_width.few` | 1200 мм |  | нужно подтверждение Влада | |
 | `needs.wardrobe_width.medium` | 1800 мм |  | нужно подтверждение Влада | |
 | `needs.wardrobe_width.many` | 2400 мм |  | нужно подтверждение Влада | |
