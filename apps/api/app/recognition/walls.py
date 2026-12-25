@@ -423,9 +423,13 @@ def _glazing(prims: Prims, k: float, walls: list[WallCand]) -> list[WallCand]:
 
 
 def glazing_points(walls: list[WallCand]) -> list[tuple[float, float]]:
-    """Середины откосов остекления, мм листа: по ним rooms.label_rooms узнаёт балкон
-    без подписи."""
-    return [((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2) for w in walls if w.tag == "glazing"]
+    """Середины откосов остекления и ограждения (parapet.py), мм листа: по ним
+    rooms.label_rooms узнаёт балкон без подписи."""
+    return [
+        ((w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2)
+        for w in walls
+        if w.tag in ("glazing", "parapet")
+    ]
 
 
 def _same(a: WallCand, b: WallCand) -> bool:

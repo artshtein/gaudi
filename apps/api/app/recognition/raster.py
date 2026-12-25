@@ -15,7 +15,9 @@ from scipy import ndimage as ndi
 from shapely.geometry import MultiLineString, Polygon, box
 from shapely.ops import split, unary_union
 
+from app.core.config import get_settings
 from app.recognition.budget import check
+from app.recognition.ml.infer import seg_probs
 from app.recognition.types import Arc, Poly, Prims, Seg
 
 MAX_PX = 2500  # большая сторона после уменьшения: фото с телефона 4000×3000
@@ -23,6 +25,19 @@ DARK_RANGE = (140, 180)  # порог тёмного по Оцу в этих п�
 CLOSE_PX = 5  # закрыть светлые щели внутри заливки
 OPEN_PX = 5  # убрать тонкие линии (размеры, мебель, текст тоньше этого)
 MASK_JOIN_PX = 2  # закрытие итоговой маски стен, около 17 мм при 150 dpi
+SEG_WALL_P = 0.5  # порог вероятности стены у модели сегментации (R3, D-076)
+# пятна маски модели меньше не стены: подписи, значки легенды, углы рамки. Без фильтра
+# одно такое пятно сдвигает начало координат плана (raster-02: 0,21 → 0,78, D-076)
+SEG_MIN_MM2 = 400_000
+# пятна дальше этого от главного скопления стен не план: легенда, рамка листа, штамп,
+# аксонометрия. 1500 мм перекрывает проём между кусками стен (задача 5)
+SEG_GAP_MM = 1500
+SEG_PIER_MM2 = 80_000  # внутри скопления остаются и мелкие куски: простенок 550×310 мм
+SEG_CLUSTER_MM = 100  # клетка, на которой ищется скопление
+# однородная заливка: в окне FLAT_PX яркость меняется не больше FLAT_TONE (шум JPEG и скана)
+FLAT_PX, FLAT_TONE = 5, 12
+FLAT_LIGHT = 230  # светлее уже бумага
+FLAT_SHARE = 0.5  # доля пятна заливки, которую модель признала стеной
 SKEW_MAX_DEG = 3.0  # наклон скана ищется в этих пределах
 SKEW_MIN_DEG = 0.2  # меньше не поворачиваем: шум поиска
 SKEW_SIDE_PX = 1200  # поиск наклона на уменьшенной копии
@@ -147,9 +162,80 @@ def straighten(img: Image.Image) -> tuple[Image.Image, float]:
 
 
 def wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
-    """Маска стен: заливки и штриховка. Заливка: сначала открытие (тонкие линии, текст и
-    штрихи букв уходят), потом закрытие (щели внутри заливки). В обратном порядке закрытие
-    сливало буквы подписи в пятно, оно оставалось ложной стеной (raster-03: 0,16 → 0,92)."""
+    """Маска стен. При включённой модели (R3, D-076) это пиксели с вероятностью стены выше
+    SEG_WALL_P, без файла модели или с выключенной `recognition_model` классика."""
+    if get_settings().recognition_model:
+        probs = seg_probs(img)
+        if probs is not None:
+            m = _fill_flat(img, probs[1] > SEG_WALL_P)
+            if mm_per_px:
+                m &= _plan_area(m, probs[0] < 0.5, mm_per_px)
+            return m | ndi.binary_closing(
+                m, structure=np.ones((3, 3), bool), iterations=MASK_JOIN_PX
+            )
+    return classic_wall_mask(img, mm_per_px)
+
+
+def _fill_flat(img: Image.Image, wall: np.ndarray) -> np.ndarray:
+    """Дыры модели внутри сплошной заливки. Стена на листе залита ровным тоном, а модель на
+    широких участках теряет куски (raster-02, raster-05): арка в целой стене, помещения
+    сливаются. Пятно ровного тона, больше чем наполовину признанное стеной, стена целиком."""
+    a = np.asarray(img.convert("L"))
+    lo, hi = ndi.minimum_filter(a, FLAT_PX), ndi.maximum_filter(a, FLAT_PX)
+    flat = (hi - lo <= FLAT_TONE) & (hi < FLAT_LIGHT)
+    lab, n = ndi.label(flat)
+    if n == 0:
+        return wall
+    share = np.bincount(lab.ravel(), wall.ravel(), n + 1) / np.bincount(lab.ravel(), None, n + 1)
+    share[0] = 0
+    core = (share > FLAT_SHARE)[lab]
+    # окно фильтра съедает края пятна, возвращаем их
+    return wall | ndi.binary_dilation(core, np.ones((FLAT_PX, FLAT_PX), bool)) & (a < FLAT_LIGHT)
+
+
+def _plan_area(wall: np.ndarray, solid: np.ndarray, mm_per_px: float) -> np.ndarray:
+    """Где на листе план: главное скопление стен без пятен подписей, легенды и рамки.
+
+    `solid` это всё, что модель не считает фоном. Скопление ищется по нему, а не по стенам:
+    широкое окно или балконный блок рвут стены на куски, и лоджия за окном 1800 мм
+    отрезалась (raster-02). По той же причине площадь пятна меряется вместе с проёмами,
+    иначе пропадали простенки между окнами (raster-03)."""
+    solid = solid | wall
+    lab, n = ndi.label(solid)
+    if n == 0:
+        return solid
+    area = ndi.sum_labels(solid, lab, np.arange(n + 1))
+    big = (area >= SEG_MIN_MM2 / mm_per_px**2)[lab] & solid
+    if not (big & wall).any():
+        return np.zeros_like(solid)
+    piece = (area >= SEG_PIER_MM2 / mm_per_px**2)[lab] & solid
+    return piece & _main_cluster(big, wall, mm_per_px)
+
+
+def _main_cluster(m: np.ndarray, wall: np.ndarray, mm_per_px: float) -> np.ndarray:
+    """Окрестность скопления пятен `m`, в котором больше всего стен `wall`. Пятна ближе
+    SEG_GAP_MM одно скопление. Близость считается на клетках SEG_CLUSTER_MM: на полном
+    листе расширение на сотни px медленное."""
+    k = max(1, round(SEG_CLUSTER_MM / mm_per_px))
+    h, w = m.shape
+
+    def cells(a: np.ndarray) -> np.ndarray:
+        pad = np.pad(a, ((0, -h % k), (0, -w % k)))
+        return pad.reshape(pad.shape[0] // k, k, pad.shape[1] // k, k).sum((1, 3))
+
+    reach = SEG_GAP_MM / 2 / (k * mm_per_px)
+    near = ndi.distance_transform_edt(cells(m) == 0) <= reach
+    lab, n = ndi.label(near)
+    walls = ndi.sum_labels(cells(wall & m), lab, np.arange(1, n + 1))
+    keep = lab == 1 + int(np.argmax(walls))
+    return np.repeat(np.repeat(keep, k, 0), k, 1)[:h, :w]
+
+
+def classic_wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
+    """Маска стен без модели: заливки и штриховка. Заливка: сначала открытие (тонкие линии,
+    текст и штрихи букв уходят), потом закрытие (щели внутри заливки). В обратном порядке
+    закрытие сливало буквы подписи в пятно, оно оставалось ложной стеной (raster-03:
+    0,16 → 0,92)."""
     t = otsu(img)
     g = img.point(lambda v: 0 if v < t else 255)
     g = g.filter(ImageFilter.MaxFilter(OPEN_PX)).filter(ImageFilter.MinFilter(OPEN_PX))

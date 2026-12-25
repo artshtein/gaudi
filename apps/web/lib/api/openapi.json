@@ -4085,7 +4085,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApartmentOut"
+                  "$ref": "#/components/schemas/PlanJobTaken"
                 }
               }
             }
@@ -9788,6 +9788,70 @@
         ],
         "title": "PlanIssue",
         "description": "Место на плане, которое распознавание просит проверить."
+      },
+      "PlanJobTaken": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "confirmed"
+            ],
+            "title": "Status"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ApartmentModel"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueOut"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "total_area_m2": {
+            "type": "number",
+            "title": "Total Area M2"
+          },
+          "underlay_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Underlay Url"
+          },
+          "recognition_issues": {
+            "items": {
+              "$ref": "#/components/schemas/PlanIssue"
+            },
+            "type": "array",
+            "title": "Recognition Issues",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "status",
+          "author",
+          "model",
+          "issues",
+          "total_area_m2"
+        ],
+        "title": "PlanJobTaken",
+        "description": "План в работе у инженера вместе с замечаниями распознавания."
       },
       "PlanOut": {
         "properties": {

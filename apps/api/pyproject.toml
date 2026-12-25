@@ -25,6 +25,7 @@ dependencies = [
   "ortools>=9.12",
   "numpy>=2.5.5",
   "scipy>=1.14",
+  "onnxruntime>=1.20",
   "python-multipart>=0.0.37",
   "pymorphy3>=2.0.6",
   "pi-heif>=1.0",
@@ -40,9 +41,15 @@ dev = [
   "types-pyyaml>=6.0.12.20261206",
   "pillow-heif>=1.0",
 ]
+# обучение модели распознавания (R3, D-076): только на машине разработчика, не в CI и не в образе
+train = [
+  "torch>=2.9",
+  "onnx>=1.19",
+]
 
 [tool.uv]
 package = false
+default-groups = ["dev"]
 
 [tool.ruff]
 line-length = 100

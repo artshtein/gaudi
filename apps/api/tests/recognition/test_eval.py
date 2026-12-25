@@ -18,6 +18,7 @@ _spec.loader.exec_module(recog_eval)
 
 ROW = {
     "wall_iou": 0.9,
+    "wall_iou_shift": 0.9,
     "door_p": 1.0,
     "door_r": 1.0,
     "window_p": 1.0,

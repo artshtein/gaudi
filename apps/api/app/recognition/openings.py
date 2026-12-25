@@ -256,6 +256,11 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
             elif off > line.thickness / 2 - FACE_GAP and not (
                 any(abs(lo - e) <= SAME_MM for e in his + los)
                 and any(abs(hi - e) <= SAME_MM for e in los + his)
+                # сквозь простенок идёт грань самой стены, а не рама (raster-03)
+                and not any(
+                    p_lo > lo + SAME_MM and p_hi < hi - SAME_MM and p_hi - p_lo > SASH_GAP
+                    for p_lo, p_hi, _ in line.pieces
+                )
             ):
                 continue
             if hi - lo < WINDOW_MIN or line.covered((lo + hi) / 2):

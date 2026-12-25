@@ -53,6 +53,8 @@ from app.schemas import (
     IssueOut,
     LayoutRoomOut,
     OrderDesignOut,
+    PlanIssue,
+    PlanJobTaken,
     RegenerateIn,
     StatusIn,
     TemplateWorkspaceIn,
@@ -122,7 +124,7 @@ def plan_jobs(
 
 
 @router.post("/plan-jobs/{job_id}/take", responses=ERR)
-def take_job(job_id: uuid.UUID, staff: Staff, db: DB) -> ApartmentOut:
+def take_job(job_id: uuid.UUID, staff: Staff, db: DB) -> PlanJobTaken:
     """Взять план в работу: если модели ещё нет, создаём пустую с подложкой клиента."""
     del staff
     job = db.get(RecognitionJob, job_id)
@@ -152,7 +154,8 @@ def take_job(job_id: uuid.UUID, staff: Staff, db: DB) -> ApartmentOut:
         )
         db.add(a)
         db.commit()
-    return apartment_out(a)
+    issues = [PlanIssue(**i) for i in recognition.staff_issues(job, a)]
+    return PlanJobTaken(**dict(apartment_out(a)), recognition_issues=issues)
 
 
 @router.post("/plan-jobs/{job_id}/done", responses=ERR)

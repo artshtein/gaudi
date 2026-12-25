@@ -13,11 +13,19 @@ from app.core.config import get_settings
 from app.domain.apartment.model import ApartmentModel
 from app.recognition.assemble import assemble
 from app.recognition.budget import Overtime, check, limit
-from app.recognition.confidence import NOT_A_PLAN, SCALE_UNKNOWN, TOO_COMPLEX, score
+from app.recognition.confidence import (
+    NOT_A_PLAN,
+    PARAPET_CAP,
+    PARAPET_FOUND,
+    SCALE_UNKNOWN,
+    TOO_COMPLEX,
+    score,
+)
 from app.recognition.extract import extract
 from app.recognition.hatch import hatch_outline
 from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_walls
 from app.recognition.openings import detect_openings
+from app.recognition.parapet import detect_parapets, rooms_without
 from app.recognition.raster import NotAPlan, load, straighten, to_prims
 from app.recognition.rooms import declared_area, label_rooms
 from app.recognition.scale import Scale, find_scale, guess_scale
@@ -28,6 +36,8 @@ log = logging.getLogger(__name__)
 RASTER_BUDGET_S = 15.0  # срок на картинку: план набора около 3 с, запас на медленную машину
 # растр всегда идёт к оператору (D-074 п. 3): уверенность ниже recog_operator_threshold (0,6)
 RASTER_MAX_CONF = 0.5
+# масштаб угадан, помещений нет, а стены разбросаны шире: это крошки на фото, а не квартира
+MAX_SPAN_MM = 40_000
 
 
 @dataclass
@@ -105,6 +115,12 @@ def recognize_image(
         return _error(e, clock.timings)
 
 
+def _span_mm(m: ApartmentModel) -> int:
+    xs = [p.x for w in m.walls for p in (w.start, w.end)]
+    ys = [p.y for w in m.walls for p in (w.start, w.end)]
+    return max(max(xs) - min(xs), max(ys) - min(ys)) if xs else 0
+
+
 def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
     img, k = load(data)
     img, deg = straighten(img)
@@ -119,8 +135,20 @@ def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
     scale = Scale(given, "given", 1.0) if given else guess_scale(prims)
     clock.tick("scale")
     if scale.source == "none":
-        return Result(None, 0.0, [dict(SCALE_UNKNOWN)], clock.timings)
+        # ни одной стены: это не план, про масштаб спрашивать нечего
+        issue = SCALE_UNKNOWN if prims.polys else NOT_A_PLAN
+        return Result(None, 0.0, [dict(issue)], clock.timings)
     r = _recognize(prims, scale, clock)
+    if r.model and not r.model.walls:
+        # пятна в маске есть, а стен из них не вышло: пустая квартира никому не нужна
+        return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
+    if (
+        scale.source == "guess"
+        and r.model
+        and not r.model.rooms
+        and _span_mm(r.model) > MAX_SPAN_MM
+    ):
+        return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
     r.confidence = min(r.confidence, RASTER_MAX_CONF)
     r.deskew_deg = deg
     return r
@@ -134,6 +162,11 @@ def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:
     fills = wall_polys(prims, scale)
     slanted = oblique_walls(fills, walls)
     walls = drop_staircase(walls, slanted, fills)
+    parapets = detect_parapets(prims, scale, walls)
+    if parapets:  # внутри помещений так рисуют новые перегородки и обшивку
+        inner = rooms_without(walls, detect_openings(prims, walls, scale), slanted)
+        parapets = detect_parapets(prims, scale, walls, inner)
+    walls += parapets
     oblique = oblique_share(fills, walls + slanted, hatch_outline(prims, scale))
     skipped = any(o.confidence == OBLIQUE_GAP_CONF for o in slanted)
     tick("oblique")
@@ -146,6 +179,9 @@ def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:
     model.meta.declared_area_m2 = declared
     tick("rooms")
     conf, issues = score(model, scale, declared, oblique, skipped)
+    if parapets:
+        conf = min(conf, PARAPET_CAP)
+        issues.append(dict(PARAPET_FOUND))
     tick("confidence")
     frame = (max(1, round(prims.page_w * scale.mm_per_pt)), -shift[0], -shift[1])
     return Result(model, conf, issues, timings, frame)
