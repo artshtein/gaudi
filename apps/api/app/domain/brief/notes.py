@@ -61,6 +61,12 @@ NEUTRAL = re.compile(
 )
 CLAUSE = re.compile(r"[.!?;\n]|,?\s+(?=(?:но|зато|однако|а)\s)")
 
+# «стиралку на кухню не ставить, сушилка отдельно»: отрицание закончилось вместе с глаголом
+# («не ставить», «не вешать»), после запятой новое пожелание. «Люстру не хотим, бра тоже» и «не хотим люстру, бра» не делим
+CLOSED_NEGATION = re.compile(
+    r"((?:[\w-]+ ){2,}не [\w-]+(?:ть|ти|чь)(?:ся)?), (?=[\w-]+ [\w-]+)(?!(?:и|или|ни|а|но|как)\b)(?![^,]*\b(?:тоже|также|ни)\b)"
+)
+
 
 def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
@@ -72,7 +78,8 @@ def _norm(text: str) -> str:
 
 def _clauses(source: str, quote: str) -> str:
     """Части фраз, в которых стоит цитата: обрезанная цитата не должна терять «не»."""
-    parts = [p for p in (_norm(x) for x in CLAUSE.split(source)) if p]
+    phrases = [CLOSED_NEGATION.sub(r"\1;", re.sub(r"\s+", " ", x)) for x in CLAUSE.split(source)]
+    parts = [p for x in phrases for p in map(_norm, x.split(";")) if p]
     hit = [p for p in parts if quote in p]
     if hit:
         return " ; ".join(hit)
