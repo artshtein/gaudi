@@ -73,6 +73,8 @@ weights:
   required_work: { value: 700, unit: балл, source: "docs/plans/2026-12-11-generator-g2.md", note: "рабочее место уступает шкафу, если оба не помещаются" }
   optional: { value: 50, unit: балл, source: "docs/plans/2026-12-11-generator-g2.md" }
   alt_rank: { value: 10, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }
+  compact_step: { value: -100, unit: балл, source: "нужно подтверждение Влада", note: "за каждый шаг размера меньше обычного: дороже любого удобства, но дешевле, чем потерять предмет" }
+  compact_step_optional: { value: -15, unit: балл, source: "нужно подтверждение Влада", note: "то же для необязательного предмета (сам он весит optional)" }
   bed_window_wall: { value: -40, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада", note: "изголовье у окна" }
   bed_door_wall: { value: -20, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада", note: "изголовье на стене с дверью: кровать не видит дверь" }
   bed_center_per_100mm: { value: -1, unit: балл, source: "docs/GENERATOR.md 6.2", note: "вес подбирается по оценкам Влада" }

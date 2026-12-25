@@ -9,11 +9,16 @@ from app.generator.context import make_context
 from app.generator.design import empty_design
 from app.generator.needs import (
     ItemSpec,
+    _Ids,
+    desks,
+    dining,
     double_bed,
     items_for,
     passage,
     room_passage,
     sleep_capacity,
+    sofas,
+    wardrobes,
 )
 from app.generator.rules import rule
 from app.generator.zoning import choose, options, wants
@@ -156,7 +161,7 @@ def test_alternatives_for_tight_rooms() -> None:
     assert {it.type for it in wardrobe} == {"wardrobe", "wardrobe_sliding"}
     assert wardrobe[0].clears[0].d > wardrobe[1].clears[0].d, "перед купе проход меньше"
     dining = next(g for g in groups.values() if g[0].type.startswith("dining"))
-    assert sorted(len(it.clears) for it in dining) == [2, 2, 3]
+    assert sorted(len(it.clears) for it in dining if not it.prefer["step"]) == [2, 2, 3]
     sinks = next(g for g in groups.values() if g[0].type == "bath_sink")
     assert sinks[0].w > sinks[1].w and sinks[0].prefer["rank"] < sinks[1].prefer["rank"]
     wash = next(g for g in groups.values() if g[0].type in ("bath", "shower"))
@@ -177,3 +182,30 @@ def test_default_door_swing_into_rooms_and_out_of_bathrooms() -> None:
     doors = {p.room.type: [g.swing_in for g in p.gaps if g.kind == "door"] for p in plans.values()}
     assert doors["bedroom"] == [True]
     assert doors["bathroom_combined"] == [False]
+
+
+def test_smaller_sizes_go_down_from_the_wanted_one() -> None:
+    """Запасные размеры: первым обычный, каждый следующий шаг уже, группа одна."""
+    ids = _Ids("r")
+    for its in (
+        sofas(ids, "r", 3, bed=False),
+        sofas(ids, "r", 2, bed=True),
+        desks(ids, "r"),
+        desks(ids, "r", "kids_desk"),
+        wardrobes(ids, "r", 1800),
+        dining(ids, "r", 6),
+    ):
+        assert len({it.alt_group for it in its}) == 1
+        assert len({it.id for it in its}) == len(its)
+        widths: dict[int, set[int]] = {}
+        for it in its:
+            widths.setdefault(it.prefer["step"], set()).add(it.w)
+        order = [next(iter(widths[k])) for k in sorted(widths)]
+        assert all(len(v) == 1 for v in widths.values())
+        assert order == sorted(order, reverse=True) and len(order) >= 2
+
+
+def test_sofa_bed_stays_a_sofa_bed() -> None:
+    """Раскладной диван попадал в спецификацию как обычный."""
+    for it in sofas(_Ids("r"), "r", 3, bed=True):
+        assert it.type == "sofa_bed" and it.parts[0].type == "sofa_bed"

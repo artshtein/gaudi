@@ -177,46 +177,87 @@ def wardrobe(
     )
 
 
+def _group(items: list[ItemSpec], group: str, step: int, rank: int) -> list[ItemSpec]:
+    """Записать предметы в группу альтернатив: step размером меньше обычного (0: обычный)."""
+    for it in items:
+        it.alt_group = group
+        it.prefer = {**it.prefer, "rank": it.prefer.get("rank", 0) + rank, "step": step}
+    return items
+
+
+def _smaller(name: str) -> list[Any]:
+    return list(rule("needs", f"compact.{name}"))
+
+
+def wardrobe_sizes(width: int) -> list[int]:
+    """Ширины шкафа от нужной вниз, если в комнату она не помещается."""
+    return [width, *(w for w in _smaller("wardrobe") if w < width)]
+
+
 def wardrobes(ids: _Ids, room_id: str, width: int) -> list[ItemSpec]:
-    """Шкаф распашной или купе (проход перед купе меньше): решатель выбирает, распашной первым."""
+    """Шкаф распашной или купе, при нехватке места уже: решатель ставит один."""
+    out: list[ItemSpec] = []
+    for step, w in enumerate(wardrobe_sizes(width)):
+        pair = _wardrobe_pair(ids, room_id, w)
+        out += _group(pair, (out or pair)[0].id, step, step)
+    return out
+
+
+def _sliding(it: ItemSpec) -> ItemSpec:
+    it.type = "wardrobe_sliding"
+    it.parts = [Part("wardrobe_sliding", p.x, p.y, p.w, p.d, p.h) for p in it.parts]
+    return it
+
+
+def _wardrobe_pair(ids: _Ids, room_id: str, width: int) -> list[ItemSpec]:
+    """Распашной и купе одной ширины (проход перед купе меньше), распашной первым."""
     hinged = wardrobe(ids, room_id, width)
-    sliding = wardrobe(ids, room_id, width, clear_key="wardrobe.front_clear_sliding")
-    sliding.type = "wardrobe_sliding"
-    sliding.parts = [Part("wardrobe_sliding", p.x, p.y, p.w, p.d, p.h) for p in sliding.parts]
+    sliding = _sliding(wardrobe(ids, room_id, width, clear_key="wardrobe.front_clear_sliding"))
     hinged.alt_group = sliding.alt_group = hinged.id
     hinged.prefer = {**hinged.prefer, "rank": 0}
     sliding.prefer = {**sliding.prefer, "rank": 1}
     return [hinged, sliding]
 
 
-def desk(ids: _Ids, room_id: str, kind: str = "desk", required: bool = True) -> ItemSpec:
-    w, d, h = size(kind)
+def desks(ids: _Ids, room_id: str, kind: str = "desk") -> list[ItemSpec]:
+    """Рабочий стол, при нехватке места меньше."""
+    full = size(kind)
     chair = int(rule("placement", "desk.chair_clear"))
-    return ItemSpec(
-        ids(kind),
-        kind,
-        room_id,
-        "work",
-        [Part(kind, 0, 0, w, d, h)],
-        [clear(0, d, w, chair)],
-        required=required,
-        prefer={"near_window": True, "light_left": True},
-    )
+    group = ids(kind)
+    out: list[ItemSpec] = []
+    for step, (w, d) in enumerate([full[:2], *(c for c in _smaller("desk") if c[0] < full[0])]):
+        it = ItemSpec(
+            group if step == 0 else f"{group}c{step}",
+            kind,
+            room_id,
+            "work",
+            [Part(kind, 0, 0, int(w), int(d), full[2])],
+            [clear(0, int(d), int(w), chair)],
+            prefer={"near_window": True, "light_left": True},
+        )
+        out += _group([it], group, step, step)
+    return out
 
 
-def sofa(ids: _Ids, room_id: str, seats: int, bed: bool) -> ItemSpec:
-    kind = "sofa_3" if seats >= 3 or bed else "sofa_2"
-    w, d, h = size(kind)
+def sofas(ids: _Ids, room_id: str, seats: int, bed: bool) -> list[ItemSpec]:
+    """Диван или диван-кровать, при нехватке места короче."""
+    full = size("sofa_3" if seats >= 3 or bed else "sofa_2")
     front = int(rule("placement", "sofa.bed_front_clear" if bed else "sofa.front_clear"))
-    return ItemSpec(
-        ids("sofa"),
-        "sofa_bed" if bed else kind,
-        room_id,
-        "living",
-        [Part(kind, 0, 0, w, d, h)],
-        [clear(0, d, w, front)],
-        prefer={"not_window_wall": True},
-    )
+    group = ids("sofa")
+    out: list[ItemSpec] = []
+    for step, (w, d) in enumerate([full[:2], *(c for c in _smaller("sofa") if c[0] < full[0])]):
+        kind = "sofa_bed" if bed else "sofa_3" if w >= size("sofa_3")[0] else "sofa_2"
+        it = ItemSpec(
+            group if step == 0 else f"{group}c{step}",
+            kind,
+            room_id,
+            "living",
+            [Part(kind, 0, 0, int(w), int(d), full[2])],
+            [clear(0, int(d), int(w), front)],
+            prefer={"not_window_wall": True},
+        )
+        out += _group([it], group, step, step)
+    return out
 
 
 def tv(ids: _Ids, room_id: str, sofa_id: str) -> ItemSpec:
@@ -235,35 +276,37 @@ def tv(ids: _Ids, room_id: str, sofa_id: str) -> ItemSpec:
 
 def dining(ids: _Ids, room_id: str, seats: int, required: bool = True) -> list[ItemSpec]:
     """Стол у стены: стулья с трёх сторон, а если тесно, в углу со стульями с двух сторон."""
-    kind = (
-        "dining_2"
+    kinds = ["dining_2", "dining_4", "dining_6"]
+    top = (
+        0
         if seats <= int(rule("needs", "dining.seats_2"))
-        else "dining_4"
+        else 1
         if seats <= int(rule("needs", "dining.seats_4"))
-        else "dining_6"
+        else 2
     )
-    w, d, h = size(kind)
     c = int(rule("placement", "dining.chair_clear"))
     group = ids("dining")
-    variants = {
-        "a": [clear(-c, 0, c, d), clear(w, 0, c, d), clear(-c, d, w + 2 * c, c)],
-        "l": [clear(w, 0, c, d), clear(0, d, w + c, c)],
-        "r": [clear(-c, 0, c, d), clear(-c, d, w + c, c)],
-    }
-    return [
-        ItemSpec(
-            f"{group}{name}",
-            kind,
-            room_id,
-            "dining",
-            [Part(kind, 0, 0, w, d, h)],
-            clears,
-            required=required,
-            prefer={"near_window": True, "rank": 0 if name == "a" else 1},
-            alt_group=group,
-        )
-        for name, clears in variants.items()
-    ]
+    out: list[ItemSpec] = []
+    for step, kind in enumerate(reversed(kinds[: top + 1])):  # не помещается: стол поменьше
+        w, d, h = size(kind)
+        variants = {
+            "a": [clear(-c, 0, c, d), clear(w, 0, c, d), clear(-c, d, w + 2 * c, c)],
+            "l": [clear(w, 0, c, d), clear(0, d, w + c, c)],
+            "r": [clear(-c, 0, c, d), clear(-c, d, w + c, c)],
+        }
+        for name, clears in variants.items():
+            it = ItemSpec(
+                f"{group}{name}{step or ''}",
+                kind,
+                room_id,
+                "dining",
+                [Part(kind, 0, 0, w, d, h)],
+                clears,
+                required=required,
+                prefer={"near_window": True, "rank": 0 if name == "a" else 1},
+            )
+            out += _group([it], group, step, step)
+    return out
 
 
 def free_zone(ids: _Ids, room_id: str, kind: str, zone: str, w: int, d: int) -> ItemSpec:
@@ -464,7 +507,7 @@ def items_for(
                 desk_from = int(rule("needs", "kids.desk_from_age"))
                 for a in ages:
                     if a >= desk_from:
-                        items.append(desk(ids, rid, "kids_desk"))
+                        items += desks(ids, rid, "kids_desk")
                 items += wardrobes(ids, rid, int(rule("needs", "wardrobe_width.few")))
                 if "play" in profile.get("kids", {}).get("zones", []) and ages and min(ages) < 10:
                     z = int(rule("needs", "kids.play_zone"))
@@ -473,14 +516,14 @@ def items_for(
                 bed = bool(profile.get("living", {}).get("sofa_bed")) or (
                     "guest" in fns and guest_overnight
                 )
-                s = sofa(ids, rid, seats, bed)
-                items.append(s)
+                s = sofas(ids, rid, seats, bed)
+                items += s
                 if profile.get("living", {}).get("screen", "tv55") not in ("none", "projector"):
-                    items.append(tv(ids, rid, s.id))
+                    items.append(tv(ids, rid, s[0].id))
             elif fn == "dining":
                 items += dining(ids, rid, dining_seats, required="living" not in fns)
             elif fn == "work":
-                items.append(desk(ids, rid))
+                items += desks(ids, rid)
             elif fn == "guest" and "living" not in fns:
                 items += single_beds(ids, rid, "bed_single")
                 items[-1].required = items[-2].required = False
@@ -490,12 +533,13 @@ def items_for(
             elif fn == "entry":
                 w = int(rule("needs", f"hallway_width.{hall}"))
                 # в прихожей купе: проход перед ним hallway.front_clear, распашному нужно больше (H4)
-                hall_w = wardrobe(ids, rid, w, "entry", "depth_narrow", "hallway.front_clear")
-                hall_w.type = "wardrobe_sliding"
-                hall_w.parts = [
-                    Part("wardrobe_sliding", p.x, p.y, p.w, p.d, p.h) for p in hall_w.parts
-                ]
-                items.append(hall_w)
+                hall_group = ""
+                for step, hw in enumerate(wardrobe_sizes(w)):
+                    hall_w = _sliding(
+                        wardrobe(ids, rid, hw, "entry", "depth_narrow", "hallway.front_clear")
+                    )
+                    hall_group = hall_group or hall_w.id
+                    items += _group([hall_w], hall_group, step, step)
                 if "seat" in profile.get("spaces", {}).get("hall_extra", []):
                     bw, bd, bh = size("hallway_bench")
                     items.append(

@@ -314,10 +314,15 @@ def _sofas(r: _Room, profile: dict[str, Any]) -> None:
             continue
         side, t0, t1 = at
         h = _r("socket.default_h")
-        if not (
-            r.put(side, t0 - 200, h, 1, "general", "зарядка у дивана", limit=500)
-            or r.put(side, t1 + 200, h, 1, "general", "зарядка у дивана", limit=500)
-        ):
+        spots = [(side, t0 - 200), (side, t1 + 200)]
+        # диван в углу: розетка на соседней стене у подлокотника
+        i, off = SIDES.index(side), f.size.d + 200
+        before, after = SIDES[i - 1], SIDES[(i + 1) % 4]
+        if t0 < 500:
+            spots.append((before, side_length(r.plan.rect, before) - off))
+        if t1 > side_length(r.plan.rect, side) - 500:
+            spots.append((after, off))
+        if not any(r.put(s, t, h, 1, "general", "зарядка у дивана", limit=500) for s, t in spots):
             r.miss("розетка у дивана")
 
 
