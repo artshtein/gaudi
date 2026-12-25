@@ -61,6 +61,16 @@ class Labels:
         return ", ".join(self.one(path, v).lower() for v in vs or []) or "ничего"
 
 
+def _references(L: Labels, refs: list[dict[str, Any]]) -> str:
+    """«Свои картинки: 3. Нравится: цвет, свет»: пометки в порядке анкеты, без ключей файлов."""
+    if not refs:
+        return ""
+    used = {t for r in refs for t in r["tags"]}
+    opts = (L.by_path.get("style.references") or {}).get("options", [])
+    tags = [str(o["label"]).lower() for o in opts if o["id"] in used]
+    return f"Свои картинки: {len(refs)}" + (f". Нравится: {', '.join(tags)}" if tags else "")
+
+
 def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Section]:
     L = Labels()
     p = profile
@@ -352,6 +362,7 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
         [
             f"Нравится: {L.many('style.likes', sy['likes'])}",
             f"Не нравится: {L.many('style.dislikes', sy['dislikes'])}" if sy["dislikes"] else "",
+            _references(L, sy.get("references") or []),
             it("Тон", "style.tone", L.one("style.tone", sy["tone"]).lower()),
             it("Детали", "style.detail_level", f"{sy['detail_level']} из 5"),
             it("Основные цвета", "style.palette", pal or "по стилю"),

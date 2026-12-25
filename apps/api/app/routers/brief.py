@@ -10,6 +10,7 @@ from app.core.errors import ApiError
 from app.db.models import BriefAnswers, BriefProfile, Event, Project
 from app.deps import DB, CurrentUser, owned_project
 from app.domain.apartment.model import ApartmentModel
+from app.domain.brief import photos
 from app.domain.brief.config import load_config, question_map
 from app.domain.brief.normalize import normalize
 from app.domain.brief.state import derived, plan_vars, progress
@@ -29,6 +30,7 @@ from app.services.projects import (
 
 router = APIRouter(tags=["brief"])
 ERR: dict[int | str, dict[str, Any]] = {
+    400: {"model": ErrorResponse},
     404: {"model": ErrorResponse},
     409: {"model": ErrorResponse},
     422: {"model": ErrorResponse},
@@ -77,7 +79,8 @@ def patch_brief(
     project_id: uuid.UUID, body: BriefPatch, user: CurrentUser, db: DB
 ) -> BriefStateOut:
     """Сохраняет часть ответов. null удаляет ответ."""
-    p = owned_project(db, user, project_id)
+    # блокировка: автосохранение и загрузка картинок пишут в одно поле answers
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     cfg = load_config()
     qmap = question_map()
@@ -92,15 +95,32 @@ def patch_brief(
                 raise ApiError(422, "invalid_answer", str(e)) from e
 
     row = brief_answers(db, p.id)
-    if row is None:
-        row = BriefAnswers(project_id=p.id, config_version=cfg["version"], answers={})
-        db.add(row)
-    merged = dict(row.answers or {})
+    merged = dict(row.answers or {}) if row else {}
     for qid, v in body.answers.items():
-        if v is None:
+        if qmap[qid]["type"] == "photos":
+            # список картинок ведут загрузка и удаление, автосохранение меняет только пометки
+            try:
+                kept = photos.merge_tags(merged.get(qid), v or [], photos.prefix(p.id))
+            except AnswerError as e:
+                raise ApiError(422, "invalid_answer", str(e)) from e
+            if kept:
+                merged[qid] = kept
+        elif v is None:
             merged.pop(qid, None)
         else:
             merged[qid] = v
+    row = store_answers(db, p, row, merged)
+    db.commit()
+    return _state(db, p, row)
+
+
+def store_answers(
+    db: DB, p: Project, row: BriefAnswers | None, merged: dict[str, Any]
+) -> BriefAnswers:
+    """Записывает ответы. Если они изменились, анкета и ТЗ потребуют подтверждения заново."""
+    if row is None:
+        row = BriefAnswers(project_id=p.id, config_version=load_config()["version"], answers={})
+        db.add(row)
     changed = merged != (row.answers or {})
     row.answers = merged
     plan, _ = _plan(db, p)
@@ -112,8 +132,7 @@ def patch_brief(
         brief_changed(p)
         if p.status == S.plan_confirmed:
             p.status = S.brief_in_progress
-    db.commit()
-    return _state(db, p, row)
+    return row
 
 
 @router.post("/projects/{project_id}/brief/complete", responses=ERR)

@@ -237,6 +237,19 @@ class BriefStateOut(BaseModel):
     completed_at: datetime | None
 
 
+class BriefPhoto(BaseModel):
+    key: str
+    tags: list[str]
+
+
+class BriefPhotosOut(BaseModel):
+    photos: list[BriefPhoto]
+
+
+class PhotoCommitIn(BaseModel):
+    file_key: str = Field(max_length=300)
+
+
 class BriefCompleteOut(BaseModel):
     status: str
     next_route: str
@@ -547,9 +560,15 @@ class AdminEventOut(BaseModel):
     props: dict[str, Any]
 
 
+class AdminPhotoOut(BaseModel):
+    url: str
+    tags: list[str]
+
+
 class AdminBriefItem(BaseModel):
     question: str
     answer: str
+    photos: list[AdminPhotoOut] = []
 
 
 class AdminBriefBlock(BaseModel):

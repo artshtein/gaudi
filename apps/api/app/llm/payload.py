@@ -24,6 +24,14 @@ def scrub_tree(value: Any) -> Any:
     return value
 
 
+def _profile(effective: dict[str, Any]) -> dict[str, Any]:
+    """Профиль без картинок клиента: ни файлы, ни их ключи во внешнюю LLM не уходят."""
+    out = scrub_tree(effective)
+    if isinstance(out.get("style"), dict):
+        out["style"].pop("references", None)
+    return out
+
+
 def llm_payload(package: dict[str, Any]) -> dict[str, Any]:
     """Контекст проекта для LLM из OrderPackage. Ни user_id, ни сырых ответов анкеты, ни подложки."""
     model = copy.deepcopy(package["apartment"]["model"])
@@ -32,7 +40,7 @@ def llm_payload(package: dict[str, Any]) -> dict[str, Any]:
     concept = package.get("concept") or {}
     return {
         "apartment": model,
-        "profile": scrub_tree(package["brief_profile"]["effective"]),
+        "profile": _profile(package["brief_profile"]["effective"]),
         "tz_sections": scrub_tree(package.get("tz_sections", [])),
         "concept": {k: concept[k] for k in CONCEPT_FIELDS if k in concept},
         "city": (package.get("client") or {}).get("city"),

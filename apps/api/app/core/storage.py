@@ -142,6 +142,14 @@ def put_bytes(key: str, data: bytes, content_type: str) -> None:
     )
 
 
+def delete(key: str) -> None:
+    """Удаляет файл; если его уже нет, ничего не делает."""
+    if _local():
+        local_path(key).unlink(missing_ok=True)
+        return
+    client().delete_object(Bucket=get_settings().s3_bucket, Key=key)
+
+
 def head_size(key: str) -> int | None:
     if _local():
         path = local_path(key)

@@ -8,6 +8,9 @@ from PIL import Image, ImageOps
 ALLOWED = {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/heic"}
 THUMB_PX = 480
 UNDERLAY_PX = 2400
+PHOTOS = {"image/png", "image/jpeg", "image/webp"}  # референсы клиента
+PHOTO_PX = 2000
+PHOTO_MAX_PIXELS = 120_000_000  # снимок 108 Мп проходит, картинка-бомба нет
 
 
 def sniff(data: bytes) -> str | None:
@@ -57,3 +60,20 @@ def image_to_png(data: bytes, max_px: int) -> bytes:
     img = _on_white(img)
     img.thumbnail((max_px, max_px))
     return _png(img)
+
+
+def photo_to_jpeg(data: bytes) -> bytes:
+    """Картинка клиента без метаданных: поворот из EXIF применяется к пикселям, а сам EXIF
+    с геометкой, XMP и комментарии не переносятся. Пиксели копируются в новое изображение,
+    потому что Pillow часть метаданных сохраняет сам."""
+    src = Image.open(io.BytesIO(data))
+    if src.width * src.height > PHOTO_MAX_PIXELS:
+        raise ValueError("слишком большая картинка")
+    src.draft("RGB", (PHOTO_PX, PHOTO_PX))  # JPEG сразу читается уменьшенным, память цела
+    img = _on_white(ImageOps.exif_transpose(src))
+    img.thumbnail((PHOTO_PX, PHOTO_PX))
+    clean = Image.new("RGB", img.size)
+    clean.paste(img)
+    buf = io.BytesIO()
+    clean.save(buf, format="JPEG", quality=88, optimize=True)
+    return buf.getvalue()
