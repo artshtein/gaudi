@@ -507,6 +507,32 @@ def test_client_sees_stages_while_running(client, s3, monkeypatch):
     assert done["job_status"] == "done" and done["job_stage"] is None
 
 
+def test_tilted_photo_is_flattened(client, s3, monkeypatch):
+    """Снимок под углом выпрямлен до распознавания: переснимать не просим, а инженер обводит
+    уже ровную подложку."""
+    from PIL import Image
+
+    from app.recognition.pipeline import Result
+    from tests.recognition.test_rectify import _camera, _sheet
+
+    got = []
+
+    def fake(data, on_step=None):
+        got.append(Image.open(io.BytesIO(data)).size)
+        return Result(None, 0.0, [], {})
+
+    monkeypatch.setattr("app.services.recognition.recognize_image", fake)
+    register(client)
+    pid = new_project(client)
+    _, photo = _camera(_sheet("raster-02"), 15, -15, 3)
+    buf = io.BytesIO()
+    photo.convert("RGB").save(buf, "PNG")
+    plan = _upload(client, pid, buf.getvalue(), mime="image/png")
+    assert plan["job_status"] == "needs_operator" and plan["retake"] == []
+    assert "-underlay-flat.png" in plan["underlay_url"]
+    assert got and got[0] != photo.size
+
+
 def test_bad_photo_asks_to_retake(client, s3):
     """Плохой снимок уходит инженеру, а клиент сразу видит, почему лучше переснять."""
     from PIL import Image, ImageFilter
