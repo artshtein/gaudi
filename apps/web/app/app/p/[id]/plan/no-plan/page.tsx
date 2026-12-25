@@ -141,7 +141,7 @@ export default function NoPlanPage({ params }: { params: Promise<{ id: string }>
               <input
                 id="time"
                 maxLength={120}
-                placeholder="Например, будни после 18:00"
+                placeholder="Будни после 18:00"
                 value={form.preferred_time}
                 onChange={(e) => setForm({ ...form, preferred_time: e.target.value })}
               />
