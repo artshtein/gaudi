@@ -22,7 +22,9 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const q = useApartment(id)
   const confirm = useConfirmPlan(id)
   const plan = usePlan(id)
-  const recognized = plan.data?.issues ?? []
+  const planIssues = plan.data?.issues ?? []
+  // про масштаб говорит сам редактор: там же, где его задают
+  const recognized = planIssues.filter((i) => i.code !== "scale_guess")
   const { save } = useEditorSync(id)
   const issues = useEditor((s) => s.issues)
   const status = useEditor((s) => s.status)
@@ -107,6 +109,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
         )}
         <PlanEditor
           showZoom
+          scaleGuessed={!confirmed && planIssues.length > recognized.length}
           projectId={id}
           underlayUrl={q.data.underlay_url}
           recognitionMarks={

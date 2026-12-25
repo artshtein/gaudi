@@ -174,3 +174,18 @@ describe("«Найти помещения» и ручные зоны", () => {
     expect(mergeDetected(m, [U_SHAPE]).rooms[0]).toMatchObject({ id: "r7", name: "Холл" })
   })
 })
+
+describe("узлы стен в найденных контурах", () => {
+  it("сервер отдаёт контур без Т-стыков, площадь от этого не меняется", () => {
+    // верхняя сторона из двух стен разной толщины, стык посередине
+    const m = flat(RECT)
+    m.walls = [
+      wall("a", pt(0, 0), pt(2500, 0)),
+      wall("b", pt(2500, 0), pt(6000, 0)),
+      ...m.walls.slice(1),
+    ]
+    const r = mergeDetected(m, [RECT])
+    expect(r.rooms[0].polygon).toEqual([pt(0, 0), pt(2500, 0), ...RECT.slice(1)])
+    expect(recompute({ ...m, rooms: r.rooms }).rooms[0].area_m2).toBe(22.04)
+  })
+})

@@ -79,7 +79,7 @@ function ring(poly: Pt[], from: Hit, to: Hit): Pt[] {
 }
 
 export type SplitResult =
-  { ok: true; model: Model; newId: string } | { ok: false; reason: "miss" | "small" }
+  { ok: true; model: Model; newId: string; cut: [Pt, Pt] } | { ok: false; reason: "miss" | "small" }
 
 /**
  * Делит помещение линией через точки a и b. Линия сама доходит до границ помещения. В вогнутом
@@ -123,7 +123,7 @@ export function splitRoom(m: Model, roomId: string, a: Pt, b: Pt): SplitResult {
   const fixed = m.fixed.map((f) =>
     f.room_id === roomId && pointInPolygon(f.position, parts[1]) ? { ...f, room_id: newId } : f,
   )
-  return { ok: true, model: recompute({ ...m, rooms, fixed }), newId }
+  return { ok: true, model: recompute({ ...m, rooms, fixed }), newId, cut: [from.p, to.p] }
 }
 
 const twoDigits = (n: number) => String(n).padStart(2, "0")
@@ -151,6 +151,22 @@ function covers(polygon: Pt[], rooms: Room[]): boolean {
   return inside && Math.abs(sum - area) <= Math.max(50_000, area * 0.01)
 }
 
+/**
+ * Узлы стен на рёбрах контура, как attach_nodes на сервере. detect_rooms их убирает, а без них
+ * ребро вдоль двух стен не считается лежащим на стене: площадь завышена и узел не тянет контур.
+ */
+function attachNodes(polygon: Pt[], m: Model): Pt[] {
+  const nodes = m.walls.flatMap((w) => [w.start, w.end])
+  return polygon.flatMap((a, i) => {
+    const b = polygon[(i + 1) % polygon.length]
+    const inner = nodes
+      .filter((n) => dist(n, a) > 0 && dist(n, b) > 0 && distToSegment(n, a, b) < 1)
+      .sort((p, q) => dist(p, a) - dist(q, a))
+      .filter((n, k, all) => k === 0 || dist(n, all[k - 1]) > 0)
+    return [a, ...inner.map((n) => ({ ...n }))]
+  })
+}
+
 export type Detected = {
   rooms: Room[]
   /** Сколько зон без стен между ними оставили как есть. */
@@ -166,9 +182,10 @@ export type Detected = {
  */
 export function mergeDetected(
   m: Model,
-  polygons: Pt[][],
+  contours: Pt[][],
   { keepZones = true }: { keepZones?: boolean } = {},
 ): Detected {
+  const polygons = contours.map((p) => attachNodes(p, m))
   const used = new Set<string>()
   const slots = new Map<Pt[], Room[]>()
   let keptZones = 0
