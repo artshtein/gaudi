@@ -5,7 +5,7 @@
 MVP для инвестора (D-077): дизайн фронтендера `feat/frontend-gaudi` + наш функционал из develop, ветка `feat/mvp-merge`, PR в develop, затем develop в main (Артём разрешил 21.12). Демо-стенд на сервере `agent` через Tailscale Funnel: https://agent.taila3d9eb.ts.net:10000, выкладка `make deploy-demo`.
 Отложено: R3 своя модель (ветка `feat/recognition-r3-ml`, задача 4 сделана, ждёт ревью; флаг выключен).
 
-P1 без GPU (ветка `feat/mvp-p1` от `feat/mvp-merge`, 25.12): D-080..D-088 собраны в одной ветке, PR #24 черновиком в develop (после PR #22). R3: PR #23, круг 2 ждёт GPU в Colab.
+P1 без GPU (ветка `feat/mvp-p1` от `feat/mvp-merge`, 25.12): D-080..D-088 собраны в одной ветке, PR #24 черновиком в develop (после PR #22), CI на 58bfc06 зелёный целиком. Ждёт ответа Артёма: стирать ли файлы удалённых проектов через 30 дней. R3: PR #23, круг 2 ждёт GPU в Colab.
 
 ## Сделано
 - Анкета не теряет ответы при обрыве связи, закрытой вкладке и одном непринятом ответе (D-088; `features/brief/model/hooks.ts`, `unsaved.ts`)
