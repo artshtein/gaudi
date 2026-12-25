@@ -23,13 +23,13 @@ from app.generator.drawing.sheet import SheetMeta, new_document
 from app.generator.pipeline import field_rect
 from app.generator.sheets import measure
 
-Kind = Literal["pdf", "png"]
+Kind = Literal["pdf", "png", "svg"]
 
 PNG_DPI = 200
 MOSCOW = timezone(timedelta(hours=3))
 # полотно редактора до 50 м: на A3 такой план входит только мельче обычного ряда
 CLIENT_SCALES = (*SCALES, 150, 200, 250)
-MIME: dict[Kind, str] = {"pdf": "application/pdf", "png": "image/png"}
+MIME: dict[Kind, str] = {"pdf": "application/pdf", "png": "image/png", "svg": "image/svg+xml"}
 _BINARY = {"schema": {"type": "string", "format": "binary"}}
 PDF_RESPONSE: dict[str, Any] = {
     "description": "Обмерный план, PDF A3",
@@ -38,6 +38,10 @@ PDF_RESPONSE: dict[str, Any] = {
 PNG_RESPONSE: dict[str, Any] = {
     "description": "Обмерный план, PNG",
     "content": {MIME["png"]: _BINARY},
+}
+SVG_RESPONSE: dict[str, Any] = {
+    "description": "Обмерный план, SVG",
+    "content": {MIME["svg"]: _BINARY},
 }
 # MuPDF не потокобезопасен, а синхронные эндпоинты FastAPI идут в пуле потоков
 _LOCK = threading.Lock()
@@ -72,6 +76,10 @@ def build_sheet(
             if kind == "png":
                 png: bytes = doc[0].get_pixmap(dpi=PNG_DPI).tobytes("png")
                 return png
+            if kind == "svg":
+                # подписи контурами: шрифта листа на компьютере клиента нет
+                svg: str = doc[0].get_svg_image(text_as_path=True)
+                return svg.encode()
             doc.subset_fonts()
             pdf: bytes = doc.tobytes(garbage=3, deflate=True)
             return pdf

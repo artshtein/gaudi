@@ -202,12 +202,16 @@ class PlanOut(BaseModel):
     kind: str | None
     pages: list[PlanPage]
     chosen_page: int | None
+    suggested_page: int | None = None
     job_status: str | None
+    job_stage: Literal["scale", "walls", "openings", "rooms"] | None = None
     job_message: str | None
     underlay_url: str | None
     has_apartment: bool
     measurer_request: bool
     issues: list[PlanIssue] = []
+    # почему снимок лучше переснять; пусто, если к качеству вопросов нет
+    retake: list[PlanIssue] = []
 
 
 class PageIn(BaseModel):

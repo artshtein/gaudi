@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
-from app.core import storage
+from app.core import logs, storage
 from app.core.config import get_settings
 from app.core.errors import ApiError, api_error_handler
 from app.core.ratelimit import LoginLimiter, MemoryBackend, RedisBackend
@@ -63,6 +63,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    logs.setup()
     s = get_settings()
     app = FastAPI(
         title="gAudI API",
@@ -108,6 +109,9 @@ def create_app() -> FastAPI:
                 },
             )
         return await call_next(request)
+
+    # добавлен последним из своих, поэтому видит и отказы проверок выше
+    app.middleware("http")(logs.log_request)
 
     app.add_middleware(
         CORSMiddleware,

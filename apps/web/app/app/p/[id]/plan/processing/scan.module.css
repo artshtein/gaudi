@@ -2,10 +2,24 @@
   display: flex;
   align-items: flex-start;
   flex-direction: column;
-  margin-top: clamp(20px, 4svh, 48px);
 }
 .actions p {
   font-size: 14px;
+}
+.retake {
+  margin-top: clamp(18px, 3svh, 36px);
+  padding-top: clamp(14px, 2.2svh, 24px);
+  border-top: 1px solid var(--line);
+  max-width: 32em;
+  font-size: clamp(14px, 1.1vw, 20px);
+  line-height: 1.6;
+}
+.retake h3 {
+  font-weight: 550;
+}
+.retake p {
+  margin-top: 6px;
+  color: var(--muted);
 }
 .example {
   max-width: min(100%, 68svh);
@@ -61,8 +75,5 @@
   }
   .sheet img {
     max-height: 36svh;
-  }
-  .actions {
-    align-items: center;
   }
 }

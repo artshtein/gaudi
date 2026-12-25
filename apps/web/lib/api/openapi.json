@@ -1935,6 +1935,87 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/apartment/measure.svg": {
+      "get": {
+        "tags": [
+          "apartment"
+        ],
+        "summary": "Measure Svg",
+        "description": "Тот же лист вектором: открыть в редакторе или вставить в свой чертёж.",
+        "operationId": "measure_svg",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Обмерный план, SVG",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/apartment/validate": {
       "post": {
         "tags": [
@@ -9896,6 +9977,17 @@
             ],
             "title": "Chosen Page"
           },
+          "suggested_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Page"
+          },
           "job_status": {
             "anyOf": [
               {
@@ -9906,6 +9998,23 @@
               }
             ],
             "title": "Job Status"
+          },
+          "job_stage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "scale",
+                  "walls",
+                  "openings",
+                  "rooms"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Stage"
           },
           "job_message": {
             "anyOf": [
@@ -9943,6 +10052,14 @@
             },
             "type": "array",
             "title": "Issues",
+            "default": []
+          },
+          "retake": {
+            "items": {
+              "$ref": "#/components/schemas/PlanIssue"
+            },
+            "type": "array",
+            "title": "Retake",
             "default": []
           }
         },

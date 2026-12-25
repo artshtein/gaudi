@@ -7,6 +7,7 @@
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.core.config import get_settings
@@ -38,6 +39,7 @@ RASTER_BUDGET_S = 15.0  # срок на картинку: план набора 
 RASTER_MAX_CONF = 0.5
 # масштаб угадан, помещений нет, а стены разбросаны шире: это крошки на фото, а не квартира
 MAX_SPAN_MM = 40_000
+OnStep = Callable[[str], None]  # имя законченного шага: сервис показывает этап клиенту
 
 
 @dataclass
@@ -69,19 +71,22 @@ def _error(e: Exception, timings: dict[str, int]) -> Result:
 
 
 class _Clock:
-    def __init__(self) -> None:
+    def __init__(self, on_step: OnStep | None = None) -> None:
         self.timings: dict[str, int] = {}
+        self.on_step = on_step
         self.t0 = time.perf_counter()
 
     def tick(self, step: str) -> None:
         check()
         now = time.perf_counter()
         self.timings[step] = round((now - self.t0) * 1000)
-        self.t0 = now
+        if self.on_step:
+            self.on_step(step)
+        self.t0 = time.perf_counter()
 
 
-def recognize_pdf(pdf: bytes, page: int) -> Result:
-    clock = _Clock()
+def recognize_pdf(pdf: bytes, page: int, on_step: OnStep | None = None) -> Result:
+    clock = _Clock(on_step)
     try:
         prims = extract(pdf, page)
         clock.tick("extract")
@@ -95,13 +100,16 @@ def recognize_pdf(pdf: bytes, page: int) -> Result:
 
 
 def recognize_image(
-    data: bytes, mm_per_px: float | None = None, budget_s: float | None = None
+    data: bytes,
+    mm_per_px: float | None = None,
+    budget_s: float | None = None,
+    on_step: OnStep | None = None,
 ) -> Result:
     """Растр: `mm_per_px` известен (прогон набора, масштаб от оператора) или берётся
     заглушка `guess_scale` с issue `scale_guess` и низкой уверенностью. `budget_s`
     больше боевого только у прогона набора: качество не должно зависеть от скорости
     машины CI."""
-    clock = _Clock()
+    clock = _Clock(on_step)
     try:
         if budget_s is None:
             # медленная машина (демо-стенд, D-077) задаёт свой срок настройкой

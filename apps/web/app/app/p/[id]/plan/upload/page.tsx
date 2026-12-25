@@ -72,13 +72,18 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
     const selected =
       (selection?.source === plan.source_id &&
         plan.pages.find((pg) => pg.index === selection.index)) ||
+      plan.pages.find((pg) => pg.index === plan.suggested_page) ||
       plan.pages[0]
     const page = selected.index
     return (
       <section className={frame.choice}>
         <div className={s.copy}>
           <h2>На какой странице план квартиры?</h2>
-          <p>Выберите лист, где видны все комнаты, стены и размеры.</p>
+          <p>
+            {plan.suggested_page != null
+              ? `Похоже, план на странице ${plan.suggested_page + 1}. Проверьте, что на ней видны все комнаты.`
+              : "Выберите лист, где видны все комнаты, стены и размеры."}
+          </p>
           <button
             type="button"
             className={s.link}

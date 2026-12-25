@@ -377,6 +377,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/apartment/measure.svg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Measure Svg
+         * @description Тот же лист вектором: открыть в редакторе или вставить в свой чертёж.
+         */
+        get: operations["measure_svg"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/apartment/validate": {
         parameters: {
             query?: never;
@@ -2540,8 +2560,12 @@ export interface components {
             pages: components["schemas"]["PlanPage"][];
             /** Chosen Page */
             chosen_page: number | null;
+            /** Suggested Page */
+            suggested_page?: number | null;
             /** Job Status */
             job_status: string | null;
+            /** Job Stage */
+            job_stage?: ("scale" | "walls" | "openings" | "rooms") | null;
             /** Job Message */
             job_message: string | null;
             /** Underlay Url */
@@ -2555,6 +2579,11 @@ export interface components {
              * @default []
              */
             issues?: components["schemas"]["PlanIssue"][];
+            /**
+             * Retake
+             * @default []
+             */
+            retake?: components["schemas"]["PlanIssue"][];
         };
         /** PlanPage */
         PlanPage: {
@@ -4176,6 +4205,57 @@ export interface operations {
                 };
                 content: {
                     "image/png": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    measure_svg: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Обмерный план, SVG */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
                 };
             };
             /** @description Not Found */

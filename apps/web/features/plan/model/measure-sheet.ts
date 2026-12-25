@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query"
 
 import { api, ApiError, call } from "@/lib/http"
 
-export type SheetKind = "pdf" | "png"
+export type SheetKind = "pdf" | "png" | "svg"
 
 function saveFile(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -28,7 +28,9 @@ export function useMeasureSheet(projectId: string, save: () => Promise<boolean>)
       const blob = await call<Blob>(() =>
         kind === "pdf"
           ? api.GET("/api/v1/projects/{project_id}/apartment/measure.pdf", o)
-          : api.GET("/api/v1/projects/{project_id}/apartment/measure.png", o),
+          : kind === "png"
+            ? api.GET("/api/v1/projects/{project_id}/apartment/measure.png", o)
+            : api.GET("/api/v1/projects/{project_id}/apartment/measure.svg", o),
       )
       saveFile(blob, `Обмерный план.${kind}`)
     },

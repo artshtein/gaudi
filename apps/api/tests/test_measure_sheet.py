@@ -2,6 +2,7 @@
 
 import uuid
 from urllib.parse import quote
+from xml.etree import ElementTree
 
 import pymupdf
 import pytest
@@ -16,7 +17,7 @@ from app.llm.client import LlmClient
 from app.services.measure_sheet import build_sheet
 from tests.conftest import API, new_project, register, template_id
 
-KINDS = ["pdf", "png"]
+KINDS = ["pdf", "png", "svg"]
 
 
 def _with_plan(c) -> str:
@@ -85,6 +86,19 @@ def test_png(client) -> None:
     assert quote("Обмерный план.png") in r.headers["content-disposition"]
     pix = pymupdf.Pixmap(r.content)
     assert pix.width > 3000 and pix.width / pix.height == pytest.approx(420 / 297, abs=0.01)
+
+
+def test_svg_is_vector_with_outlined_text(client) -> None:
+    pid = _with_plan(client)
+    r = client.get(_url(pid, "svg"))
+    assert r.status_code == 200 and r.headers["content-type"] == "image/svg+xml"
+    assert quote("Обмерный план.svg") in r.headers["content-disposition"]
+    root = ElementTree.fromstring(r.content)  # noqa: S314 свой файл
+    assert root.tag.endswith("svg")
+    tags = {e.tag.rsplit("}", 1)[-1] for e in root.iter()}
+    assert "path" in tags and not tags & {"text", "image", "script"}
+    # имени и адреса нет и в служебных данных файла
+    assert not any(s in r.text for s in ("Приметная", "Тайная", "Гнездо"))
 
 
 def test_sheet_follows_saved_edits_and_confirmation(client) -> None:

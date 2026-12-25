@@ -28,13 +28,14 @@ async function renameRoom(page: Page) {
 
 const files = (page: Page) => page.getByRole("group", { name: "Скачать обмерный план" })
 
-test("обмерный план скачивается в PDF и PNG с русским именем", async ({ page }, info) => {
+test("обмерный план скачивается в PDF, PNG и SVG с русским именем", async ({ page }, info) => {
   await templatePlan(page)
   await expect(files(page)).toBeVisible()
   await shot(page, "review-download", info.project.name)
   for (const [button, name, magic] of [
     ["PDF, лист А3", "Обмерный план.pdf", "%PDF"],
     ["Картинка PNG", "Обмерный план.png", "PNG"],
+    ["Чертёж SVG", "Обмерный план.svg", "<"],
   ]) {
     const wait = page.waitForEvent("download")
     await files(page).getByRole("button", { name: button }).click()
