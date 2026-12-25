@@ -31,7 +31,7 @@ infra/data/
 *.pdf
 !packages/**/fixtures/anonymized/**/*.pdf
 !apps/api/tests/recognition/dataset/**/*.pdf
-apps/api/tests/.test.sqlite3
+apps/api/tests/.test*.sqlite3
 apps/api/e2e.sqlite3
 
 # локальное хранилище файлов (STORAGE_BACKEND=local)

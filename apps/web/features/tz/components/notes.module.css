@@ -1,0 +1,61 @@
+.note {
+  margin-top: 10px;
+  font-size: 0.94em;
+  color: var(--muted);
+}
+.note:empty {
+  display: none;
+}
+.text {
+  margin-top: 6px;
+  color: var(--muted);
+  white-space: pre-line;
+}
+.form {
+  margin-top: 14px;
+}
+.form li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.form li + li {
+  margin-top: 10px;
+}
+.form textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #331e121a;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.form textarea:focus {
+  outline: 1px solid var(--ink);
+}
+.remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.remove:focus-visible {
+  outline: 2px solid var(--ink);
+}
+@media (hover: hover) {
+  .remove:hover {
+    background-color: #fff1df1a;
+  }
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin-top: 8px;
+}

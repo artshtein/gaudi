@@ -11,6 +11,7 @@ import { errorMessage } from "@/lib/http"
 
 import s from "../../admin.module.css"
 import { Status } from "../../records"
+import { Photos } from "./photos"
 
 // подписи серверных и клиентских событий воронки (apps/api/app/domain/events.py)
 const EVENT: Record<string, string> = {
@@ -127,7 +128,10 @@ export default function AdminProject({ params }: { params: Promise<{ id: string 
                 {b.items.map((i) => (
                   <div key={i.question} className="contents">
                     <dt className="text-muted-foreground">{i.question}</dt>
-                    <dd className="break-words">{i.answer}</dd>
+                    <dd className="break-words">
+                      {i.answer}
+                      {i.photos.length > 0 && <Photos items={i.photos} />}
+                    </dd>
                   </div>
                 ))}
               </dl>

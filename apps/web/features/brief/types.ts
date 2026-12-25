@@ -12,7 +12,16 @@ export type Option = {
 }
 
 export type QuestionType =
-  "single" | "multi" | "scale" | "people" | "rooms" | "rank" | "palette" | "pairs" | "text"
+  | "single"
+  | "multi"
+  | "scale"
+  | "people"
+  | "rooms"
+  | "rank"
+  | "palette"
+  | "pairs"
+  | "text"
+  | "photos"
 
 export type Question = {
   id: string
@@ -50,5 +59,7 @@ export type Person = {
   age?: number | null
   gender?: "m" | "f" | null
 }
+/** Картинка клиента в ответе на вопрос типа photos; tags это id вариантов вопроса. */
+export type Photo = { key: string; tags: string[] }
 export type Answers = Record<string, unknown>
 export type PlanVars = Record<string, unknown>

@@ -18,7 +18,7 @@ def _ids(q: dict[str, Any]) -> set[str]:
 
 def check_answer(q: dict[str, Any], v: Any, styles: set[str]) -> None:
     t = q["type"]
-    if v == AUTO:
+    if v == AUTO and t != "photos":
         if q.get("required"):
             raise AnswerError("Этот вопрос обязательный")
         return
@@ -60,6 +60,21 @@ def check_answer(q: dict[str, Any], v: Any, styles: set[str]) -> None:
         picked = {x for x in v if x is not None} if isinstance(v, list) else None
         if picked is None or len(v) > q.get("count", 3) or not picked <= styles:
             raise AnswerError("Неверный выбор пар")
+    elif t == "photos":
+        if not isinstance(v, list) or len(v) > q["limit"]:
+            raise AnswerError(f"Можно добавить не больше {q['limit']} картинок")
+        for x in v:
+            if (
+                not isinstance(x, dict)
+                or set(x) != {"key", "tags"}
+                or not isinstance(x["key"], str)
+            ):
+                raise AnswerError("Неверная картинка")
+            tags = x["tags"]
+            if not isinstance(tags, list) or not all(isinstance(i, str) for i in tags):
+                raise AnswerError("Нет такой пометки")
+            if len(set(tags)) != len(tags) or not set(tags) <= _ids(q):
+                raise AnswerError("Нет такой пометки")
     elif t == "text":
         if not isinstance(v, str) or len(v) > q.get("max_length", 2000):
             raise AnswerError("Слишком длинный текст")

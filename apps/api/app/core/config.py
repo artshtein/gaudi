@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     llm_model_fast: str = "deepseek-flash"
     llm_model_smart: str = "deepseek-v4-pro"
     llm_timeout_s: int = 60
+    llm_notes_timeout_s: float = 20  # разбор «Что мы упустили» на экране ТЗ, вместе с повтором
     llm_tokens_per_project: int = 60_000
     llm_max_output_tokens: int = 8000
     # без Redis (тесты, скрипты) задача генерации выполняется сразу в процессе API

@@ -5,8 +5,8 @@ from tests.test_plan_api import _pdf
 from tests.test_tz_api import ready_project
 
 
-def to_concept_selected(c) -> tuple[str, str]:
-    pid = ready_project(c)
+def to_concept_selected(c, pid: str | None = None) -> tuple[str, str]:
+    pid = pid or ready_project(c)
     t = c.get(f"{API}/projects/{pid}/tz").json()
     for x in t["conflicts"]:
         c.post(

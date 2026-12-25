@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "styles": [
     {
       "id": "minimal",
@@ -1687,6 +1687,33 @@
           ],
           "default": "hidden_niche",
           "maps_to": "finish.curtains"
+        },
+        {
+          "id": "q_references",
+          "type": "photos",
+          "limit": 10,
+          "text": "Есть картинки интерьеров, которые вам нравятся?",
+          "hint": "Необязательно. Добавьте до 10 картинок и отметьте, что в них нравится.",
+          "options": [
+            {
+              "id": "color",
+              "label": "Цвет"
+            },
+            {
+              "id": "furniture",
+              "label": "Мебель"
+            },
+            {
+              "id": "light",
+              "label": "Свет"
+            },
+            {
+              "id": "mood",
+              "label": "Атмосфера"
+            }
+          ],
+          "default": [],
+          "maps_to": "style.references"
         }
       ]
     },

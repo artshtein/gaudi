@@ -22,7 +22,7 @@ def _confirmed_project(c) -> str:
 
 def test_config_public_shape(client):
     cfg = client.get(f"{API}/brief/config").json()
-    assert cfg["version"] == 1 and len(cfg["palette"]) == 24
+    assert cfg["version"] == 2 and len(cfg["palette"]) == 24
     images = {s["id"]: s["image"] for s in cfg["styles"]}
     assert len(images) == 10 and all(images.values())
     questions = {q["id"]: q for b in cfg["blocks"] for q in b["questions"]}

@@ -2,12 +2,13 @@
 
 from typing import Any
 
+from app.domain.brief import photos
 from app.domain.brief.config import AUTO, load_config, questions
 from app.domain.brief.logic import apply
 from app.domain.brief.state import context, resolve
 
 EMPTY_IDS = {"none", "nothing"}
-LIST_TYPES = {"multi", "rank", "palette", "pairs"}
+LIST_TYPES = {"multi", "rank", "palette", "pairs", "photos"}
 PROFILE_VERSION = "1.0"
 
 
@@ -39,6 +40,8 @@ def _map_value(q: dict[str, Any], v: Any, palette: dict[str, str]) -> Any:
         ]
     if t == "palette":
         return [palette.get(x, x) for x in (v or [])]
+    if t == "photos":
+        return photos.stored(v)
     if t == "pairs":
         return [x for x in (v or []) if x is not None]
     if t == "people":

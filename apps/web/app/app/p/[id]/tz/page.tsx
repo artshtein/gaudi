@@ -3,13 +3,14 @@
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { use, useEffect, useRef } from "react"
+import { use, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { StepNavigation } from "@/components/step-navigation"
 import step from "@/components/project-step.module.css"
 import { ErrorState, LoadingState } from "@/components/screen-states"
 import { ConflictCard } from "@/features/tz/components/conflict-card"
+import { Notes } from "@/features/tz/components/notes"
 import { useConfirmTz, useResolve, useTz } from "@/features/tz/model/hooks"
 import styles from "@/features/tz/components/tz.module.css"
 import { track } from "@/features/projects/model/hooks"
@@ -23,6 +24,7 @@ export default function TzPage({ params }: { params: Promise<{ id: string }> }) 
   const tz = useTz(id)
   const resolve = useResolve(id)
   const confirm = useConfirmTz(id)
+  const [editing, setEditing] = useState(false)
   const redirect = tz.error instanceof ApiError ? REDIRECT[tz.error.code] : undefined
 
   useEffect(() => {
@@ -59,6 +61,11 @@ export default function TzPage({ params }: { params: Promise<{ id: string }> }) 
               Осталось уточнить {left} {left === 1 ? "пункт" : left < 5 ? "пункта" : "пунктов"}
             </span>
           )
+        )}
+        {editing && (
+          <span className={styles.status} role="status">
+            Сохраните или отмените правку пожеланий, чтобы идти дальше
+          </span>
         )}
       </div>
 
@@ -101,11 +108,20 @@ export default function TzPage({ params }: { params: Promise<{ id: string }> }) 
               )}
             </div>
 
-            <ul className={styles.details}>
-              {s.items.map((i) => (
-                <li key={i}>{i}</li>
-              ))}
-            </ul>
+            {s.id === "notes" ? (
+              <Notes
+                projectId={id}
+                notes={t.notes}
+                disabled={confirm.isPending}
+                onEditing={setEditing}
+              />
+            ) : (
+              <ul className={styles.details}>
+                {s.items.map((i) => (
+                  <li key={i}>{i}</li>
+                ))}
+              </ul>
+            )}
           </section>
         ))}
       </div>
@@ -127,6 +143,7 @@ export default function TzPage({ params }: { params: Promise<{ id: string }> }) 
             <button
               type="button"
 
+              disabled={editing}
               onClick={() => router.push(`/app/p/${id}/concepts`)}
             >
               К концепциям
@@ -136,7 +153,7 @@ export default function TzPage({ params }: { params: Promise<{ id: string }> }) 
             <button
               type="button"
 
-              disabled={left > 0 || resolve.isPending || confirm.isPending}
+              disabled={left > 0 || editing || resolve.isPending || confirm.isPending}
               onClick={() =>
                 confirm.mutate(undefined, {
                   onSuccess: () => router.push(`/app/p/${id}/concepts`),

@@ -39,6 +39,19 @@ describe("масштаб по внутреннему размеру", () => {
     expect(next.walls.every((w) => w.thickness === 200)).toBe(true)
   })
 
+  it("на настоящей планировке выходит точно при любой длине", () => {
+    const m = normalize(read("demo-2k-54.json").model)
+    // w2 начинается не в углу помещения: обе вершины округляются сами, возможен 1 мм
+    for (const [id, tolerance] of [
+      ["w1", 0],
+      ["w2", 1],
+    ] as const)
+      for (let length = 1000; length < 12_000; length += 37) {
+        const got = innerSpan(scaleByInner(m, id, length), id)!.length
+        expect(Math.abs(got - length), `${id}, ${length} мм`).toBeLessThanOrEqual(tolerance)
+      }
+  })
+
   it("у распознанных стен толщина масштабируется вместе с планом", () => {
     const m = flat(RECT)
     const seen = { ...m, walls: m.walls.map((w) => ({ ...w, confidence: 0.9 })) }

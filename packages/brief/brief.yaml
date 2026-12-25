@@ -2,19 +2,22 @@
 # Меняется только здесь (скилл gaudi-brief). Бэкенд отдаёт конфиг как есть: GET /api/v1/brief/config.
 #
 # Поля вопроса:
-#   id, type (single|multi|scale|people|rooms|rank|palette|pairs|text), text, hint
+#   id, type (single|multi|scale|people|rooms|rank|palette|pairs|text|photos),
+#                                  text, hint
 #   options: [{id, label, value?, image?, exclusive?, show_if?}]  value уходит в профиль вместо id
 #   options_from: styles|palette   варианты берутся из общего списка
 #   images: true                   у вариантов будут картинки: image у варианта или стиля, путь от public/
 #                                  (например /brief/q_finish_state/white_box.jpg); без image плейсхолдер
-#   limit                          максимум выбранных (multi, rank, palette)
+#   limit                          максимум выбранных (multi, rank, palette) или картинок (photos)
+#   photos                         клиент загружает свои картинки; options это пометки к картинке, ответ
+#                                  [{key, tags}], файлы и список ключей ведёт API (routers/brief_photos.py)
 #   required: true                 нельзя пропустить и выбрать «на усмотрение»
 #   default / default_if           значение, если пропущено или «на усмотрение» (default_if: JSONLogic)
 #   show_if                        JSONLogic; переменные answers.*, derived.*, plan.*
 #   maps_to                        поле BriefProfile
 # Ответ "auto" означает «на усмотрение дизайнера» для вопроса любого типа.
 
-version: 1
+version: 2
 
 styles:
   - { id: minimal, label: "Минимализм", image: "/brief/styles/minimal.webp" }
@@ -483,6 +486,18 @@ blocks:
           - { id: none, label: "Без штор", image: "/brief/q_curtains/none.webp" }
         default: hidden_niche
         maps_to: finish.curtains
+      - id: q_references
+        type: photos
+        limit: 10
+        text: Есть картинки интерьеров, которые вам нравятся?
+        hint: Необязательно. Добавьте до 10 картинок и отметьте, что в них нравится.
+        options:
+          - { id: color, label: "Цвет" }
+          - { id: furniture, label: "Мебель" }
+          - { id: light, label: "Свет" }
+          - { id: mood, label: "Атмосфера" }
+        default: []
+        maps_to: style.references
 
   # ---------------------------------------------------------------- Б5
   - id: b5_hall

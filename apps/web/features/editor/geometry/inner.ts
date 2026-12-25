@@ -113,11 +113,14 @@ export function scaleByInner(m: Model, wallId: string, length: number): Model {
   const wall = m.walls.find((w) => w.id === wallId)
   const span = innerSpan(m, wallId)
   if (!wall || !span || length <= 0) return m
-  let k = 1
+  const old = m.rooms.find((r) => r.id === span.roomId)!.polygon
+  const axis = dist(old[span.edge], old[(span.edge + 1) % old.length])
+  // начинаем с пропорции и дальше добираем недостающие миллиметры
+  let k = length / span.length - (length - span.length) / axis
   let best = { model: m, miss: Math.abs(span.length - length) }
   let now = span.length
-  for (let i = 0; i < 20 && best.miss > 0 && now > 0; i++) {
-    k *= length / now
+  for (let i = 0; i < 20 && best.miss > 0; i++) {
+    k += (length - now) / axis
     const model = scaleModel(m, k, wall.start)
     const room = model.rooms.find((r) => r.id === span.roomId)!
     const inner = insetPolygon(room.polygon, roomInsets(room, model.walls))
