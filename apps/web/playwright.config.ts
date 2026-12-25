@@ -3,13 +3,16 @@ import { defineConfig, devices } from "@playwright/test"
 // Поднимает API и фронт сам. Локально база SQLite-файл, в CI Postgres (DATABASE_URL из окружения).
 const DB = process.env.DATABASE_URL ?? "sqlite:///./e2e.sqlite3"
 const CI = !!process.env.CI
+// свои порты, если 8000 и 3000 заняты соседней копией проекта
+const API_PORT = process.env.E2E_API_PORT ?? "8000"
+const WEB_PORT = process.env.E2E_WEB_PORT ?? "3000"
 
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
   retries: CI ? 1 : 0,
   reporter: CI ? [["github"], ["html", { open: "never" }]] : "list",
-  use: { baseURL: "http://localhost:3000", trace: "retain-on-failure" },
+  use: { baseURL: `http://localhost:${WEB_PORT}`, trace: "retain-on-failure" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
@@ -18,9 +21,9 @@ export default defineConfig({
     {
       command:
         `rm -rf e2e.sqlite3 e2e-storage && uv run alembic upgrade head && ` +
-        `uv run uvicorn app.main:app --port 8000`,
+        `uv run uvicorn app.main:app --port ${API_PORT}`,
       cwd: "../api",
-      url: "http://localhost:8000/api/v1/health",
+      url: `http://localhost:${API_PORT}/api/v1/health`,
       // генерация сразу в запросе, файлы на диске, без LLM: сквозной путь до PDF без Redis и S3
       env: {
         DATABASE_URL: DB,
@@ -35,7 +38,8 @@ export default defineConfig({
     },
     {
       command: CI ? "pnpm start" : "pnpm dev",
-      url: "http://localhost:3000",
+      url: `http://localhost:${WEB_PORT}`,
+      env: { PORT: WEB_PORT, API_INTERNAL_URL: `http://localhost:${API_PORT}` },
       reuseExistingServer: !CI,
       timeout: 180_000,
     },
