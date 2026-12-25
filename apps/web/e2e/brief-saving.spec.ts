@@ -75,23 +75,28 @@ test("связь пропала: ответ не теряется, уходит 
   expect(await savedNotes(page, projectId)).toContain("Нужен стол у окна")
 })
 
-test("вкладку закрыли без связи: ответ возвращается при следующем входе", async ({
-  page,
-  context,
-}) => {
+test("вкладку закрыли без связи: ответ возвращается при следующем входе", async ({ page }) => {
+  // прощальный запрос с keepalive идёт мимо page.route и setOffline, поэтому рвём сам fetch
+  await page.addInitScript(() => {
+    const real = window.fetch
+    window.fetch = (...args) =>
+      sessionStorage.getItem("e2e-offline")
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : real(...args)
+  })
   const { projectId } = await signUpWithProject(page)
   await confirmTemplatePlan(page, projectId)
   await completeBrief(page, projectId)
-  await page.goto(`/app/p/${projectId}/brief?b=last`)
-  // не page.route: прощальный запрос с keepalive идёт мимо него
+  const url = `/app/p/${projectId}/brief?b=last`
+  await page.goto(url)
   await expect(page.getByRole("textbox").last()).toBeVisible()
-  await context.setOffline(true)
+  await page.evaluate(() => sessionStorage.setItem("e2e-offline", "1"))
   await page.getByRole("textbox").last().fill("Нужен стол у окна")
   await expect(page.getByText("Нет связи. Ответы целы")).toBeVisible()
-  await page.goto("about:blank")
-  await context.setOffline(false)
+  await page.goto("/robots.txt")
   expect(await savedNotes(page, projectId)).not.toContain("Нужен стол у окна")
-  await page.goto(`/app/p/${projectId}/brief?b=last`)
+  await page.evaluate(() => sessionStorage.removeItem("e2e-offline"))
+  await page.goto(url)
   await expect(page.getByRole("textbox").last()).toHaveValue("Нужен стол у окна")
   await expect(page.getByText("Сохранено", { exact: true })).toBeVisible()
   expect(await savedNotes(page, projectId)).toContain("Нужен стол у окна")
