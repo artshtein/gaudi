@@ -179,6 +179,27 @@ async function fits(page: Page, url: string) {
   expect(problems, url).toEqual([])
 }
 
+test("въезд формы входа не даёт прокрутки вбок", async ({ page }) => {
+  for (const url of ["/auth/register", "/auth/login"]) {
+    await page.goto(url)
+    await expect(page.getByRole("heading").first()).toBeVisible()
+    const extra = await page.evaluate(() => {
+      const enter = document
+        .querySelector("form")!
+        .closest("main")!
+        .getAnimations({ subtree: true })
+      // первый кадр въезда: форма сдвинута сильнее всего
+      for (const a of enter) {
+        a.pause()
+        a.currentTime = 0
+      }
+      return { count: enter.length, px: document.documentElement.scrollWidth - innerWidth }
+    })
+    expect(extra.count, url).toBeGreaterThan(0)
+    expect(extra.px, url).toBe(0)
+  }
+})
+
 test("экраны помещаются в 375 px", async ({ page }) => {
   test.setTimeout(180_000)
   await fits(page, "/")

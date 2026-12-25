@@ -5807,7 +5807,7 @@
           "admin"
         ],
         "summary": "Regenerate",
-        "description": "Новая генерация: старые версии остаются, появится следующая.",
+        "description": "Новая генерация: старые версии остаются, появится следующая. Расстановку комнат можно\nзакрепить вариантом из отчёта последней версии.",
         "operationId": "regenerate",
         "parameters": [
           {
@@ -5837,6 +5837,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RegenerateIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -8468,6 +8485,13 @@
             "type": "array",
             "title": "Designer Todo"
           },
+          "layouts": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutRoomOut"
+            },
+            "type": "array",
+            "title": "Layouts"
+          },
           "note": {
             "type": "string",
             "title": "Note"
@@ -8491,6 +8515,7 @@
           "hard",
           "soft",
           "designer_todo",
+          "layouts",
           "note",
           "created_at"
         ],
@@ -9138,6 +9163,161 @@
           "message"
         ],
         "title": "IssueOut"
+      },
+      "LayoutGapOut": {
+        "properties": {
+          "side": {
+            "type": "string",
+            "enum": [
+              "N",
+              "E",
+              "S",
+              "W"
+            ],
+            "title": "Side"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "window",
+              "door"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "side",
+          "start",
+          "end",
+          "kind"
+        ],
+        "title": "LayoutGapOut"
+      },
+      "LayoutItemOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "x": {
+            "type": "integer",
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "title": "Y"
+          },
+          "w": {
+            "type": "integer",
+            "title": "W"
+          },
+          "h": {
+            "type": "integer",
+            "title": "H"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "LayoutItemOut",
+        "description": "Предмет на рисунке варианта, мм от левого верхнего угла комнаты."
+      },
+      "LayoutOptionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "dropped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dropped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "items",
+          "dropped"
+        ],
+        "title": "LayoutOptionOut"
+      },
+      "LayoutRoomOut": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "w": {
+            "type": "integer",
+            "title": "W"
+          },
+          "h": {
+            "type": "integer",
+            "title": "H"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutGapOut"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "chosen": {
+            "type": "string",
+            "title": "Chosen"
+          },
+          "picked": {
+            "type": "boolean",
+            "title": "Picked"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutOptionOut"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "name",
+          "w",
+          "h",
+          "gaps",
+          "chosen",
+          "picked",
+          "options"
+        ],
+        "title": "LayoutRoomOut"
       },
       "LoginIn": {
         "properties": {
@@ -10009,6 +10189,21 @@
           "order_queued"
         ],
         "title": "ProjectStatus"
+      },
+      "RegenerateIn": {
+        "properties": {
+          "layout_picks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "maxProperties": 50,
+            "title": "Layout Picks"
+          }
+        },
+        "type": "object",
+        "title": "RegenerateIn",
+        "description": "Расстановки, выбранные дизайнером: комната и подпись варианта из отчёта версии (D-092)."
       },
       "RegisterIn": {
         "properties": {

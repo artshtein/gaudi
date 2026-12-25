@@ -51,9 +51,11 @@ from app.schemas import (
     GenerationJobOut,
     HardViolationOut,
     IssueOut,
+    LayoutRoomOut,
     OrderDesignOut,
     PlanIssue,
     PlanJobTaken,
+    RegenerateIn,
     StatusIn,
     TemplateWorkspaceIn,
     TemplateWorkspaceOut,
@@ -466,6 +468,7 @@ def _version_out(d: Design) -> DesignVersionOut:
         hard=hard_list(d),
         soft=[str(x) for x in d.report.get("soft") or []],
         designer_todo=[str(x) for x in d.report.get("designer_todo") or []],
+        layouts=[LayoutRoomOut.model_validate(x) for x in d.report.get("layouts") or []],
         note=d.note or "",
         created_at=d.created_at,
     )
@@ -633,14 +636,26 @@ def approve_design(order_id: uuid.UUID, version: int, staff: Staff, db: DB) -> O
 
 
 @router.post("/orders/{order_id}/regenerate", responses=ERR)
-def regenerate(order_id: uuid.UUID, staff: Staff, db: DB) -> OrderDesignOut:
-    """Новая генерация: старые версии остаются, появится следующая."""
+def regenerate(
+    order_id: uuid.UUID, staff: Staff, db: DB, body: RegenerateIn | None = None
+) -> OrderDesignOut:
+    """Новая генерация: старые версии остаются, появится следующая. Расстановку комнат можно
+    закрепить вариантом из отчёта последней версии."""
     del staff
     o = _order(db, order_id, lock=True)
     if _running(db, o) is not None:
         raise ApiError(409, "generation_running", "Генерация уже идёт")
+    picks = body.layout_picks if body else {}
+    if picks:
+        last = db.scalar(
+            select(Design).where(Design.order_id == o.id).order_by(Design.version.desc()).limit(1)
+        )
+        rooms = (last.report.get("layouts") or []) if last else []
+        known = {r["room_id"]: {x["id"] for x in r["options"]} for r in rooms}
+        if any(sig not in known.get(room, set()) for room, sig in picks.items()):
+            raise ApiError(422, "unknown_layout", "Такого варианта расстановки в проекте нет")
     order_status.move(o, order_status.S.generating)
-    generation.enqueue(db, o)
+    generation.enqueue(db, o, picks)
     return _order_design(db, o)
 
 

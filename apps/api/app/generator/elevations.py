@@ -268,7 +268,7 @@ def run(
     limit = _r("elevations.sheets")
     big, small = _r("elevations.scale"), _r("elevations.min_scale")
     w, h = field_mm
-    names = {r.id: r.name for r in m.rooms}
+    names = {rid: p.room.name for rid, p in plans.items()}
 
     def ordered(keys: list[tuple[str, Side]]) -> list[View]:
         pos = {k: i for i, (rid, side, _) in enumerate(cands) for k in [(rid, side)]}

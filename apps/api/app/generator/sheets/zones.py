@@ -12,7 +12,7 @@ from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import fit_text
 from app.generator.plan.draw import base_drawing, room_labels, room_number
 from app.generator.sheets.furniture import side_text
-from app.generator.zoning import HABITABLE
+from app.generator.zoning import room_names
 
 TITLE = "Планировочное решение (зоны)"
 ZONE_NAMES = {
@@ -51,13 +51,8 @@ def functions(ctx: Context) -> dict[str, list[str]]:
 
 def renamed(ctx: Context) -> ApartmentModel:
     """Модель с названиями помещений по новой функции (гостиная стала детской и т. п.)."""
-    fns = functions(ctx)
-    rooms = [
-        r.model_copy(update={"name": fns[r.id][0].capitalize()})
-        if r.id in fns and r.type in HABITABLE
-        else r
-        for r in ctx.model.rooms
-    ]
+    names = room_names(ctx.model.rooms, {rid: f[0] for rid, f in functions(ctx).items()})
+    rooms = [r.model_copy(update={"name": names[r.id]}) for r in ctx.model.rooms]
     return ctx.model.model_copy(update={"rooms": rooms})
 
 

@@ -21,6 +21,7 @@ import { errorMessage, type Schemas } from "@/lib/http"
 
 import s from "../../admin.module.css"
 import { Status } from "../../records"
+import { Layouts } from "./layouts"
 
 type Design = Schemas["DesignVersionOut"]
 type View = Schemas["OrderDesignOut"]
@@ -84,12 +85,15 @@ function JobState({ view }: { view: View }) {
 
 function Regenerate({ orderId, view }: { orderId: string; view: View }) {
   const regen = useRegenerate(orderId)
+  // закреплённые дизайнером расстановки новая генерация не сбрасывает
+  const picked = (view.design?.layouts ?? []).filter((r) => r.picked)
+  const kept = { layout_picks: Object.fromEntries(picked.map((r) => [r.room_id, r.chosen])) }
   return (
     <Button
       variant="outline"
       disabled={regen.isPending || BUSY.includes(view.order_status)}
       onClick={() =>
-        regen.mutate(undefined, {
+        regen.mutate(kept, {
           onSuccess: () => toast.success("Генерация запущена"),
           onError: (e) => toast.error(errorMessage(e)),
         })
@@ -159,6 +163,13 @@ function DesignReview({ orderId, view, design }: { orderId: string; view: View; 
       ) : (
         <p className="text-sm text-muted-foreground">Превью листов нет, откройте PDF.</p>
       )}
+
+      <Layouts
+        key={design.version}
+        orderId={orderId}
+        rooms={design.layouts}
+        disabled={locked || !latest || BUSY.includes(view.order_status)}
+      />
 
       <div className={s.block}>
         <h3 className="font-medium">Жёсткие нарушения</h3>

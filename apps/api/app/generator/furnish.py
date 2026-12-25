@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.domain.apartment.model import Point
-from app.generator import kitchen, review, zoning
+from app.generator import kitchen, layouts, review, zoning
 from app.generator.analyze import RoomPlan, analyze
 from app.generator.checks import Violation, names
 from app.generator.context import Context
@@ -27,6 +27,7 @@ class Furnished:
     missing: list[Violation] = field(default_factory=list)  # обязательное не поместилось
     reviewed: int = 0  # комнат, где вариант выбрала модель
     why: dict[str, str] = field(default_factory=dict)  # объяснение ревью по комнатам
+    layouts: list[dict[str, Any]] = field(default_factory=list)  # варианты комнат (D-092)
 
 
 def _furniture(
@@ -62,14 +63,14 @@ def _furniture(
     return out
 
 
-def _zones(plan: RoomPlan, items: list[ItemSpec], v: Variant, fns: list[str]) -> list[Zone]:
+def _zones(plan: RoomPlan, items: list[ItemSpec], v: Variant, labels: list[str]) -> list[Zone]:
     """Зона на каждый вид предметов: прямоугольник вокруг корпусов и зон обслуживания."""
     spec = {it.id: it for it in items}
     rects: dict[str, list[Rect]] = {}
     for p in v.placements:
         kind = spec[p.item_id].zone_kind
         rects.setdefault(kind, []).extend([r for _, r in p.parts] + p.clears)
-    label = ", ".join(zoning.LABEL.get(f, f) for f in fns)
+    label = ", ".join(labels)
     out = []
     for kind, rs in rects.items():
         if kind not in Zone.model_fields["kind"].annotation.__args__:  # type: ignore[union-attr]
@@ -186,7 +187,7 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
             alt_lost = sum(_required_dropped(r) for r in alt_rooms)
         if alt_lost < lost:
             res.soft.append(
-                f"зонирование «{zoning.describe(alt, {r.id: r for r in ctx.model.rooms})}» "
+                f"зонирование «{zoning.describe(alt, {r.id: r for r in ctx.model.rooms}, ctx.profile)}» "
                 f"выбрано вместо лучшего по оценке: в нём помещается вся обязательная мебель"
                 if alt_lost == 0
                 else "выбрано зонирование, где не помещается меньше обязательной мебели"
@@ -196,18 +197,36 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
     res.soft += option.notes
     labels = names()
     not_reviewed: list[str] = []
+    # дальше комнаты зовутся как на листах: гостиная могла стать спальней, детских может быть две
+    main = {
+        r.plan.room.id: zoning.labels(r.fns, ctx.profile)[0] for r in rooms if r.variants and r.fns
+    }
+    for rid, name in zoning.room_names(ctx.model.rooms, main).items():
+        if rid in plans:
+            plans[rid].room = plans[rid].room.model_copy(update={"name": name})
     for r in rooms:
         plan, its, variants = r.plan, r.items, r.variants
         if not variants:
             continue
-        idx, why = review.pick(plan, variants, llm)
+        wanted = ctx.package.get("layout_picks", {}).get(plan.room.id)
+        found = layouts.find(variants, wanted) if wanted else None
+        if found is not None:  # выбор дизайнера главнее модели
+            idx, why = found, ""
+        else:
+            idx, why = review.pick(plan, variants, llm)
+            if wanted:
+                design.designer_todo.append(
+                    f"«{plan.room.name}»: выбранная расстановка не повторилась, взята другая"
+                )
+        if options := layouts.report(plan, its, variants, idx, found is not None):
+            res.layouts.append(options)
         if why:
             res.reviewed += 1
-        elif len(variants) > 1 and plan.room.type in review.REVIEWED:
+        elif found is None and len(variants) > 1 and plan.room.type in review.REVIEWED:
             not_reviewed.append(plan.room.name)
         v = variants[idx]
         design.furniture += _furniture(plan, its, v, _counter_h(design))
-        design.zones += _zones(plan, its, v, r.fns)
+        design.zones += _zones(plan, its, v, zoning.labels(r.fns, ctx.profile))
         for p in v.placements:
             if p.type == "kitchen":
                 design.kitchen = Kitchen(layout=p.ref.layout, run=list(p.ref.modules))  # type: ignore[arg-type]
