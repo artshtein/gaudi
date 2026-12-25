@@ -24,17 +24,33 @@ def notes(ctx: PlanContext) -> list[str]:
     ]
 
 
+def skipped(plan: list[dict[str, Any]]) -> list[str]:
+    """Нумерация у всех проектов общая: объясняем пропуски, чтобы лист не считали потерянным."""
+    have: set[int] = set()
+    for s in plan:
+        a, _, b = str(s["number"]).partition("-")
+        have |= set(range(int(a), int(b or a) + 1))
+    gaps = [str(n) for n in range(1, max(have, default=0) + 1) if n not in have]
+    if not gaps:
+        return []
+    return [f"5. Номера листов единые для всех проектов. В этом нет листов: {', '.join(gaps)}."]
+
+
 def render(
     doc: pymupdf.Document, ctx: Context, meta: SheetMeta, plan: list[dict[str, Any]]
 ) -> None:
     page, lay = new_sheet(doc, meta)
     mm = PT_PER_MM
     f = lay.field
-    cols = [("№", 14 * mm), ("Наименование", 170 * mm), ("Масштаб", 25 * mm), ("В версии", 30 * mm)]
+    cols = [("№", 14 * mm), ("Наименование", 170 * mm), ("Масштаб", 25 * mm)]
     rows = [
-        [s["number"], s["title"], s["scale"] or "", "да" if s["rendered"] else "позже"]
+        [s["number"], s["title"], s["scale"] or "", "" if s["rendered"] else "выдаётся позже"]
         for s in plan
     ]
+    if all(s["rendered"] for s in plan):  # пустая колонка ни к чему
+        rows = [r[:3] for r in rows]
+    else:
+        cols.append(("Готовность", 30 * mm))
     table(page, f.x0 + 8 * mm, f.y0 + 4 * mm, cols, rows, row_h=6.4 * mm, size=8)
     side = lay.side
     fit_text(
@@ -47,6 +63,6 @@ def render(
     fit_text(
         page,
         pymupdf.Rect(side.x0, side.y0 + 11 * mm, side.x1, side.y0 + 60 * mm),
-        "\n".join(notes(ctx)),
+        "\n".join(notes(ctx) + skipped(plan)),
         8,
     )

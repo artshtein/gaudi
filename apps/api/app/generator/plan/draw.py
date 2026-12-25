@@ -1,12 +1,15 @@
 """Обмерный план как чертёж (скилл gaudi-drawing): стены, проёмы, размеры, метки, оборудование."""
 
 import itertools
+from collections.abc import Sequence
+from dataclasses import replace
 from math import atan2, degrees, hypot, pi
 
 from shapely.geometry import Polygon
 from shapely.ops import polylabel
 
 from app.domain.apartment.model import ApartmentModel, Fixed, Opening, Room, Wall
+from app.generator.drawing.board import COVERED, Board
 from app.generator.drawing.layout import text_box
 from app.generator.drawing.primitives import Circle, Drawing, Line, Path, Poly, Text, arc_points
 from app.generator.plan.measure import (
@@ -72,6 +75,27 @@ def text_on_line(
 
 
 # ------------------------------------------------------------------ размеры
+def dim_spots(
+    mid: XY, u: XY, sides: tuple[XY, XY], label: str, length: float, scale: int
+) -> list[Text]:
+    """Места для числа у размерной линии: по центру с одной и другой стороны, потом сдвиг внутри
+    звена, потом за его краем. Белая подложка: линии под числом прерываются."""
+    text_w = len(label) * DIM_TEXT * 0.45 * scale
+    room = max(length / 2 - text_w / 2 - 0.8 * scale, 0)  # насколько число сдвигается внутри звена
+    out = length / 2 + text_w / 2 + 1.0 * scale
+    shifts = [0.0]
+    if room > 0.5 * scale:
+        shifts += [-room / 2, room / 2, -room, room]
+    shifts += [-out, out]
+    spots = [(s, side, TEXT_GAP) for s in shifts for side in sides]
+    # у тесных углов: на строку дальше от линии
+    spots += [(s, side, TEXT_GAP + DIM_TEXT) for s in (0.0, -out, out) for side in sides]
+    return [
+        replace(text_on_line(_add(mid, u, s), u, side, label, DIM_TEXT, scale, gap), halo=True)
+        for s, side, gap in spots
+    ]
+
+
 def _chain_items(c: Chain, scale: int) -> tuple[list, list[list[Text]]]:
     u = c.direction
     n = c.inward
@@ -113,17 +137,7 @@ def _chain_items(c: Chain, scale: int) -> tuple[list, list[list[Text]]]:
             inner_side, outer_side = n, (-n[0], -n[1])
             first, second = (outer_side, inner_side) if outside else (inner_side, outer_side)
             label = str(val)
-            # запасные места: за краем звена вдоль линии
-            shift = val / 2 + len(label) * tw_unit * 0.6 + 0.8 * scale
-            cands = [
-                text_on_line(mid, u, first, label, DIM_TEXT, scale),
-                text_on_line(mid, u, second, label, DIM_TEXT, scale),
-                text_on_line(_add(mid, u, -shift), u, first, label, DIM_TEXT, scale),
-                text_on_line(_add(mid, u, shift), u, first, label, DIM_TEXT, scale),
-                text_on_line(_add(mid, u, -shift), u, second, label, DIM_TEXT, scale),
-                text_on_line(_add(mid, u, shift), u, second, label, DIM_TEXT, scale),
-            ]
-            texts.append(cands)
+            texts.append(dim_spots(mid, u, (first, second), label, val, scale))
     return items, texts
 
 
@@ -182,11 +196,16 @@ def _opening_items(
     other = (-side[0], -side[1])
     mid = along(w, o.offset + o.width / 2)
     gap = 1.0 if is_window else 0.5
+    shift = o.width / 2
     texts.append(
         [
-            text_on_line(_add(mid, side, h), u, side, label, SMALL, scale, gap=gap),
-            text_on_line(_add(mid, side, h), u, side, label, SMALL, scale, gap=gap + 3.5),
-            text_on_line(_add(mid, other, h), u, other, label, SMALL, scale, gap=gap),
+            replace(
+                text_on_line(_add(_add(mid, v, h), u, s), u, v, label, SMALL, scale, gap=g),
+                halo=True,
+            )
+            for g in (gap, gap + 2.5, gap + 5.0, gap + 11.0)
+            for v in (side, other)
+            for s in (0.0, -shift, shift)
         ]
     )
     return items, texts
@@ -263,50 +282,61 @@ def _num_frame(t: Text, num: str, scale: int) -> Poly:
     )
 
 
-def _room_label(
-    m: ApartmentModel, room: Room, scale: int, taken: list[Text]
-) -> tuple[list, list[Text]]:
+def _room_label(m: ApartmentModel, room: Room, board: Board) -> tuple[list, list[Text]]:
     """Метка: название, номер в рамке и площадь. Если не помещается, короче: номер и площадь,
-    потом только номер (полностью помещение есть в экспликации)."""
+    потом только номер (полностью помещение есть в экспликации). Место ближе к центру комнаты,
+    но не на знаках, подписях и распашке двери."""
+    scale = board.scale
     inner = Polygon(room_inner(m, room))
     if not inner.is_valid or inner.area <= 0:
         return [], []
     c = polylabel(inner, tolerance=10)
     area = f"{room.area_m2 or 0:.2f}".replace(".", ",")
     num = room_number(m, room)
-    lim = 0.3 * scale * scale
-    taken_boxes = [text_box(t, scale) for t in taken]
+    step = 2 * scale
+    x0, y0, x1, y1 = inner.bounds
+    grid = sorted(
+        {
+            (dx * step, dy * step)
+            for dx in range(int((x0 - c.x) // step), int((x1 - c.x) // step) + 1)
+            for dy in range(int((y0 - c.y) // step), int((y1 - c.y) // step) + 1)
+        },
+        key=lambda d: (d[0] ** 2 + d[1] ** 2, d),
+    )
 
-    def free(ts: list[Text]) -> bool:
-        for t in ts:
-            b = text_box(t, scale)
-            if not inner.contains(b):
-                return False
-            if any(b.intersects(x) and b.intersection(x).area > lim for x in taken_boxes):
-                return False
-        return True
-
-    step = 4 * scale
-    shifts = [(0, 0), (0, -step), (0, step), (-step, 0), (step, 0), (0, -2 * step), (0, 2 * step)]
-    for size in (LABEL, 2.5, 2.0):
-        for dx, dy in shifts:
-            x, y = c.x + dx, c.y + dy
-            name = Text(_pt(x, y - 0.3 * size * scale), room.name, size, anchor="middle", bold=True)
-            info = Text(
+    def full(x: float, y: float, size: float) -> list[Text]:
+        return [
+            Text(_pt(x, y - 0.3 * size * scale), room.name, size, anchor="middle", bold=True),
+            Text(
                 _pt(x, y + 1.2 * size * scale), f"{num}   {area} м²", size * 0.85, anchor="middle"
-            )
-            if free([name, info]):
-                return [_num_frame(info, num, scale)], [name, info]
-    for size in (2.5, 2.0):
-        for dx, dy in shifts:
-            info = Text(_pt(c.x + dx, c.y + dy), f"{num}   {area} м²", size, anchor="middle")
-            if free([info]):
-                return [_num_frame(info, num, scale)], [info]
-            only = Text(_pt(c.x + dx, c.y + dy), num, size, anchor="middle")
-            if free([only]):
-                return [_num_frame(only, num, scale)], [only]
-    only = Text(_pt(c.x, c.y), num, 2.0, anchor="middle")
-    return [_num_frame(only, num, scale)], [only]
+            ),
+        ]
+
+    def short(x: float, y: float, size: float) -> list[Text]:
+        return [Text(_pt(x, y), f"{num}   {area} м²", size, anchor="middle")]
+
+    def only(x: float, y: float, size: float) -> list[Text]:
+        return [Text(_pt(x, y), num, size, anchor="middle")]
+
+    forms = [(full, 3.0), (full, 2.5), (full, 2.0), (short, 2.5), (short, 2.0), (only, 2.0)]
+    best: tuple[float, list[Text]] | None = None
+    for make, size in forms:
+        best = None
+        for dx, dy in grid:
+            far = 0.15 * hypot(dx, dy) / scale
+            if best is not None and far >= best[0]:
+                break
+            ts = make(c.x + dx, c.y + dy, size)
+            if not all(inner.contains(text_box(t, scale)) for t in ts):
+                continue
+            cost = far + sum(board.cost(t) for t in ts)
+            if best is None or cost < best[0]:
+                best = (cost, ts)
+        if best is not None and best[0] < COVERED:
+            break
+    ts = best[1] if best is not None else only(c.x, c.y, 2.0)
+    board.hold(ts)
+    return [_num_frame(ts[-1], num, scale)], ts
 
 
 # ------------------------------------------------------------------ лист целиком
@@ -327,47 +357,65 @@ def place_labels(candidates: list[list[Text]], scale: int, taken: list[Text]) ->
     return placed
 
 
-def measure_drawing(m: ApartmentModel, scale: int) -> tuple[Drawing, list[Text]]:
-    """Чертёж обмерного плана и список всех подписей (для проверки наложений)."""
-    d = Drawing()
+def wall_paths(m: ApartmentModel) -> list[Path]:
     shapes = wall_shapes(m)
-    for r in rings(shapes.partition):
-        d.add(Path(r, "wall_partition"))
-    for r in rings(shapes.bearing):
-        d.add(Path(r, "wall_bearing"))
+    return [
+        *(Path(r, "wall_partition") for r in rings(shapes.partition)),
+        *(Path(r, "wall_bearing") for r in rings(shapes.bearing)),
+    ]
+
+
+def base_board(m: ApartmentModel, scale: int) -> Board:
+    """Доска плана: стены и оборудование закрывать нельзя, распашку дверей нежелательно."""
+    board = Board(scale)
+    board.block(wall_paths(m))
+    board.block(Polygon(_rect(f)) for f in m.fixed)
     walls = {w.id: w for w in m.walls}
-    fixed_texts: list[Text] = []
+    for o in m.openings:
+        if o.wall_id in walls:
+            board.cross(_opening_items(o, walls[o.wall_id], m, scale)[0])
+    return board
+
+
+def measure_plate(m: ApartmentModel, scale: int) -> tuple[Drawing, Board]:
+    """Чертёж обмерного плана и доска со всеми подписями."""
+    d = Drawing().add(*wall_paths(m))
+    board = base_board(m, scale)
+    walls = {w.id: w for w in m.walls}
     for f in m.fixed:
         items, ts = fixed_items(f, scale)
-        d.add(*items)
-        fixed_texts += ts
-    candidates: list[list[Text]] = []
+        d.add(*items, *ts)
+    heights: list[list[Text]] = []
     for o in m.openings:
         if o.wall_id in walls:
             items, cs = _opening_items(o, walls[o.wall_id], m, scale)
             d.add(*items)
-            candidates += cs
+            heights += cs
+    sizes: list[list[Text]] = []
     for c in dim_chains(m):
         items, cs = _chain_items(c, scale)
         d.add(*items)
-        candidates += cs
-    texts = fixed_texts + place_labels(candidates, scale, fixed_texts)
-    for room in m.rooms:
-        items, ts = _room_label(m, room, scale, texts)
-        d.add(*items)
-        texts += ts
-    d.add(*texts)
-    return d, texts
+        board.cross(items, 2.0)
+        sizes += cs
+    # сначала короткие звенья: у них меньше свободных мест
+    for cands in sorted(sizes, key=lambda cs: int(cs[0].text)):
+        board.put(cands)
+    for cands in heights:
+        board.put(cands)
+    d.add(*room_labels(m, scale, board=board)[0])
+    d.add(*board.texts)
+    return d, board
+
+
+def measure_drawing(m: ApartmentModel, scale: int) -> tuple[Drawing, list[Text]]:
+    """Чертёж обмерного плана и список всех подписей."""
+    d, board = measure_plate(m, scale)
+    return d, board.texts
 
 
 def base_drawing(m: ApartmentModel, scale: int) -> Drawing:
     """Подложка для листов 5-7: стены, проёмы с распашкой, оборудование, без размеров и подписей."""
-    d = Drawing()
-    shapes = wall_shapes(m)
-    for r in rings(shapes.partition):
-        d.add(Path(r, "wall_partition"))
-    for r in rings(shapes.bearing):
-        d.add(Path(r, "wall_bearing"))
+    d = Drawing().add(*wall_paths(m))
     walls = {w.id: w for w in m.walls}
     for f in m.fixed:
         items, _ = fixed_items(f, scale)
@@ -379,12 +427,17 @@ def base_drawing(m: ApartmentModel, scale: int) -> Drawing:
     return d
 
 
-def room_labels(m: ApartmentModel, scale: int, taken: list[Text]) -> tuple[list, list[Text]]:
-    """Метки помещений (название, номер, площадь), не налезающие на уже поставленные подписи."""
+def room_labels(
+    m: ApartmentModel, scale: int, taken: Sequence[Text] = (), board: Board | None = None
+) -> tuple[list, list[Text]]:
+    """Метки помещений (название, номер, площадь), не налезающие на знаки и другие подписи."""
+    if board is None:
+        board = base_board(m, scale)
+        board.hold(taken)
     items: list = []
     texts: list[Text] = []
     for room in m.rooms:
-        its, ts = _room_label(m, room, scale, taken + texts)
+        its, ts = _room_label(m, room, board)
         items += its
         texts += ts
     return items, texts

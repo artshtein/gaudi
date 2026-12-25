@@ -6,15 +6,16 @@ import pymupdf
 from app.generator.analyze import RoomPlan, analyze
 from app.generator.context import Context
 from app.generator.design import WallFinish
+from app.generator.drawing.board import Board
 from app.generator.drawing.layout import overlaps
 from app.generator.drawing.pdf import place
-from app.generator.drawing.primitives import Anchor, Item, Line, Poly, Text
+from app.generator.drawing.primitives import Anchor, Drawing, Item, Line, Poly, Text
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import table
 from app.generator.elevations import wall_number
 from app.generator.geom import Side, side_length, side_point
-from app.generator.plan.draw import base_drawing, place_labels, room_labels
+from app.generator.plan.draw import base_board, base_drawing, place_labels, room_labels
 from app.generator.plan.electric import INWARD
 from app.generator.plan.elevation import code_style
 from app.generator.rules import rule
@@ -22,6 +23,8 @@ from app.generator.sheets.electric import _legend, _side
 from app.generator.sheets.elevation import code_label
 from app.generator.sheets.furniture import side_text
 from app.generator.sheets.surfaces import CEILING_NAMES, floor_rows, skirting_rows
+from app.generator.sheets.zones import renamed
+from app.generator.walls import cut
 
 WALLS = "План отделки стен с ведомостью"
 SCHEME = "Схема развёрток"
@@ -46,7 +49,7 @@ def _along(
 
 def wall_rows(ctx: Context) -> tuple[list[list[str]], float]:
     """Ведомость отделки стен по кодам: код, материал и цвет, помещения, м². Второе: итог."""
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     by_code: dict[str, list[WallFinish]] = {}
     for w in ctx.design.walls_finish:
         by_code.setdefault(w.code, []).append(w)
@@ -80,11 +83,19 @@ def wall_notes() -> list[str]:
     ]
 
 
-def render_walls(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
-    page, lay = new_sheet(doc, meta)
-    scale = meta.scale or 50
+def _solid_runs(plan: RoomPlan, side: Side, a: int, b: int) -> list[tuple[int, int]]:
+    """Участки a..b вдоль стены без дверных проёмов: в проёме отделывать нечего."""
+    runs = [(a, b)]
+    for g in plan.gaps:
+        if g.side == side and g.kind in ("door", "arch", "balcony_door"):
+            runs = cut(runs, g.t0, g.t1)
+    return runs
+
+
+def walls_plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
     plans = analyze(ctx.model)
     d = base_drawing(ctx.model, scale)
+    board = base_board(ctx.model, scale)
     k = scale
     cands: list[list[Text]] = []
     for wf in ctx.design.walls_finish:
@@ -92,32 +103,41 @@ def render_walls(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[s
         side = _side_of(plan, wf.wall_id) if plan else None
         if plan is None or side is None:
             continue
-        off = round((1.6 if wf.zone == "backsplash" else 0.6) * k)
-        a, b = _along(plan, side, wf.a, wf.b, off)
-        d.add(Line(a, b, code_style(wf.code, line=True)))
-        if wf.zone in ("main", "tile", "accent"):
-            L = side_length(plan.rect, side)
-            n = INWARD[side]
-            cands.append(
-                [
-                    Text(
-                        (round(p[0] + n[0] * 3.5 * k), round(p[1] + n[1] * 3.5 * k + 0.6 * k)),
-                        wf.code,
-                        1.8,
-                        anchor="middle",
-                    )
-                    for t in (L // 2, L // 3, 2 * L // 3)
-                    for p in [side_point(plan.rect, side, t)]
-                ]
-            )
-    items, rtexts = room_labels(ctx.model, scale, [])
-    codes = place_labels(cands, scale, rtexts)
-    d.add(*items, *rtexts, *codes)
+        splash = wf.zone == "backsplash"
+        off = round((1.6 if splash else 0.6) * k)
+        runs = _solid_runs(plan, side, wf.a, wf.b)
+        for t0, t1 in runs:
+            d.add(Line(*_along(plan, side, t0, t1, off), code_style(wf.code, line=True)))
+        if wf.zone not in ("main", "tile", "accent", "backsplash") or not runs:
+            continue
+        t0, t1 = max(runs, key=lambda r: r[1] - r[0])
+        n = INWARD[side]
+        cands.append(
+            [
+                Text(
+                    (round(p[0] + n[0] * dep * k), round(p[1] + n[1] * dep * k + 0.6 * k)),
+                    wf.code,
+                    1.8,
+                    anchor="middle",
+                )
+                for dep in ((5.5, 7.5, 9.5) if splash else (3.5, 5.5, 7.5))
+                for part in (0.5, 0.33, 0.67, 0.15, 0.85)
+                for p in [side_point(plan.rect, side, round(t0 + (t1 - t0) * part))]
+            ]
+        )
+    items, _ = room_labels(renamed(ctx), scale, board=board)
+    for cs in cands:
+        board.put(cs)
+    d.add(*items, *board.texts)
+    return d, board
+
+
+def render_walls(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
+    page, lay = new_sheet(doc, meta)
+    scale = meta.scale or 50
+    d, board = walls_plate(ctx, scale)
     place(page, d, lay.field, scale)
-    soft = [
-        f"Лист 21: подписи «{a.text}» и «{b.text}» налезают"
-        for a, b in overlaps(rtexts + codes, scale)
-    ]
+    soft = [f"Лист 21: {p}" for p in board.problems()]
 
     mm = PT_PER_MM
     x0, w, y = _side(lay.side)
@@ -150,7 +170,7 @@ def render_scheme(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[
     plans = analyze(ctx.model)
     d = base_drawing(ctx.model, scale)
     k = scale
-    items, rtexts = room_labels(ctx.model, scale, [])
+    items, rtexts = room_labels(renamed(ctx), scale, [])
     cands: list[list[Text]] = []
     for e in ctx.design.elevations:
         plan = plans.get(e.room_id)
@@ -217,7 +237,7 @@ def render_scheme(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[
     x0, w, y = _side(lay.side)
     tri: list[Item] = [Poly([(300, 60), (200, 240), (400, 240)], "elev_marker")]
     y = _legend(page, x0, y, w, [(tri, "направление взгляда; Р3/25: развёртка 3 на листе 25")])
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     rows = [
         [
             e.number,
@@ -246,7 +266,7 @@ def render_scheme(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[
 def summary_rows(ctx: Context) -> list[list[str]]:
     """Сводная ведомость: раздел, материал, помещения, количество, с запасом."""
     reserve = 1 + float(rule("finish", "floor.reserve")) / 100
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     out: list[list[str]] = [["Полы", "", "", "", ""]]
     rows, _ = floor_rows(ctx)
     out += [["", r[0], r[1], f"{r[2]} м²", f"{r[3]} м²"] for r in rows]

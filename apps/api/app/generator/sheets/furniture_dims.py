@@ -6,24 +6,28 @@ from app.generator.analyze import analyze
 from app.generator.checks import footprint
 from app.generator.context import Context
 from app.generator.design import Furniture
-from app.generator.drawing.layout import overlaps
+from app.generator.drawing.board import Board
 from app.generator.drawing.pdf import place
-from app.generator.drawing.primitives import Item, Line, Text
+from app.generator.drawing.primitives import Drawing, Item, Line, Text
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import fit_text, table
 from app.generator.geom import Rect
-from app.generator.plan.draw import DIM_TEXT, TICK, place_labels, text_on_line
+from app.generator.plan.draw import TICK, base_board, dim_spots
+from app.generator.plan.furniture import symbol
 from app.generator.plan.measure import round5
-from app.generator.sheets.furniture import furniture_drawing, positions, side_text
+from app.generator.sheets.furniture import furniture_drawing, number_spots, positions, side_text
 
 TITLE = "План мебели с размерами и привязками"
 BOUND_KITCHEN = ("kitchen_sink", "kitchen_hob", "kitchen_fridge")
 MIN_MM = 20  # ближе к стене считаем вплотную
 
 
-def _dim(a: tuple[int, int], b: tuple[int, int], scale: int) -> tuple[list[Item], list[Text]]:
-    """Размерная линия a-b с засечками и вариантами места подписи."""
+def _dim(
+    a: tuple[int, int], b: tuple[int, int], scale: int, spots: bool = False
+) -> tuple[list[Item], list[Text]]:
+    """Размерная линия a-b с засечками и подпись по обе стороны от середины; spots: ещё и
+    запасные места вдоль линии, когда место выбирает доска."""
     dx, dy = b[0] - a[0], b[1] - a[1]
     length = abs(dx) + abs(dy)
     u = (dx / length, dy / length)
@@ -41,11 +45,8 @@ def _dim(a: tuple[int, int], b: tuple[int, int], scale: int) -> tuple[list[Item]
         )
     mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
     label = str(round5(length))
-    back = (-n[0], -n[1])
-    return items, [
-        text_on_line(mid, u, n, label, DIM_TEXT, scale),
-        text_on_line(mid, u, back, label, DIM_TEXT, scale),
-    ]
+    cands = dim_spots(mid, u, (n, (-n[0], -n[1])), label, length, scale)
+    return items, cands if spots else cands[:2]
 
 
 def bindings(f: Furniture, room: Rect, scale: int) -> tuple[list[Item], list[list[Text]]]:
@@ -57,22 +58,23 @@ def bindings(f: Furniture, room: Rect, scale: int) -> tuple[list[Item], list[lis
     left, right = r.x0 - room.x0, room.x1 - r.x1
     if min(left, right) > MIN_MM:
         a, b = ((room.x0, cy), (r.x0, cy)) if left <= right else ((r.x1, cy), (room.x1, cy))
-        its, ts = _dim(a, b, scale)
+        its, ts = _dim(a, b, scale, spots=True)
         items += its
         cands.append(ts)
     top, bottom = r.y0 - room.y0, room.y1 - r.y1
     if min(top, bottom) > MIN_MM:
         a, b = ((cx, room.y0), (cx, r.y0)) if top <= bottom else ((cx, r.y1), (cx, room.y1))
-        its, ts = _dim(a, b, scale)
+        its, ts = _dim(a, b, scale, spots=True)
         items += its
         cands.append(ts)
     return items, cands
 
 
-def render(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
-    page, lay = new_sheet(doc, meta)
-    scale = meta.scale or 50
-    drawing, numbers = furniture_drawing(ctx, scale)
+def plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
+    drawing, _ = furniture_drawing(ctx, scale, numbers=False)
+    board = base_board(ctx.model, scale)
+    for f in ctx.design.furniture:
+        board.cross(symbol(f), 0.5)
     plans = analyze(ctx.model)
     cands: list[list[Text]] = []
     for f in ctx.design.furniture:
@@ -83,13 +85,21 @@ def render(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
             continue
         its, cs = bindings(f, plan.rect, scale)
         drawing.add(*its)
+        board.cross(its, 2.0)
         cands += cs
-    labels = place_labels(cands, scale, numbers)
-    drawing.add(*labels)
-    soft = [
-        f"Лист 7: подписи «{a.text}» и «{b.text}» налезают друг на друга"
-        for a, b in overlaps(numbers + labels, scale)
-    ]
+    for one in sorted(cands, key=lambda cs: int(cs[0].text)):  # у коротких меньше свободных мест
+        board.put(one)
+    for spots in number_spots(ctx, scale):
+        board.put(spots)
+    drawing.add(*board.texts)
+    return drawing, board
+
+
+def render(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
+    page, lay = new_sheet(doc, meta)
+    scale = meta.scale or 50
+    drawing, board = plate(ctx, scale)
+    soft = [f"Лист 7: {p}" for p in board.problems()]
     place(page, drawing, lay.field, scale)
 
     mm = PT_PER_MM

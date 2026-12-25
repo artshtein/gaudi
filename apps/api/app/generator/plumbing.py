@@ -18,6 +18,7 @@ from app.generator.walls import NEAR_WALL, Spot, fit, free_spans, to_wall
 FIXTURE = {
     "bath": "bath",
     "shower": "shower",
+    "shower_small": "shower",
     "bath_sink": "sink",
     "toilet_wall_hung": "toilet",
     "toilet_floor": "toilet",
@@ -27,7 +28,7 @@ FIXTURE = {
     "kitchen_dishwasher": "dishwasher",
     "kitchen_washer": "washer",
 }
-RULE_KEY = {"kitchen_washer": "washer"}  # стиральная на кухне с теми же высотами
+RULE_KEY = {"kitchen_washer": "washer", "shower_small": "shower"}  # те же высоты, что у основного
 FROM_SINK = ("kitchen_dishwasher", "kitchen_washer")
 NAMES = {
     "bath": "ванна",
@@ -155,7 +156,11 @@ def _towel_rails(
     for rid, plan in plans.items():
         if not plan.is_rect:
             continue
-        wet = [f for f in design.furniture if f.room_id == rid and f.type in ("bath", "shower")]
+        wet = [
+            f
+            for f in design.furniture
+            if f.room_id == rid and FIXTURE.get(f.type) in ("bath", "shower")
+        ]
         if not wet:
             continue
         spans = free_spans(plan, design.furniture, 0)  # стена без мебели до пола

@@ -1,5 +1,6 @@
 """Вывод чертежа на страницу PDF в заданном масштабе (1:scale), по центру области."""
 
+from functools import lru_cache
 from math import cos, radians, sin
 from typing import Any
 
@@ -9,6 +10,7 @@ from app.generator.drawing.primitives import Circle, Drawing, Line, Path, Poly, 
 from app.generator.drawing.style import PT_PER_MM, Style, font_path, rgb, style
 
 SCALES = (50, 75, 100)
+HALO = 0.25  # поле белой подложки вокруг подписи, мм на бумаге
 FONTS = {False: ("gn", "narrow"), True: ("gnb", "narrow_bold")}
 
 
@@ -39,8 +41,14 @@ def _stroke_kwargs(st: Style) -> dict:
     }
 
 
+@lru_cache
+def _font(bold: bool) -> pymupdf.Font:
+    return pymupdf.Font(fontfile=str(font_path(FONTS[bold][1])))
+
+
+@lru_cache(maxsize=4096)
 def text_width_pt(text: str, size_pt: float, bold: bool = False) -> float:
-    return float(pymupdf.Font(fontfile=str(font_path(FONTS[bold][1]))).text_length(text, size_pt))
+    return float(_font(bold).text_length(text, size_pt))
 
 
 def place(page: pymupdf.Page, d: Drawing, area: pymupdf.Rect, scale: int) -> None:
@@ -81,6 +89,16 @@ def place(page: pymupdf.Page, d: Drawing, area: pymupdf.Rect, scale: int) -> Non
             closePath=False,
             even_odd=isinstance(it, Path),
         )
+    # белые подложки одним слоем до всех букв: подложка не закрывает соседнюю подпись
+    for it in d.items:
+        if isinstance(it, Text) and it.halo:
+            from app.generator.drawing.layout import text_box  # layout меряет текст этим модулем
+
+            ring = list(
+                text_box(it, scale).buffer(HALO * scale, join_style="mitre").exterior.coords
+            )
+            shape.draw_polyline([pt((round(x), round(y))) for x, y in ring])
+            shape.finish(color=None, fill=(1, 1, 1), width=0, closePath=False)
     shape.commit()
 
     for it in d.items:

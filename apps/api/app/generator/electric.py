@@ -15,6 +15,7 @@ from app.generator.furnish import Furnished
 from app.generator.geom import side_length, world_to_local
 from app.generator.lighting import BEDS, _bed_ends, _handle_end
 from app.generator.rules import rule
+from app.generator.sheets.zones import renamed
 from app.generator.sockets import BATH_ROOMS, KITCHEN_NEIGHBOURS, WET_ITEMS, counted, norm
 from app.generator.walls import NEAR_WALL, OPEN_BELOW, face_point, from_wall
 from app.generator.zoning import HABITABLE
@@ -93,7 +94,7 @@ def run(ctx: Any, furnished: Furnished) -> list[str]:
     design.electric.sockets = out
     design.electric.lights = lights
     design.electric.switches = switches
-    names = {r.id: r.name for r in m.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}  # группы щита подписаны как на листах
     design.electric.groups = groups(design, plans, names)
     return notes + sw_notes
 
