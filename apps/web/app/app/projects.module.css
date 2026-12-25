@@ -59,6 +59,11 @@
 .list li:only-child .cover {
   min-height: clamp(280px, 46svh, 700px);
 }
+.settings {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
 .art,
 .art img,
 .cover::after {

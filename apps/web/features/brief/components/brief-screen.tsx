@@ -2,11 +2,12 @@
 
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { StepNavigation } from "@/components/step-navigation"
 import step from "@/components/project-step.module.css"
+import { track } from "@/features/projects/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
 
 import { context, isAnswered, resolve } from "../logic"
@@ -70,6 +71,19 @@ export function BriefScreen({
   const questions = block ? block.questions.filter((q) => vis.has(q.id)) : []
   const missing = questions.filter((q) => q.required && !isAnswered(q, answers[q.id]))
 
+  // время в разделе; раздел мог открыться повторно, поэтому считаем от последнего входа
+  const opened = useRef<{ block: string; at: number } | null>(null)
+  useEffect(() => {
+    if (current === SUMMARY || opened.current?.block === current) return
+    opened.current = { block: current, at: Date.now() }
+    track("brief_block_started", { block: current }, projectId)
+  }, [current, projectId])
+  const blockDone = () => {
+    if (!opened.current || opened.current.block !== current) return
+    const seconds = Math.round((Date.now() - opened.current.at) / 1000)
+    track("brief_block_done", { block: current, seconds }, projectId)
+  }
+
   const go = async (to: string) => {
     void flush()
     setShowErrors(false)
@@ -84,6 +98,7 @@ export function BriefScreen({
         ?.scrollIntoView({ behavior: "smooth" })
       return
     }
+    blockDone()
     if (i < screens.length - 1) return go(screens[i + 1])
     const ok = await flush()
     if (!ok) return toast.error("Не получилось сохранить ответы. Проверьте интернет")
@@ -140,7 +155,10 @@ export function BriefScreen({
             type="button"
             className={step.link}
             disabled={status === "saving" || complete.isPending}
-            onClick={() => leave("/app")}
+            onClick={() => {
+              track("brief_abandoned", { block: current }, projectId)
+              void leave("/app")
+            }}
           >
             Сохранить и выйти
           </button>

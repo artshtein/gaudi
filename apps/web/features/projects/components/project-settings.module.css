@@ -1,0 +1,96 @@
+.trigger {
+  /* поверх ссылки, растянутой на всю карточку */
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid #fff9f059;
+  background: #2c1c1259;
+  color: #fff9f0;
+  cursor: pointer;
+}
+.trigger:hover {
+  background: #2c1c12a6;
+}
+.dialog {
+  width: min(560px, 93vw);
+  letter-spacing: -0.02em;
+  text-shadow: none;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.bar button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  cursor: pointer;
+}
+.body {
+  --gap: 24px;
+  overflow: auto;
+  padding-bottom: var(--pad);
+}
+.question {
+  margin-top: 24px;
+  font-size: clamp(17px, 1.4vw, 22px);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.note {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.question + .note {
+  margin-top: 10px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-top: 30px;
+}
+.actions .note {
+  flex: 1 1 220px;
+}
+.save {
+  composes: submit from "../../../app/app/new/project.module.css";
+  margin-top: 0;
+  width: auto;
+}
+.save.danger {
+  background: #7a2f22;
+  color: #fff9f0;
+  box-shadow: none;
+}
+.save.danger:hover {
+  background: #8c3a2b;
+}
+.link {
+  min-height: 44px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.35em;
+}
+.link:hover {
+  text-decoration-color: currentColor;
+}
+.dialog :is(button, input):focus-visible,
+.trigger:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .save {
+    padding-inline: 28px;
+  }
+}

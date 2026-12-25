@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { use, useEffect } from "react"
+import { use, useEffect, useRef } from "react"
 import { toast } from "sonner"
 
 import { StepNavigation } from "@/components/step-navigation"
@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from "@/components/screen-states"
 import { ConflictCard } from "@/features/tz/components/conflict-card"
 import { useConfirmTz, useResolve, useTz } from "@/features/tz/model/hooks"
 import styles from "@/features/tz/components/tz.module.css"
+import { track } from "@/features/projects/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
 
 const REDIRECT: Record<string, string> = { brief_not_done: "brief", plan_not_confirmed: "plan" }
@@ -27,6 +28,15 @@ export default function TzPage({ params }: { params: Promise<{ id: string }> }) 
   useEffect(() => {
     if (redirect) router.replace(`/app/p/${id}/${redirect}`)
   }, [redirect, id, router])
+
+  const shown = useRef(new Set<string>())
+  useEffect(() => {
+    for (const c of tz.data?.conflicts ?? []) {
+      if (shown.current.has(c.id)) continue
+      shown.current.add(c.id)
+      track("conflict_shown", { rule: c.id }, id)
+    }
+  }, [tz.data, id])
 
   if (tz.isPending || redirect) return <LoadingState />
   if (tz.isError)
@@ -64,7 +74,11 @@ export default function TzPage({ params }: { params: Promise<{ id: string }> }) 
                 onPick={(option_id) =>
                   resolve.mutate(
                     { conflict_id: c.id, option_id },
-                    { onError: (e) => toast.error(errorMessage(e)) },
+                    {
+                      onSuccess: () =>
+                        track("conflict_resolved", { rule: c.id, option: option_id }, id),
+                      onError: (e) => toast.error(errorMessage(e)),
+                    },
                   )
                 }
               />

@@ -93,6 +93,13 @@ class ProjectPatch(BaseModel):
     city: City | None = None
     address: str | None = Field(default=None, max_length=300)
 
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("Введите название проекта")
+        return v
+
 
 # events
 class EventIn(BaseModel):

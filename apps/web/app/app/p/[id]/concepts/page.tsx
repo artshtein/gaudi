@@ -11,6 +11,7 @@ import { StepNavigation } from "@/components/step-navigation"
 import { ConceptCard, ProjectMenu } from "@/features/concepts/components/concept-card"
 import s from "@/features/concepts/components/concepts.module.css"
 import { useConcepts, useMoreConcepts, useSelectConcept } from "@/features/concepts/model/hooks"
+import { track } from "@/features/projects/model/hooks"
 import { ApiError, errorMessage, type Schemas } from "@/lib/http"
 
 export default function ConceptsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -24,6 +25,14 @@ export default function ConceptsPage({ params }: { params: Promise<{ id: string 
   useEffect(() => {
     if (notReady) router.replace(`/app/p/${id}/tz`)
   }, [notReady, id, router])
+
+  const round = q.data?.offered.length ? q.data.round : undefined
+  const shown = useRef<number>(undefined)
+  useEffect(() => {
+    if (!round || shown.current === round) return
+    shown.current = round
+    track("concepts_shown", { round }, id)
+  }, [round, id])
 
   const path = `/app/p/${id}`
   const menu = <ProjectMenu />
