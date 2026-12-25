@@ -5,6 +5,7 @@ import { useState } from "react"
 
 import { Checkbox } from "@/components/ui/checkbox"
 import { useConsent, useRegister } from "@/features/auth/model/hooks"
+import { afterRegisterHref } from "@/features/welcome/model/once"
 import { errorMessage } from "@/lib/http"
 
 import { AuthField } from "../auth-field"
@@ -33,7 +34,7 @@ export function RegistrationForm() {
     if (!consent.data) return
     register.mutate(
       { ...form, consent_version: consent.data.version },
-      { onSuccess: () => router.push("/app/new") },
+      { onSuccess: (user) => router.push(afterRegisterHref(user.id)) },
     )
   }
 

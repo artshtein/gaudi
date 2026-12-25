@@ -4,7 +4,7 @@ from typing import Any
 
 import pymupdf
 
-from app.generator.context import Context
+from app.generator.context import Context, PlanContext
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import fit_text, table
@@ -12,7 +12,7 @@ from app.generator.drawing.text import fit_text, table
 TITLE = "Ведомость чертежей и общие примечания"
 
 
-def notes(ctx: Context) -> list[str]:
+def notes(ctx: PlanContext) -> list[str]:
     """Стандартное примечание (скилл gaudi-drawing)."""
     area = f"{ctx.area_m2:.2f}".replace(".", ",")
     return [

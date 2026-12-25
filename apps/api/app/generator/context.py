@@ -11,19 +11,25 @@ from app.generator.design import DesignModel
 
 
 @dataclass
-class Context:
-    package: dict[str, Any]
+class PlanContext:
+    """Только квартира: хватает обмерному плану до анкеты и заказа."""
+
     model: ApartmentModel
+
+    @property
+    def area_m2(self) -> float:
+        return total_area_m2(self.model)
+
+
+@dataclass
+class Context(PlanContext):
+    package: dict[str, Any]
     plan: dict[str, Any]
     profile: dict[str, Any]
     concept: dict[str, Any]
     design: DesignModel
     code: str  # номер проекта в штампе
     date: str  # дд.мм.гггг
-
-    @property
-    def area_m2(self) -> float:
-        return total_area_m2(self.model)
 
     @property
     def flat_label(self) -> str:

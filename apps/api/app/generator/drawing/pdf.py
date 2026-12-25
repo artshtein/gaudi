@@ -12,13 +12,15 @@ SCALES = (50, 75, 100)
 FONTS = {False: ("gn", "narrow"), True: ("gnb", "narrow_bold")}
 
 
-def pick_scale(bbox_mm: tuple[int, int], field_mm: tuple[float, float]) -> int:
+def pick_scale(
+    bbox_mm: tuple[int, int], field_mm: tuple[float, float], scales: tuple[int, ...] = SCALES
+) -> int:
     """Крупнейший масштаб из ряда, в котором план помещается в поле листа."""
     w, h = bbox_mm
-    for s in SCALES:
+    for s in scales:
         if w / s <= field_mm[0] and h / s <= field_mm[1]:
             return s
-    return SCALES[-1]
+    return scales[-1]
 
 
 def ensure_fonts(page: pymupdf.Page) -> None:
