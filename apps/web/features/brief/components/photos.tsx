@@ -8,7 +8,14 @@ import { toast } from "sonner"
 import { errorMessage } from "@/lib/http"
 import { cn } from "@/lib/utils"
 
-import { deletePhoto, mergeTags, PHOTO_TYPES, photoUrl, uploadPhoto } from "../model/photos"
+import {
+  deletePhoto,
+  mergeTags,
+  PHOTO_TYPES,
+  photoUrl,
+  trackUpload,
+  uploadPhoto,
+} from "../model/photos"
 import type { Photo } from "../types"
 import s from "./photos.module.css"
 import type { Props } from "./question"
@@ -150,7 +157,7 @@ export function Photos({ q, value, onChange }: Props) {
             onChange={(e) => {
               const files = Array.from(e.target.files ?? [])
               e.target.value = ""
-              if (files.length) void upload(files)
+              if (files.length) trackUpload(upload(files))
             }}
           />
         </label>

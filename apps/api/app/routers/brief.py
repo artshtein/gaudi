@@ -138,7 +138,7 @@ def store_answers(
 
 @router.post("/projects/{project_id}/brief/complete", responses=ERR)
 def complete_brief(project_id: uuid.UUID, user: CurrentUser, db: DB) -> BriefCompleteOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     row = brief_answers(db, p.id)
     answers = row.answers if row else {}

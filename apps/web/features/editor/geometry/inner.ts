@@ -4,7 +4,7 @@
  * редакторе и на листе «Обмерный план» одинаковые.
  */
 import { along, dist, distToSegment, insetPolygon, polygonArea, roomInsets, scaleModel } from "."
-import type { Model, Pt, Room } from "./types"
+import type { Model, Pt, Room, Wall } from "./types"
 
 /** Округление размеров на чертеже, мм. */
 const ROUND = 5
@@ -20,8 +20,8 @@ function round5(v: number): number {
 
 export type InnerChain = {
   roomId: string
-  /** Номер ребра контура помещения. */
-  edge: number
+  /** Номера рёбер контура помещения, из которых собрана сторона. */
+  edges: number[]
   a: Pt
   b: Pt
   /** Нормаль внутрь помещения. */
@@ -31,48 +31,77 @@ export type InnerChain = {
   wallIds: string[]
 }
 
-function edgeChain(m: Model, room: Room, inner: Pt[], i: number): InnerChain | null {
-  const n = room.polygon.length
-  const [p, q] = [room.polygon[i], room.polygon[(i + 1) % n]]
-  const [a, b] = [inner[i], inner[(i + 1) % n]]
-  const L = dist(a, b)
-  if (L < MIN_EDGE) return null
-  const on = m.walls.filter(
-    (w) => distToSegment(p, w.start, w.end) <= 20 && distToSegment(q, w.start, w.end) <= 20,
-  )
-  const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }
-  const raw = [0, L]
-  for (const w of on)
+const innerOf = (room: Room, m: Model) => insetPolygon(room.polygon, roomInsets(room, m.walls))
+const sideOf = (inner: Pt[], edges: number[]): [Pt, Pt] => [
+  inner[edges[0]],
+  inner[(edges[edges.length - 1] + 1) % inner.length],
+]
+
+/**
+ * Рёбра комнаты, собранные в стороны (_sides на сервере). Узел перегородки, которая примыкает к
+ * стене с другой стороны, делит ребро контура, но внутри комнаты стена ровная, и размер один.
+ */
+function sides(poly: Pt[], insets: number[], on: Wall[][]): number[][] {
+  const n = poly.length
+  const straight = (i: number) => {
+    const h = (i - 1 + n) % n
+    const [o, p, q] = [poly[h], poly[i], poly[(i + 1) % n]]
+    const [ax, ay, bx, by] = [p.x - o.x, p.y - o.y, q.x - p.x, q.y - p.y]
+    const size = Math.hypot(ax, ay) * Math.hypot(bx, by)
+    return (
+      size > 0 &&
+      Math.abs(ax * by - ay * bx) <= 0.005 * size &&
+      ax * bx + ay * by > 0 &&
+      Math.abs(insets[h] - insets[i]) < 0.5 &&
+      on[h].length > 0 === on[i].length > 0
+    )
+  }
+  const all = poly.map((_, i) => i)
+  const corners = all.filter((i) => !straight(i))
+  if (!corners.length) return all.map((i) => [i])
+  return corners.map((c, k) => {
+    const count = (corners[(k + 1) % corners.length] - c + n) % n || n
+    return Array.from({ length: count }, (_, d) => (c + d) % n)
+  })
+}
+
+function roomChains(m: Model, room: Room): InnerChain[] {
+  const poly = room.polygon
+  const n = poly.length
+  const inner = innerOf(room, m)
+  const on = poly.map((p, i) => {
+    const q = poly[(i + 1) % n]
+    return m.walls.filter(
+      (w) => distToSegment(p, w.start, w.end) <= 20 && distToSegment(q, w.start, w.end) <= 20,
+    )
+  })
+  const sign = polygonArea(poly) > 0 ? 1 : -1
+  return sides(poly, roomInsets(room, m.walls), on).flatMap((edges) => {
+    const [a, b] = sideOf(inner, edges)
+    const L = dist(a, b)
+    const wallIds = [...new Set(edges.flatMap((i) => on[i].map((w) => w.id)))]
+    if (L < MIN_EDGE || !wallIds.length) return []
+    const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }
+    const raw = [0, L]
     for (const o of m.openings) {
-      if (o.wall_id !== w.id) continue
+      const w = wallIds.includes(o.wall_id) && m.walls.find((x) => x.id === o.wall_id)
+      if (!w) continue
       for (const t of [o.offset, o.offset + o.width]) {
         const c = along(w, t)
         const s = (c.x - a.x) * u.x + (c.y - a.y) * u.y
         if (s > 0 && s < L) raw.push(s)
       }
     }
-  const e = dist(p, q) || 1
-  const sign = polygonArea(room.polygon) > 0 ? 1 : -1
-  return {
-    roomId: room.id,
-    edge: i,
-    a,
-    b,
-    inward: { x: (-(q.y - p.y) / e) * sign, y: ((q.x - p.x) / e) * sign },
-    marks: [...new Set(raw.map(round5))].sort((x, y) => x - y),
-    wallIds: on.map((w) => w.id),
-  }
-}
-
-/** Цепочки размеров по всем рёбрам помещений, вдоль которых есть стена. */
-export function innerChains(m: Model): InnerChain[] {
-  return m.rooms.flatMap((room) => {
-    const inner = insetPolygon(room.polygon, roomInsets(room, m.walls))
-    return room.polygon
-      .map((_, i) => edgeChain(m, room, inner, i))
-      .filter((c): c is InnerChain => !!c && c.wallIds.length > 0)
+    const [p, q] = [poly[edges[0]], poly[(edges[0] + 1) % n]]
+    const e = dist(p, q) || 1
+    const inward = { x: (-(q.y - p.y) / e) * sign, y: ((q.x - p.x) / e) * sign }
+    const marks = [...new Set(raw.map(round5))].sort((x, y) => x - y)
+    return [{ roomId: room.id, edges, a, b, inward, marks, wallIds }]
   })
 }
+
+/** Цепочки размеров по всем сторонам помещений, вдоль которых есть стена. */
+export const innerChains = (m: Model): InnerChain[] => m.rooms.flatMap((r) => roomChains(m, r))
 
 /** Без повторов: у прямоугольной комнаты один и тот же размер не нужен у двух стен сразу. */
 export function visibleChains(chains: InnerChain[]): InnerChain[] {
@@ -89,7 +118,7 @@ export function visibleChains(chains: InnerChain[]): InnerChain[] {
   return shown
 }
 
-export type InnerSpan = { roomId: string; roomName: string; edge: number; length: number }
+export type InnerSpan = { roomId: string; roomName: string; edges: number[]; length: number }
 
 /** Самый длинный внутренний размер вдоль стены. null: рядом со стеной нет помещения. */
 export function innerSpan(m: Model, wallId: string): InnerSpan | null {
@@ -100,7 +129,7 @@ export function innerSpan(m: Model, wallId: string): InnerSpan | null {
   return {
     roomId: best.roomId,
     roomName: m.rooms.find((r) => r.id === best.roomId)?.name ?? "",
-    edge: best.edge,
+    edges: best.edges,
     length: Math.round(dist(best.a, best.b)),
   }
 }
@@ -114,7 +143,7 @@ export function scaleByInner(m: Model, wallId: string, length: number): Model {
   const span = innerSpan(m, wallId)
   if (!wall || !span || length <= 0) return m
   const old = m.rooms.find((r) => r.id === span.roomId)!.polygon
-  const axis = dist(old[span.edge], old[(span.edge + 1) % old.length])
+  const axis = dist(...sideOf(old, span.edges))
   // начинаем с пропорции и дальше добираем недостающие миллиметры
   let k = length / span.length - (length - span.length) / axis
   let best = { model: m, miss: Math.abs(span.length - length) }
@@ -123,8 +152,7 @@ export function scaleByInner(m: Model, wallId: string, length: number): Model {
     k += (length - now) / axis
     const model = scaleModel(m, k, wall.start)
     const room = model.rooms.find((r) => r.id === span.roomId)!
-    const inner = insetPolygon(room.polygon, roomInsets(room, model.walls))
-    now = Math.round(dist(inner[span.edge], inner[(span.edge + 1) % inner.length]))
+    now = Math.round(dist(...sideOf(innerOf(room, model), span.edges)))
     const miss = Math.abs(now - length)
     if (miss < best.miss) best = { model, miss }
   }

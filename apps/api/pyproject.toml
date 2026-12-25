@@ -26,6 +26,7 @@ dependencies = [
   "numpy>=2.5.5",
   "scipy>=1.14",
   "python-multipart>=0.0.37",
+  "pymorphy3>=2.0.6",
 ]
 
 [dependency-groups]

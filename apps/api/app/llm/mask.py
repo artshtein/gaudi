@@ -7,6 +7,10 @@
 
 import re
 from collections.abc import Callable, Iterable
+from functools import lru_cache
+from typing import Any
+
+import pymorphy3
 
 from app.llm.payload import EMAIL
 
@@ -16,8 +20,34 @@ LABEL = re.compile(r"\[скрыто ([А-Я]+)\]")
 PUA = 0xE000
 MARK = re.compile(r"[\uE000-\uF8FF]")
 
+# числа словами: телефон диктуют «восемь девятьсот шестнадцать…», адрес пишут «дом пять»
+NUM_WORD = (
+    r"(?:ноль|один|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|"
+    r"[а-я]{2,8}надцать|двадцать|тридцать|сорок|[а-я]{4,6}десят|девяносто|сто|двести|триста|"
+    r"четыреста|[а-я]{4,6}сот)"
+)
+
 CONTACTS = [
     EMAIL,
+    re.compile(
+        r"[\w.+-]+(?:\s+точка\s+[\w-]+)*\s+собака\s+[\w-]+\s*(?:\.|точка|\s)\s*(?:ру|ком|рф|ru|com)\b",
+        re.I,
+    ),
+    re.compile(r"[\w.+-]+@[\w-]+[,.\s]\s?[a-zа-я]{2,3}\b", re.I),
+    re.compile(rf"\b{NUM_WORD}(?:[\s,-]+{NUM_WORD}){{4,}}\b", re.I),
+    # ник: «телеграм ivan_petrov88», «мой ник в телеге ivan»
+    re.compile(
+        r"(?<=\s)(?=[\w.]*[a-z])[a-z][\w.]{2,}(?<=\w)(?=(?:\W|$))(?<=[\d_]\w)|"
+        r"(?:(?<=телеграм )|(?<=телеграмм )|(?<=телеге )|(?<=телеграме )|(?<=тг )|(?<=ник )|"
+        r"(?<=инстаграм )|(?<=инста )|(?<=вк )|(?<=вотсап )|(?<=whatsapp )|(?<=telegram ))"
+        r"[a-z][\w.-]{2,}",
+        re.I,
+    ),
+    re.compile(r"\b[a-z][\w.]*[_\d][\w.]*\b(?<!\d[a-z])", re.I),
+    # телефон с буквами вместо цифр: 89I6I234567
+    re.compile(r"\b(?=(?:\w*\d){7})[\dIlОOoо|]{10,12}\b"),
+    re.compile(r"\b\d{1,2}\.\d{1,2}\.(?:19|20)?\d{2}\b"),  # дата рождения
+    re.compile(r"(?<=домофона )\S*\d\S*|(?<=домофон )\S*\d\S*|(?<=индекс )\d{6}", re.I),
     re.compile(r"[\w.+-]+\s+(?:собака|at)\s+[\w-]+\s*(?:\.|точка)\s*[a-zа-я]{2,}", re.I),
     re.compile(r"(?:https?://|www\.|(?:t|wa|vk)\.(?:me|com)/)\S+", re.I),
     re.compile(r"@\w{3,}"),
@@ -34,6 +64,15 @@ STREET = (
 HOUSE = r"(?:,?\s*(?:дом|д\.?)?\s*\d+[а-я]?(?:\s*[/-]\s*\d+)?(?!\d|\s*(?:м|см|мм)\b))"
 CAP = r"(?-i:[А-ЯЁ])[\w-]*"
 PLACES = [
+    re.compile(
+        r"\b(?:жк|мкр|микрорайон|снт|кп|село|деревня|пос[её]лок)\.?\s+[«\"]?[\w-]+(?:\s+\d[\w-]*)?",
+        re.I,
+    ),
+    re.compile(rf"\b(?:дом|квартир[аеуы]|корпус|подъезд)\s+{NUM_WORD}(?:\s+{NUM_WORD})*\b", re.I),
+    re.compile(
+        r"\b(?:набережн\w+|бульвар\w{0,2}|проспект\w{0,2}|шоссе|проезд\w{0,2}|переул\w+)\s+\d+[а-я]?\b",
+        re.I,
+    ),
     re.compile(rf"\b{STREET}\s+{CAP}(?:\s+{CAP})*{HOUSE}?", re.I),
     re.compile(rf"\b{STREET}\s+[а-яё][\w-]*(?:\s+[а-яё][\w-]*)?{HOUSE}", re.I),
     # «Большая площадь кухни» и «Нужна линия света» не адреса
@@ -176,6 +215,7 @@ def _address(addresses: Iterable[str]) -> re.Pattern[str] | None:
 # с маленькой буквы эти имена совпадают с обычными словами: «света», «роман», «любой», «варю»
 ALSO_WORDS = set(
     [
+        "Женя",
         "Света",
         "Вера",
         "Надежда",
@@ -216,12 +256,56 @@ INITIALS = re.compile(
 COMMON = re.compile(rf"\b(?:{'|'.join(f'(?i:{_forms(n)})' for n in COMMON_NAMES)})\b")
 
 
+@lru_cache(maxsize=1)
+def _morph() -> Any:
+    return pymorphy3.MorphAnalyzer(lang="ru")
+
+
+PERSONAL = ("Name", "Surn", "Patr")
+# словарь знает такие фамилии или не знает самого слова, а в анкете это всегда вещи и люди
+ORDINARY = set(
+    """
+жена кухня ванна спальня гостиная детская прихожая коридор кладовая гардеробная кофемашина
+посудомойка полотенцесушитель робот-пылесос электрокамин сауна мойка плита духовка вытяжка
+диван кровать стол стул шкаф комод тумба полка зеркало розетка торшер бра люстра ковёр штора
+пуф кресло окно дверь балкон лоджия потолок пол стена свет цвет варю
+""".split()  # noqa: SIM905
+)
+# «на профсоюзной, 104», «летная 28 к 3»: прилагательное женского рода и номер дома
+STREET_BY_NUMBER = re.compile(
+    r"\b[А-ЯЁа-яё-]{4,}(?:ая|яя|ой|ей),?\s+\d{1,3}(?:\s?[а-в]\b)?(?:[\s-]*(?:к|стр|/)?\s?\d+)*"
+    r"(?=\s*(?:$|[,.;!?\n\uE000-\uF8FF]))"
+)
+
+
+@lru_cache(maxsize=4096)
+def _personal_score(word: str) -> float:
+    """Насколько слово похоже на имя, отчество или фамилию, 0-1. Незнакомое словарю слово: 1."""
+    morph = _morph()
+    if not morph.word_is_known(word.lower()):
+        return 1.0
+    parses = morph.parse(word.lower())
+    return float(sum(x.score for x in parses if any(g in x.tag for g in PERSONAL)))
+
+
 def _capital(m: re.Match[str]) -> bool:
-    """Слово с большой буквы не в начале фразы, или два таких слова подряд в начале."""
-    if m[0].lower() in NOT_NAMES:
+    """Слово с большой буквы не в начале фразы, или похожее на имя в начале."""
+    if m[0].lower() in NOT_NAMES | ORDINARY:
         return False
     before, after = m.string[: m.start()], m.string[m.end() :]
-    return not SENTENCE_START.search(before) or bool(re.match(r"\s+[А-ЯЁ\uE000-\uF8FF]", after))
+    if not SENTENCE_START.search(before) or re.match(r"\s+[А-ЯЁ\uE000-\uF8FF]", after):
+        return True
+    return _personal_score(m[0]) >= 0.1
+
+
+def _lower_name(m: re.Match[str]) -> bool:
+    """Имя с маленькой буквы: «муж рустам храпит». «Света» и «роман» остаются словами."""
+    if m[0] in NOT_NAMES | ORDINARY:
+        return False
+    return bool(_morph().word_is_known(m[0])) and _personal_score(m[0]) >= 0.6
+
+
+LOWER_WORD = re.compile(r"\b[а-яё]{3,}\b")
 
 
 def _label(n: int) -> str:
@@ -253,6 +337,7 @@ def mask(text: str, names: Iterable[str], addresses: Iterable[str]) -> tuple[str
         *CONTACTS,
         _address(addresses),
         *PLACES,
+        STREET_BY_NUMBER,
         CALLED,
         _names(names),
         INITIALS,
@@ -263,6 +348,7 @@ def mask(text: str, names: Iterable[str], addresses: Iterable[str]) -> tuple[str
             out = p.sub(hide, out)
     out = COMMON.sub(hide_if(lambda m: m[0][0].isupper()), out)
     out = WORD.sub(hide_if(_capital), out)
+    out = LOWER_WORD.sub(hide_if(_lower_name), out)
     order = list(dict.fromkeys(MARK.findall(out)))  # метки по порядку появления в тексте
     names_of = {c: _label(i) for i, c in enumerate(order)}
     return MARK.sub(lambda m: names_of[m[0]], out), {

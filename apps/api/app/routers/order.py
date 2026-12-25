@@ -76,7 +76,7 @@ def finish(project_id: uuid.UUID, user: CurrentUser, db: DB) -> FinishOut:
 @router.post("/order", responses=ERR)
 def create_order(project_id: uuid.UUID, user: CurrentUser, db: DB) -> OrderOut:
     """Идемпотентно: повторное нажатие возвращает тот же заказ."""
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     order = db.scalar(select(Order).where(Order.project_id == p.id))
     if order is None:
         if p.status != S.concept_selected:

@@ -1,6 +1,7 @@
 """Определение типа файла по сигнатуре (не по расширению) и подготовка подложки."""
 
 import io
+import threading
 
 import pymupdf as fitz
 from PIL import Image, ImageOps
@@ -10,7 +11,11 @@ THUMB_PX = 480
 UNDERLAY_PX = 2400
 PHOTOS = {"image/png", "image/jpeg", "image/webp"}  # референсы клиента
 PHOTO_PX = 2000
-PHOTO_MAX_PIXELS = 120_000_000  # снимок 108 Мп проходит, картинка-бомба нет
+# JPEG читается сразу уменьшенным, поэтому проходит и снимок 108 Мп. PNG и WEBP раскрываются в
+# память целиком, 4 байта на точку: крошечный файл мог занять больше гигабайта
+PHOTO_MAX_PIXELS = {"JPEG": 120_000_000}
+PHOTO_MAX_PIXELS_DEFAULT = 40_000_000
+_PHOTO_SLOTS = threading.Semaphore(2)  # столько картинок процесс раскрывает одновременно
 
 
 def sniff(data: bytes) -> str | None:
@@ -66,8 +71,14 @@ def photo_to_jpeg(data: bytes) -> bytes:
     """Картинка клиента без метаданных: поворот из EXIF применяется к пикселям, а сам EXIF
     с геометкой, XMP и комментарии не переносятся. Пиксели копируются в новое изображение,
     потому что Pillow часть метаданных сохраняет сам."""
+    with _PHOTO_SLOTS:
+        return _photo_to_jpeg(data)
+
+
+def _photo_to_jpeg(data: bytes) -> bytes:
     src = Image.open(io.BytesIO(data))
-    if src.width * src.height > PHOTO_MAX_PIXELS:
+    limit = PHOTO_MAX_PIXELS.get(src.format or "", PHOTO_MAX_PIXELS_DEFAULT)
+    if src.width * src.height > limit:
         raise ValueError("слишком большая картинка")
     src.draft("RGB", (PHOTO_PX, PHOTO_PX))  # JPEG сразу читается уменьшенным, память цела
     img = _on_white(ImageOps.exif_transpose(src))

@@ -92,10 +92,19 @@ def _personal(db: Session, p: Project, user: User) -> tuple[list[str], list[str]
     return [user.name], [a for a in [p.address, *asked] if a]
 
 
+class _ShortStore(DbStore):
+    """Журнал, который не держит соединение с базой, пока модель думает (до 20 с)."""
+
+    def get(self, key: str) -> dict[str, Any] | None:
+        found = super().get(key)
+        self.db.commit()
+        return found
+
+
 def _ask(db: Session, p: Project, user: User, text: str, used: int) -> tuple[list[str], int]:
     s = get_settings()
     masked, labels = mask(text, *_personal(db, p, user))
-    llm = LlmClient(s, DbStore(db), transport=TRANSPORT, deadline_s=s.llm_notes_timeout_s)
+    llm = LlmClient(s, _ShortStore(db), transport=TRANSPORT, deadline_s=s.llm_notes_timeout_s)
     llm.used_tokens = used  # бюджет общий на все правки текста в проекте
     answer = llm.ask("tz_notes", "fast", SYSTEM, {"text": masked}, NotesAnswer)
     got = [unmask(i, labels) for i in accepted(answer, masked)] if answer else []

@@ -52,7 +52,7 @@ def _out(p: Project, st: TzState) -> TzOut:
 
 @router.get("", responses=ERR)
 def get_tz(project_id: uuid.UUID, user: CurrentUser, db: DB) -> TzOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     st = evaluate(db, p)
     persist(st)
     if p.status == S.brief_done:
@@ -77,7 +77,7 @@ def parse_notes(project_id: uuid.UUID, user: CurrentUser, db: DB) -> TzOut:
     p = owned_project(db, user, project_id)
     evaluate(db, p)  # 409, если анкета или план не готовы
     notes.parse(db, p, user)
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     st = evaluate(db, p)
     persist(st)
     db.commit()
@@ -102,7 +102,7 @@ def save_notes(project_id: uuid.UUID, body: TzNotesIn, user: CurrentUser, db: DB
 
 @router.post("/resolve", responses=ERR)
 def resolve_conflict(project_id: uuid.UUID, body: ResolveIn, user: CurrentUser, db: DB) -> TzOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     st = evaluate(db, p)
     c = next((c for c in st.conflicts if c["id"] == body.conflict_id), None)

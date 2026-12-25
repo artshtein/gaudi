@@ -16,6 +16,18 @@ const fileName = (photo: Photo) => photo.key.split("/").at(-1)!
 export const photoUrl = (projectId: string, questionId: string, photo: Photo) =>
   `/api/v1/projects/${projectId}/brief/photos/${questionId}/${fileName(photo)}`
 
+const uploads = new Set<Promise<unknown>>()
+
+/** Загрузка продолжается, даже если клиент ушёл из раздела: завершение анкеты её дождётся. */
+export function trackUpload(run: Promise<unknown>) {
+  uploads.add(run)
+  void run.finally(() => uploads.delete(run))
+}
+
+export async function uploadsSettled() {
+  while (uploads.size) await Promise.allSettled([...uploads])
+}
+
 /** Загружает картинку и возвращает список картинок вопроса с сервера. */
 export async function uploadPhoto(projectId: string, questionId: string, file: File) {
   if (!PHOTO_TYPES.includes(file.type))

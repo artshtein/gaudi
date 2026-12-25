@@ -116,6 +116,8 @@ def photo_commit(
     ensure_not_ordered(p)
     row = brief_answers(db, p.id)
     saved = _saved(row, question_id)
+    if any(x["key"] == key for x in saved):  # такой же запрос успел раньше
+        return _out(saved)
     _check_limit(q, len(saved))
     storage.put_bytes(key, jpeg, "image/jpeg")
     saved = [*saved, {"key": key, "tags": []}]

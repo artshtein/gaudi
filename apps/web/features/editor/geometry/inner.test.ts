@@ -52,6 +52,19 @@ describe("масштаб по внутреннему размеру", () => {
       }
   })
 
+  it("узел перегородки с другой стороны стены размер не режет", () => {
+    // у комнаты 6×4 на стене w1 узел: раньше предлагали 3900 вместо 5800, и верный план раздувало
+    const m = flat([pt(0, 0), pt(4000, 0), ...RECT.slice(1)], { walls: flat(RECT).walls })
+    expect(innerSpan(m, "w1")!.length).toBe(5800)
+    expect(scaleByInner(m, "w1", 5800)).toBe(m)
+    const demo = normalize(read("demo-2k-54.json").model)
+    // низ спальни собран из w7 и w4
+    for (const id of ["w4", "w7"])
+      expect(innerChains(demo).some((c) => c.wallIds.includes(id) && c.marks.at(-1) === 3200)).toBe(
+        true,
+      )
+  })
+
   it("у распознанных стен толщина масштабируется вместе с планом", () => {
     const m = flat(RECT)
     const seen = { ...m, walls: m.walls.map((w) => ({ ...w, confidence: 0.9 })) }

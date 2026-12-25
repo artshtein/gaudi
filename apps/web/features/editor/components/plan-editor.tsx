@@ -123,11 +123,17 @@ export function PlanEditor({
   }, [readOnly])
 
   const findRooms = async () => {
-    const m = useEditor.getState().model
+    let m = useEditor.getState().model
     if (!m) return
     setFindingRooms(true)
     try {
-      const polys = await detectRooms(projectId, m, operator)
+      let polys = await detectRooms(projectId, m, operator)
+      // пока сервер искал, план могли поправить: ищем по новому, правку не теряем
+      for (let latest = useEditor.getState().model; latest && latest !== m;) {
+        m = latest
+        polys = await detectRooms(projectId, m, operator)
+        latest = useEditor.getState().model
+      }
       if (!polys.length) return toast("Замкнутых контуров не нашли: проверьте, что стены соединены")
       const found = mergeDetected(m, polys)
       const next = recompute({ ...m, rooms: found.rooms })

@@ -34,7 +34,7 @@ export default function TzPage({ params }: { params: Promise<{ id: string }> }) 
   const shown = useRef(new Set<string>())
   useEffect(() => {
     for (const c of tz.data?.conflicts ?? []) {
-      if (shown.current.has(c.id)) continue
+      if (c.chosen || shown.current.has(c.id)) continue
       shown.current.add(c.id)
       track("conflict_shown", { rule: c.id }, id)
     }

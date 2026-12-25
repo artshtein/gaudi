@@ -47,8 +47,9 @@ export function useAnswers(projectId: string, initial: Answers | undefined) {
     }
   }, [initial])
 
-  const flush = useCallback(async () => {
-    if (timer.current) clearTimeout(timer.current)
+  const inflight = useRef<Promise<boolean> | null>(null)
+
+  const send = useCallback(async () => {
     const body = pending.current
     if (!Object.keys(body).length) return true
     pending.current = {}
@@ -72,6 +73,17 @@ export function useAnswers(projectId: string, initial: Answers | undefined) {
     }
   }, [projectId, qc])
 
+  /** true, когда на сервере всё: ждёт и то сохранение, которое уже в пути. */
+  const flush = useCallback(async () => {
+    if (timer.current) clearTimeout(timer.current)
+    while (inflight.current) await inflight.current
+    const run = send().finally(() => {
+      inflight.current = null
+    })
+    inflight.current = run
+    return run
+  }, [send])
+
   const set = useCallback(
     (qid: string, value: unknown) => {
       setAnswers((a) => {
@@ -88,13 +100,14 @@ export function useAnswers(projectId: string, initial: Answers | undefined) {
   )
 
   useEffect(() => {
-    const onLeave = () => void flush()
+    // страница закрывается, ждать прошлый запрос некогда
+    const onLeave = () => void send()
     window.addEventListener("beforeunload", onLeave)
     return () => {
       window.removeEventListener("beforeunload", onLeave)
       void flush()
     }
-  }, [flush])
+  }, [flush, send])
 
   return { answers, set, flush, status }
 }

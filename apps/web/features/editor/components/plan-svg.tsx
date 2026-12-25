@@ -112,7 +112,9 @@ function Dimensions({ m }: { m: Model }) {
       {visibleChains(chains).map((c) => {
         const L = dist(c.a, c.b)
         const d = { x: (c.b.x - c.a.x) / L, y: (c.b.y - c.a.y) / L }
-        return <DimRows key={`${c.roomId}-${c.edge}`} a={c.a} d={d} n={c.inward} marks={c.marks} />
+        return (
+          <DimRows key={`${c.roomId}-${c.edges[0]}`} a={c.a} d={d} n={c.inward} marks={c.marks} />
+        )
       })}
       {m.walls
         .filter((w) => !measured.has(w.id))

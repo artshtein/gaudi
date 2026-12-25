@@ -33,6 +33,7 @@ from app.services.seed import seed_all
 log = logging.getLogger(__name__)
 API_PREFIX = "/api/v1"
 CSRF_HEADER = "x-gaudi-csrf"
+UPLOAD_FORM_EXTRA = 64 * 1024  # подписи и разметка формы сверх самого файла
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -72,6 +73,23 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.add_exception_handler(ApiError, api_error_handler)
+
+    @app.middleware("http")
+    async def upload_size_guard(request: Request, call_next):
+        """Форма загрузки читается целиком до проверки подписи: слишком большую не начинаем."""
+        if request.method == "POST" and request.url.path == storage.UPLOAD_URL:
+            size = request.headers.get("content-length", "")
+            if not size.isdigit() or int(size) > s.upload_max_bytes + UPLOAD_FORM_EXTRA:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "error": {
+                            "code": "file_size",
+                            "message": "Файл больше допустимого размера",
+                        }
+                    },
+                )
+        return await call_next(request)
 
     @app.middleware("http")
     async def csrf_guard(request: Request, call_next):
