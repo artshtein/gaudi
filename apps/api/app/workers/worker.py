@@ -1,5 +1,5 @@
 """RQ-воркер: генерация проектов (docs/GENERATOR.md 7), распознавание планов (SPEC 6) и раз в
-час уборка хранилища (services/cleanup.py)."""
+час уборка хранилища, раз в сутки файлы удалённых проектов (services/cleanup.py)."""
 
 import logging
 import os
@@ -10,7 +10,11 @@ from redis.exceptions import RedisError
 from rq import Queue, Worker
 
 QUEUES = ["generation", "recognition", "default"]
-CLEANUP_EVERY_S = 3600
+# что и как часто; после перезапуска воркера обе задачи идут сразу, повтор безвреден
+CLEANUP = {
+    "app.services.cleanup.remove_stale_raw": 3600,
+    "app.services.cleanup.erase_deleted": 24 * 3600,
+}
 log = logging.getLogger(__name__)
 
 
@@ -18,20 +22,22 @@ class GaudiWorker(Worker):
     """Воркер, который сам ставит уборку в очередь default. Обслуживание RQ запускает при старте
     и каждые 10 минут, поэтому отдельный планировщик в docker-compose не нужен."""
 
-    _cleaned_at: float | None = None
+    _cleaned_at: dict[str, float] | None = None
 
     def run_maintenance_tasks(self) -> None:
         super().run_maintenance_tasks()
         now = time.monotonic()
-        if self._cleaned_at is not None and now - self._cleaned_at < CLEANUP_EVERY_S:
-            return
-        self._cleaned_at = now
-        try:
-            Queue("default", connection=self.connection).enqueue(
-                "app.services.cleanup.remove_stale_raw", job_timeout=600, result_ttl=0
-            )
-        except RedisError:  # уборка подождёт, воркер важнее
-            log.warning("cleanup: не поставлена в очередь", exc_info=True)
+        done = self._cleaned_at = self._cleaned_at or {}
+        for task, every in CLEANUP.items():
+            if task in done and now - done[task] < every:
+                continue
+            done[task] = now
+            try:
+                Queue("default", connection=self.connection).enqueue(
+                    task, job_timeout=600, result_ttl=0
+                )
+            except RedisError:  # уборка подождёт, воркер важнее
+                log.warning("cleanup: %s не поставлена в очередь", task, exc_info=True)
 
 
 def main() -> None:

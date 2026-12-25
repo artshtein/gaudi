@@ -104,7 +104,11 @@ function Settings({
     return (
       <div className={s.body}>
         <p className={s.question}>Удалить проект «{project.title}»?</p>
-        <p className={s.note}>План, ответы анкеты и выбранная концепция пропадут из кабинета.</p>
+        <p className={s.note}>
+          План, ответы анкеты и выбранная концепция пропадут из кабинета.
+          {project.status !== "order_queued" &&
+            " Файлы плана и ваши картинки мы сотрём через 30 дней."}
+        </p>
         {archive.error && (
           <p role="alert" className={form.error}>
             {errorMessage(archive.error)}

@@ -3,13 +3,17 @@
 import os
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import select
 
 from app import cli
 from app.core import storage
 from app.core.config import get_settings
-from app.services.cleanup import remove_stale_raw
+from app.db.base import session_scope
+from app.db.models import Order, PlanSource, Project, User, ZhkTemplate
+from app.services.cleanup import erase_deleted, remove_stale_raw
 from app.workers.worker import GaudiWorker
 from tests.conftest import API, new_project, register
 from tests.test_brief_photos import add, picture, send
@@ -118,7 +122,86 @@ def test_worker_enqueues_once_an_hour(monkeypatch):
     )
     w = GaudiWorker.__new__(GaudiWorker)
     w.connection = None
-    for t in (1000.0, 1600.0, 4599.0, 4601.0):
+    for t in (1000.0, 1600.0, 4599.0, 4601.0, 1000.0 + 24 * HOUR):
         clock[0] = t
         w.run_maintenance_tasks()
-    assert sent == ["app.services.cleanup.remove_stale_raw"] * 2
+    raw, erase = "app.services.cleanup.remove_stale_raw", "app.services.cleanup.erase_deleted"
+    assert sent == [raw, erase, raw, raw, erase]
+
+
+def deleted(client, days: float, **project) -> str:
+    """Проект клиента с файлами, удалённый days дней назад."""
+    pid = new_project(client)
+    for key in (f"plans/{pid}/a", f"plans/{pid}/a-underlay.png", f"refs/{pid}/b.jpg"):
+        storage.put_bytes(key, b"x", "image/png")
+    with session_scope() as db:
+        db.add(
+            PlanSource(
+                project_id=uuid.UUID(pid),
+                kind="upload",
+                file_key=f"plans/{pid}/a",
+                underlay_key=f"plans/{pid}/a-underlay.png",
+                page_keys=[f"plans/{pid}/a"],
+            )
+        )
+        db.commit()
+    archive(pid, days)
+    return pid
+
+
+def archive(pid: str, days: float | None) -> None:
+    with session_scope() as db:
+        p = db.get(Project, uuid.UUID(pid))
+        p.archived_at = None if days is None else datetime.now(UTC) - timedelta(days=days)
+        db.commit()
+
+
+def left(pid: str) -> int:
+    return sum(pid in k for root in ("plans/", "refs/") for k, _ in storage.list_files(root))
+
+
+def test_erases_only_projects_deleted_long_ago(client, local):
+    register(client)
+    old, recent, live = deleted(client, 31), deleted(client, 29), deleted(client, 31)
+    archive(live, None)
+    storage.put_bytes(f"designs/{old}/v1.pdf", b"x", "application/pdf")
+    storage.put_bytes(f"plans/{uuid.uuid4()}/a", b"x", "image/png")  # проекта нет в базе
+    assert erase_deleted() == 3
+    assert (left(old), left(recent), left(live)) == (0, 3, 3)
+    assert storage.head_size(f"designs/{old}/v1.pdf") == 1
+    assert len(list(storage.list_files("plans/"))) == 5
+    with session_scope() as db:
+        src = {str(x.project_id): x for x in db.scalars(select(PlanSource))}
+        assert (src[old].file_key, src[old].underlay_key, src[old].page_keys) == (None, None, [])
+        assert src[recent].file_key
+        assert db.get(Project, uuid.UUID(old)) is not None  # запись о проекте остаётся
+    assert erase_deleted() == 0
+
+
+@pytest.mark.parametrize("status", ["queued", "delivered", "cancelled"])
+def test_ordered_project_is_never_erased(client, local, status):
+    register(client)
+    pid = deleted(client, 400)
+    with session_scope() as db:
+        db.add(Order(project_id=uuid.UUID(pid), package={}, status=status))
+        db.commit()
+    assert erase_deleted() == 0 and left(pid) == 3
+
+
+def test_template_workspace_and_staff_projects_are_never_erased(client, local):
+    register(client)
+    workspace, own = deleted(client, 400), deleted(client, 400)
+    with session_scope() as db:
+        db.add(
+            ZhkTemplate(
+                slug="t", city="moscow", developer="d", complex_name="c", rooms_count=1,
+                area_m2=30, model={}, workspace_project_id=uuid.UUID(workspace),
+            )
+        )  # fmt: skip
+        db.commit()
+    assert erase_deleted() == 3 and left(workspace) == 3 and left(own) == 0
+    staff = deleted(client, 400)
+    with session_scope() as db:
+        db.scalars(select(User)).one().role = "operator"
+        db.commit()
+    assert erase_deleted() == 0 and left(staff) == 3
