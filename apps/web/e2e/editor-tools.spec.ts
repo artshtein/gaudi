@@ -294,3 +294,71 @@ test("на телефоне рисование скрыто, размеры пр
   await expect(page.getByRole("combobox", { name: "Тип" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Разделить на зоны" })).toBeHidden()
 })
+
+/** Касания несколькими пальцами: события браузера, а не вызов кода редактора. */
+async function toucher(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  return (type: "Start" | "Move" | "End", points: Pt[]) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type: `touch${type}`,
+      touchPoints: points.map((p, id) => ({ ...p, id })),
+    })
+}
+
+test("щипок на телефоне: план крупнее, точка между пальцами на месте, план не изменён", async ({
+  page,
+  isMobile,
+  browserName,
+}) => {
+  test.skip(!isMobile || browserName !== "chromium", "касания через протокол Chromium")
+  const projectId = await templatePlan(page)
+  const before = await load(page, projectId)
+  await page.goto(`/app/p/${projectId}/plan/review`)
+  const canvas = page.getByRole("application")
+  await expect(canvas).toBeVisible()
+  const box = (await canvas.boundingBox())!
+  const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const read = () =>
+    canvas.evaluate((svg, q) => {
+      const m = (svg as SVGSVGElement).getScreenCTM()!
+      const p = new DOMPoint(q.x, q.y).matrixTransform(m.inverse())
+      return { scale: m.a, x: p.x, y: p.y }
+    }, c)
+  const was = await read()
+  const apart = (d: number) => [
+    { x: c.x - d, y: c.y },
+    { x: c.x + d, y: c.y },
+  ]
+  const touch = await toucher(page)
+  await touch("Start", [apart(30)[0]])
+  await touch("Start", apart(30))
+  for (const d of [40, 50, 60]) await touch("Move", apart(d))
+  await touch("End", [])
+  const now = await read()
+  expect(now.scale / was.scale).toBeCloseTo(2, 1)
+  expect(Math.hypot(now.x - was.x, now.y - was.y)).toBeLessThan(60)
+  await expect(page.getByRole("button", { name: "Отменить" })).toBeDisabled()
+  expect((await load(page, projectId)).version).toBe(before.version)
+})
+
+test("колесо над планом меняет масштаб и не прокручивает страницу", async ({ page, isMobile }) => {
+  test.skip(isMobile, "колесо есть у мыши")
+  const projectId = await templatePlan(page)
+  await page.setViewportSize({ width: 1280, height: 560 })
+  await page.goto(`/app/p/${projectId}/plan/review`)
+  const canvas = page.getByRole("application")
+  await expect(canvas).toBeVisible()
+  const before = await canvas.getAttribute("viewBox")
+  const prevented = canvas.evaluate(
+    (svg) =>
+      new Promise<boolean>((done) =>
+        window.addEventListener("wheel", (e) => done(e.defaultPrevented && svg !== null), {
+          once: true,
+        }),
+      ),
+  )
+  await canvas.hover()
+  await page.mouse.wheel(0, 200)
+  expect(await prevented).toBe(true)
+  await expect(canvas).not.toHaveAttribute("viewBox", before!)
+})
