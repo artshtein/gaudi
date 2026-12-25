@@ -63,14 +63,14 @@ def _furniture(
     return out
 
 
-def _zones(plan: RoomPlan, items: list[ItemSpec], v: Variant, fns: list[str]) -> list[Zone]:
+def _zones(plan: RoomPlan, items: list[ItemSpec], v: Variant, labels: list[str]) -> list[Zone]:
     """Зона на каждый вид предметов: прямоугольник вокруг корпусов и зон обслуживания."""
     spec = {it.id: it for it in items}
     rects: dict[str, list[Rect]] = {}
     for p in v.placements:
         kind = spec[p.item_id].zone_kind
         rects.setdefault(kind, []).extend([r for _, r in p.parts] + p.clears)
-    label = ", ".join(zoning.LABEL.get(f, f) for f in fns)
+    label = ", ".join(labels)
     out = []
     for kind, rs in rects.items():
         if kind not in Zone.model_fields["kind"].annotation.__args__:  # type: ignore[union-attr]
@@ -187,7 +187,7 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
             alt_lost = sum(_required_dropped(r) for r in alt_rooms)
         if alt_lost < lost:
             res.soft.append(
-                f"зонирование «{zoning.describe(alt, {r.id: r for r in ctx.model.rooms})}» "
+                f"зонирование «{zoning.describe(alt, {r.id: r for r in ctx.model.rooms}, ctx.profile)}» "
                 f"выбрано вместо лучшего по оценке: в нём помещается вся обязательная мебель"
                 if alt_lost == 0
                 else "выбрано зонирование, где не помещается меньше обязательной мебели"
@@ -199,7 +199,7 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
     not_reviewed: list[str] = []
     # дальше комнаты зовутся как на листах: гостиная могла стать спальней, детских может быть две
     main = {
-        r.plan.room.id: zoning.LABEL.get(r.fns[0], r.fns[0]) for r in rooms if r.variants and r.fns
+        r.plan.room.id: zoning.labels(r.fns, ctx.profile)[0] for r in rooms if r.variants and r.fns
     }
     for rid, name in zoning.room_names(ctx.model.rooms, main).items():
         if rid in plans:
@@ -226,7 +226,7 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
             not_reviewed.append(plan.room.name)
         v = variants[idx]
         design.furniture += _furniture(plan, its, v, _counter_h(design))
-        design.zones += _zones(plan, its, v, r.fns)
+        design.zones += _zones(plan, its, v, zoning.labels(r.fns, ctx.profile))
         for p in v.placements:
             if p.type == "kitchen":
                 design.kitchen = Kitchen(layout=p.ref.layout, run=list(p.ref.modules))  # type: ignore[arg-type]

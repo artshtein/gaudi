@@ -47,6 +47,19 @@ LABEL = {
     "laundry": "постирочная",
     "storage": "хранение",
 }
+SLEEP = ("sleep_parents", "sleep_elderly")
+
+
+def labels(fns: list[str], profile: dict[str, Any]) -> list[str]:
+    """Подписи функций помещения, первая даёт имя комнаты. «Спальня родителей» нужна только
+    семье с детьми; если в комнате спят и взрослые, и старшее поколение, она просто спальня."""
+    kids = int(profile.get("household", {}).get("kids_count") or 0)
+    plain = {"sleep_parents"} if not kids else set()
+    if all(f in fns for f in SLEEP):
+        plain = set(SLEEP)
+    return list(dict.fromkeys("спальня" if f in plain else LABEL.get(f, f) for f in fns))
+
+
 # штрафы за функцию не в своей комнате (баллы); ключ: (функция, тип хозяина)
 ZONE_PENALTY = {"sleep_parents": 40, "sleep_elderly": 60, "living": 30, "kids": 5}
 TOP = 4
@@ -220,7 +233,9 @@ def options(ctx: Context, plans: dict[str, RoomPlan]) -> list[Option]:
                 if fn == "kids" and rooms[host][0] == "kids":
                     notes.append(f"дети вместе в одной детской «{by_id[host].name}»")
                 else:
-                    notes.append(f"{LABEL[fn]} зоной в помещении «{by_id[host].name}»")
+                    notes.append(
+                        f"{labels([fn], profile)[0]} зоной в помещении «{by_id[host].name}»"
+                    )
         notes = list(dict.fromkeys(notes))
         out.append(Option(id="", rooms=rooms, score=round(score, 1), notes=notes))
 
@@ -228,16 +243,16 @@ def options(ctx: Context, plans: dict[str, RoomPlan]) -> list[Option]:
     out = out[:TOP] or [Option(id="", rooms=base, score=0.0)]
     for i, o in enumerate(out):
         o.id = f"z{i + 1}"
-        o.why = describe(o, by_id)
+        o.why = describe(o, by_id, profile)
     return out
 
 
-def describe(o: Option, by_id: dict[str, Room]) -> str:
+def describe(o: Option, by_id: dict[str, Room], profile: dict[str, Any]) -> str:
     parts = []
     for rid, fs in o.rooms.items():
         r = by_id[rid]
         if r.type in HABITABLE or r.type in ("kitchen", "kitchen_living"):
-            parts.append(f"{r.name}: {', '.join(LABEL.get(f, f) for f in fs)}")
+            parts.append(f"{r.name}: {', '.join(labels(fs, profile))}")
     return "; ".join(parts)
 
 
@@ -279,7 +294,9 @@ def choose(opts: list[Option], ctx: Context, llm: LlmClient) -> tuple[Option, st
             for r in ctx.model.rooms
             if r.type in HABITABLE or r.type in ("kitchen", "kitchen_living")
         ],
-        "variants": [{"id": o.id, "plan": describe(o, by_id), "notes": o.notes} for o in close],
+        "variants": [
+            {"id": o.id, "plan": describe(o, by_id, ctx.profile), "notes": o.notes} for o in close
+        ],
     }
     ans = llm.ask("zoning", "fast", SYSTEM, user, ZoningPick)
     picked = next((o for o in close if ans and o.id == ans.id), None)

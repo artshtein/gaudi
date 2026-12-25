@@ -9,7 +9,9 @@ from app.generator.cases import build_case, review_sample
 from app.generator.context import make_context
 from app.generator.design import empty_design
 from app.generator.pipeline import generate, prepare
+from app.generator.sheets.concept import collage_image, image_path
 from app.generator.sheets.zones import renamed
+from app.generator.zoning import labels
 from app.llm.client import LlmClient
 from app.services import generation
 from tests.conftest import API
@@ -55,9 +57,28 @@ def test_rooms_and_parts_named_as_on_sheets() -> None:
     names = {r.id: r.name for r in renamed(ctx).rooms}
     assert {r["room_id"]: r["name"] for r in furnished.layouts}.items() <= names.items()
     assert {p.room.id: p.room.name for p in furnished.plans.values()} == names
-    bedroom = next(r for r in furnished.layouts if r["name"] == "Спальня родителей")
+    bedroom = next(r for r in furnished.layouts if r["name"] == "Спальня")
     labels = [i["label"] for i in bedroom["options"][0]["items"]]
     assert labels.count("двуспальная кровать") == 1 and labels.count("тумба") == 2
+
+
+def test_bedroom_label_depends_on_family() -> None:
+    kids, pair = {"household": {"kids_count": 2}}, {"household": {"kids_count": 0}}
+    assert labels(["sleep_parents", "work"], kids) == ["спальня родителей", "рабочее место"]
+    assert labels(["sleep_parents", "work"], pair) == ["спальня", "рабочее место"]
+    assert labels(["sleep_elderly"], pair) == ["спальня старшего поколения"]
+    # спят и взрослые, и старшее поколение: одна спальня, а не чья-то
+    assert labels(["sleep_elderly", "sleep_parents", "living"], kids) == ["спальня", "гостиная"]
+
+
+def test_collage_photo_follows_new_function() -> None:
+    """Гостиная двушки стала спальней: на коллаже фото спальни, а не материалов."""
+    ctx = make_context(build_case("demo-2k-54", "family_2kids_cat"), empty_design("case", 1, 1, ""))
+    furnished, _, _ = prepare(ctx, LlmClient(NO_LLM))
+    bed = next(f.room_id for f in ctx.design.furniture if f.type == "bed_double")
+    plan = furnished.plans[bed]
+    assert plan.room.type == "living"
+    assert collage_image(ctx, plan) == image_path(ctx.concept, "bedroom") is not None
 
 
 def test_two_kids_rooms_have_numbers() -> None:

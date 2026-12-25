@@ -15,7 +15,7 @@ import pymupdf
 from app.core.config import get_settings
 from app.domain.apartment.model import ApartmentModel
 from app.generator.analyze import RoomPlan, analyze
-from app.generator.checks import footprint, names
+from app.generator.checks import DOUBLE_BEDS, footprint, names
 from app.generator.context import Context
 from app.generator.design import DesignModel
 from app.generator.drawing.pdf import place
@@ -520,6 +520,11 @@ def elevation_sheets(ctx: Context) -> str:
 
 def collage_image(ctx: Context, plan: RoomPlan) -> Path | None:
     key = "bathroom" if plan.room.type in BATH_ROOMS else IMAGE_KEY.get(plan.room.type, "moodboard")
+    # гостиная, которая стала спальней: фото по мебели, а не по обмерному типу
+    if key == "moodboard" and any(
+        f.room_id == plan.room.id and f.type in DOUBLE_BEDS for f in ctx.design.furniture
+    ):
+        key = "bedroom"
     return image_path(ctx.concept, key)
 
 
