@@ -79,6 +79,8 @@ def create_app() -> FastAPI:
         if (
             request.method not in SAFE_METHODS
             and request.url.path.startswith(API_PREFIX)
+            # форму загрузки браузер шлёт как в S3, без наших заголовков: её защищает подпись
+            and request.url.path != storage.UPLOAD_URL
             and request.headers.get(CSRF_HEADER) != "1"
         ):
             return JSONResponse(

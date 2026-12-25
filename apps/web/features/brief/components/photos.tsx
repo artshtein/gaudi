@@ -23,6 +23,7 @@ export function Photos({ q, value, onChange }: Props) {
   latest.current = list
   const mounted = useRef(true)
   const add = useRef<HTMLInputElement>(null)
+  const refocus = useRef(false)
   const [busy, setBusy] = useState("")
   const [error, setError] = useState("")
 
@@ -32,6 +33,13 @@ export function Photos({ q, value, onChange }: Props) {
       mounted.current = false
     }
   }, [])
+
+  // кнопка удаления исчезла вместе с картинкой, а поле включается только после отрисовки
+  useEffect(() => {
+    if (busy || !refocus.current) return
+    refocus.current = false
+    add.current?.focus()
+  }, [busy])
 
   const change = (next: Photo[]) => {
     latest.current = next
@@ -71,8 +79,7 @@ export function Photos({ q, value, onChange }: Props) {
       fail(errorMessage(e))
     }
     setBusy("")
-    // кнопка удаления исчезла вместе с картинкой
-    if (mounted.current) requestAnimationFrame(() => add.current?.focus())
+    refocus.current = true
   }
 
   const toggle = (photo: Photo, tag: string) =>
