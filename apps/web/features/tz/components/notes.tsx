@@ -33,6 +33,7 @@ export function Notes({
   const asked = useRef("")
   const form = useRef<HTMLFormElement>(null)
   const edit = useRef<HTMLButtonElement>(null)
+  const closed = useRef(false)
 
   useEffect(() => {
     // один запрос на текст за открытие экрана, повторы отсекает и сервер
@@ -44,8 +45,15 @@ export function Notes({
   const close = () => {
     setDraft(null)
     onEditing(false)
-    requestAnimationFrame(() => edit.current?.focus())
+    closed.current = true
   }
+  // фокус возвращаем после перерисовки: раньше кнопки «Поправить пункты» ещё нет, а ref на неё
+  // пустой до самого появления
+  useEffect(() => {
+    if (draft || !closed.current || !edit.current) return
+    closed.current = false
+    edit.current.focus()
+  })
   const focusLast = () =>
     requestAnimationFrame(() => {
       const fields = form.current?.querySelectorAll("textarea")

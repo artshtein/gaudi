@@ -75,18 +75,22 @@ test("связь пропала: ответ не теряется, уходит 
   expect(await savedNotes(page, projectId)).toContain("Нужен стол у окна")
 })
 
-test("вкладку закрыли без связи: ответ возвращается при следующем входе", async ({ page }) => {
+test("вкладку закрыли без связи: ответ возвращается при следующем входе", async ({
+  page,
+  context,
+}) => {
   const { projectId } = await signUpWithProject(page)
   await confirmTemplatePlan(page, projectId)
   await completeBrief(page, projectId)
   await page.goto(`/app/p/${projectId}/brief?b=last`)
-  const url = `**/projects/${projectId}/brief`
-  await page.route(url, (r) => (r.request().method() === "PATCH" ? r.abort() : r.fallback()))
+  // не page.route: прощальный запрос с keepalive идёт мимо него
+  await expect(page.getByRole("textbox").last()).toBeVisible()
+  await context.setOffline(true)
   await page.getByRole("textbox").last().fill("Нужен стол у окна")
   await expect(page.getByText("Нет связи. Ответы целы")).toBeVisible()
   await page.goto("about:blank")
+  await context.setOffline(false)
   expect(await savedNotes(page, projectId)).not.toContain("Нужен стол у окна")
-  await page.unroute(url)
   await page.goto(`/app/p/${projectId}/brief?b=last`)
   await expect(page.getByRole("textbox").last()).toHaveValue("Нужен стол у окна")
   await expect(page.getByText("Сохранено", { exact: true })).toBeVisible()
