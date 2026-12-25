@@ -239,7 +239,8 @@ def _thermostat(
     mine = {x.id for x in el.lights if x.room_id == plan.room.id}
     h = _r("warm.thermostat_h")
     for k in el.switches:
-        if not mine & set(k.controls):
+        # мастер у входа гасит весь свет, но к этому помещению не относится
+        if k.kind == "master" or not mine & set(k.controls):
             continue
         host = plans.get(k.room_id)
         got = from_wall(m, host, k.wall_id, k.offset) if host else None

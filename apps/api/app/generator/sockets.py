@@ -23,7 +23,7 @@ BATH_ROOMS = ("bathroom", "toilet", "bathroom_combined", "laundry")
 HALL_ROOMS = ("hallway", "corridor")
 LIVING_ROOMS = (*HABITABLE, "kitchen", "kitchen_living")
 STORE_ROOMS = ("storage", "wardrobe")
-WET_ITEMS = ("bath", "shower", "bath_sink")
+WET_ITEMS = ("bath", "shower", "shower_small", "bath_sink")
 SOFAS = ("sofa_2", "sofa_3", "sofa_bed")
 BEDS = (*DOUBLE_BEDS, *(b for b in SINGLE_BEDS if b != "cot"))
 # точки, которые не считаются в норму розеток помещения

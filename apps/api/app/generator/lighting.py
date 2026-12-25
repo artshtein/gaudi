@@ -36,6 +36,7 @@ SCENE_ROOMS = (*HABITABLE, "kitchen", "kitchen_living")  # здесь ≥ 2 сц
 BEDS = (*DOUBLE_BEDS, *(b for b in SINGLE_BEDS if b != "cot"))
 DINING = ("dining_2", "dining_4", "dining_6", "dining_8")
 SWITCH_W = 80
+BRA_GAP = 200  # между соседними бра, чтобы плафоны не касались
 
 
 def _r(path: str) -> int:
@@ -83,6 +84,24 @@ class _Lights:
         )
         self.out.append(light)
         return light
+
+    def bra(
+        self, own: list[Furniture], side: Side, t: int, scenario: str, limit: int
+    ) -> Light | None:
+        """Настенный светильник у точки t: только на глухой стене, не в проёме и не вплотную
+        к другому. None, если в пределах limit места нет."""
+        h = _r("light.bra_h")
+        spans = free_spans(self.plan, own, h).get(side, [])
+        for x in self.out:
+            if x.room_id == self.plan.room.id and x.kind == "wall":
+                q = Rect(x.position.x, x.position.y, x.position.x + 1, x.position.y + 1)
+                t0, _, d0, _ = world_to_local(self.plan.rect, side, q)
+                if d0 <= NEAR_WALL:
+                    spans = cut(spans, t0 - BRA_GAP, t0 + BRA_GAP)
+        c = fit(spans, t, 0)
+        if c is None or abs(c - t) > limit:
+            return None
+        return self.add("wall", _inward(self.plan.rect, side, c, 50), scenario, h)
 
 
 def _general(L: _Lights, style: list[str], floor_at: list[Point]) -> None:
@@ -155,10 +174,11 @@ def lights(
             at = _at_wall(rect, f)
             if f.type in BEDS and (reading != "no" or f.type not in DOUBLE_BEDS):
                 for side, t, sign in _bed_ends(rect, f):
-                    L.add("wall", _inward(rect, side, t + sign * 250, 50), "local",
-                          _r("light.bra_h"))  # fmt: skip
+                    if not L.bra(own, side, t + sign * 250, "local", 250) and at:
+                        # сбоку дверь или шкаф: над самой кроватью, у того же края
+                        L.bra(own, side, t - sign * 100, "local", (at[2] - at[1]) // 2)
             elif f.type in ("desk", "kids_desk") and at:
-                L.add("wall", _inward(rect, at[0], (at[1] + at[2]) // 2, 50), "work", 1600)
+                L.bra(own, at[0], (at[1] + at[2]) // 2, "work", (at[2] - at[1]) // 2)
             elif f.type in DINING:
                 cx, cy = footprint(f).center
                 L.add("pendant", Point(x=cx, y=cy), "local")
@@ -184,11 +204,12 @@ def lights(
                 else:
                     sofa = next((f for f in own if f.type in SOFAS), None)
                     side_t = _at_wall(rect, sofa) if sofa else None
-                    if side_t:
-                        L.add("wall", _inward(rect, side_t[0], side_t[1], 50), "evening", 1600)
-                    else:
-                        cx, cy = rect.center
-                        L.add("wall", Point(x=cx, y=rect.y0 + 50), "evening", 1600)
+                    if side_t and L.bra(own, side_t[0], side_t[1], "evening", 600):
+                        continue
+                    for side in SIDES:
+                        length = side_length(rect, side)
+                        if L.bra(own, side, length // 2, "evening", length):
+                            break
     return out
 
 
