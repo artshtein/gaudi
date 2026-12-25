@@ -31,6 +31,7 @@ from app.generator.sheets.electric import (
     put_labels,
 )
 from app.generator.sheets.furniture import side_text
+from app.generator.sheets.zones import renamed
 
 PLUMBING = "План сантехники с привязкой выпусков"
 WARM = "План тёплого пола"
@@ -44,7 +45,7 @@ def _fmt(x: float) -> str:
 
 
 def plumbing_rows(ctx: Context) -> list[list[str]]:
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     rows = []
     for p in ctx.design.plumbing:
         water = [o for o in p.outlets if o.kind != "sewer"]
@@ -210,7 +211,7 @@ def render_warm(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[st
             (socket_items(thermo, _sample_mount(), 50), "терморегулятор, h 900"),
         ],
     )
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     if warm:
         by_room: dict[str, float] = {}
         for wf in warm:

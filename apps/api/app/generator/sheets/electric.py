@@ -13,8 +13,10 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from app.domain.apartment.model import ApartmentModel
+from app.generator import finish
 from app.generator.analyze import RoomPlan, analyze
 from app.generator.context import Context
+from app.generator.design import Light
 from app.generator.drawing.board import COVERED, Board
 from app.generator.drawing.layout import text_box
 from app.generator.drawing.pdf import place
@@ -22,7 +24,7 @@ from app.generator.drawing.primitives import Drawing, Item, Line, Text
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import fit_text, table
-from app.generator.geom import side_length, side_point
+from app.generator.geom import Rect, Side, side_length, side_point, world_to_local
 from app.generator.plan.draw import base_board, base_drawing
 from app.generator.plan.electric import (
     INWARD,
@@ -38,11 +40,14 @@ from app.generator.plan.electric import (
     underlay,
 )
 from app.generator.plan.measure import room_inner
+from app.generator.rules import rule
 from app.generator.sheets.furniture import side_text
 from app.generator.sheets.furniture_dims import _dim
+from app.generator.sheets.zones import renamed
 
 # ряды размерных линий от стены, мм на бумаге
 DIM_ROWS = (3.0, 6.5, 10.0, 13.5, 17.0, 20.5, 24.0, 27.5)
+SAME_POINT = 20  # мм вдоль стены: знаки на одной вертикали
 LIGHTING = "План освещения"
 SWITCHES = "План выключателей с группами"
 SOCKETS = "План розеток и электровыводов"
@@ -62,6 +67,38 @@ def _base(ctx: Context, scale: int) -> Drawing:
     d = base_drawing(ctx.model, scale)
     d.add(*underlay(ctx.design.furniture))
     return d
+
+
+def strip_span(ctx: Context, plan: RoomPlan, x: Light) -> tuple[Side, int, int] | None:
+    """Столешница, над которой висит лента: стена и участок вдоль неё."""
+    q = Rect(x.position.x, x.position.y, x.position.x + 1, x.position.y + 1)
+    side = min(plan.wall_ids, key=lambda s: world_to_local(plan.rect, s, q)[2])
+    t = world_to_local(plan.rect, side, q)[0]
+    spans = finish.counter_spans(plan, side, ctx.design)
+    if not spans:
+        return None
+    a, b = min(spans, key=lambda ab: (max(ab[0] - t, t - ab[1], 0), ab[0] - ab[1]))
+    return side, a, b
+
+
+def light_marks(ctx: Context, plan: RoomPlan, x: Light, scale: int) -> list[Item]:
+    """Знак светильника; лента по длине столешницы, а не условным отрезком."""
+    span = strip_span(ctx, plan, x) if x.kind == "led_strip" else None
+    if span is None:
+        return light_items(x, plan.rect, scale)
+    side, a, b = span
+    n = INWARD[side]
+    ends = [side_point(plan.rect, side, t) for t in (a, b)]
+    off = 0.8 * scale
+    p, q = ((round(e[0] + n[0] * off), round(e[1] + n[1] * off)) for e in ends)
+    return [Line(p, q, "el_led")]
+
+
+def _aim(x: Light, items: list[Item]) -> tuple[int, int]:
+    if x.kind == "led_strip" and isinstance(items[0], Line):
+        a, b = items[0].a, items[0].b
+        return (a[0] + b[0]) // 2, (a[1] + b[1]) // 2
+    return x.position.x, x.position.y
 
 
 def electric_board(ctx: Context, scale: int) -> Board:
@@ -115,7 +152,7 @@ def render_lighting(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
     el = ctx.design.electric
     for x in el.lights:
         if x.room_id in plans:
-            d.add(*light_items(x, plans[x.room_id].rect, scale))
+            d.add(*light_marks(ctx, plans[x.room_id], x, scale))
     place(page, d, lay.field, scale)
     lighting_side(page, lay.side, ctx)
     return []
@@ -135,7 +172,7 @@ def lighting_side(page: pymupdf.Page, lay: pymupdf.Rect, ctx: Context) -> None:
     el = ctx.design.electric
     kinds = [k for k in KIND_NAMES if any(x.kind == k for x in el.lights)]
     y = _legend(page, x0, y, w, [(_light_sample(k), KIND_NAMES[k]) for k in kinds])
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     rows = []
     for rid in dict.fromkeys(x.room_id for x in el.lights):
         mine = [x for x in el.lights if x.room_id == rid]
@@ -147,7 +184,8 @@ def lighting_side(page: pymupdf.Page, lay: pymupdf.Rect, ctx: Context) -> None:
     notes = [
         "1. Положение светильников условное, уточнить по плану потолков.",
         "2. Цветовая температура по анкете: тёплый свет для отдыха, нейтральный для работы.",
-        "3. Подсветка столешницы под верхними шкафами, h 2500.",
+        "3. Лента идёт под верхними шкафами по всей столешнице, вывод питания на h"
+        f" {rule('electric', 'light.counter_strip_h')}.",
     ]
     side_text(page, x0, y + 6 * mm, w, lay.y1 - 2 * mm, "Примечание", notes)
 
@@ -160,10 +198,11 @@ def switches_plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
     d = _base(ctx, scale)
     board = electric_board(ctx, scale)
     el = ctx.design.electric
-    lights = {x.id: x for x in el.lights}
+    aims: dict[str, tuple[int, int]] = {}  # куда ведёт дуга группы: на сам знак
     for x in el.lights:
         if x.room_id in plans:
-            its = light_items(x, plans[x.room_id].rect, scale)
+            its = light_marks(ctx, plans[x.room_id], x, scale)
+            aims[x.id] = _aim(x, its)
             d.add(*its)
             board.block(its)
     cands: list[list[Text]] = []
@@ -180,9 +219,8 @@ def switches_plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
         p = switch_point(mt, scale)
         style = f"link_{i % 6}"
         for lid in sw.controls:
-            if lid in lights and sw.kind != "master":
-                q = lights[lid].position
-                links.append(link(p, (q.x, q.y), style))
+            if lid in aims and sw.kind != "master":
+                links.append(link(p, aims[lid], style))
         if sw.h != 900:
             cands.append(label_spots(mt, f"h{sw.h}", scale, depth=6))
     d.add(*links)
@@ -315,6 +353,12 @@ def corner_of(plan: RoomPlan, mt: Mount) -> list[tuple[Mount, tuple[int, int]]]:
     return [(mt, side_point(plan.rect, mt.side, corner_t))]
 
 
+def _above(t: Text, on: tuple[int, int], scale: int) -> bool:
+    """Число над своей линией, а у вертикальной слева от неё: в соседних рядах не перепутать."""
+    x, y = text_box(t, scale).centroid.coords[0]
+    return x < on[0] if t.angle else y < on[1]
+
+
 def corner_dims(
     dims: list[tuple[Mount, tuple[int, int]]], board: Board, m: ApartmentModel
 ) -> list[Item]:
@@ -324,8 +368,13 @@ def corner_dims(
     out: list[Item] = []
     busy: list[LineString] = []
     inner = unary_union([Polygon(room_inner(m, r)).buffer(0) for r in m.rooms])
+    seen: set[tuple[tuple[int, int], int, int]] = set()
     order = sorted(dims, key=lambda d: (hypot(d[0].at[0] - d[1][0], d[0].at[1] - d[1][1]), d[0].at))
     for mt, corner in order:
+        near = (mt.t // SAME_POINT, (mt.t + SAME_POINT // 2) // SAME_POINT)
+        if {(corner, i, n) for i, n in enumerate(near)} & seen:
+            continue  # розетка и вывод друг над другом: привязка одна
+        seen |= {(corner, i, n) for i, n in enumerate(near)}
         best: tuple[float, list[Item], Text, LineString] | None = None
         for i, row in enumerate(DIM_ROWS):
             off = row * scale
@@ -336,7 +385,8 @@ def corner_dims(
             cost += 3.0 * sum(line.intersects(text_box(t, scale)) for t in board.texts)
             if best is not None and cost >= best[0]:
                 continue
-            its, ts = _dim(a, b, scale)
+            its, ts = _dim(a, b, scale, spots=True)
+            ts = [t for t in ts if _above(t, a, scale)]
             t = ts[board.best(ts, inner)]
             cost += board.cost(t, inner)
             if best is None or cost < best[0]:

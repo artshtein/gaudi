@@ -12,9 +12,11 @@ from shapely.geometry.base import BaseGeometry
 from shapely.strtree import STRtree
 
 from app.generator.drawing.layout import text_box
+from app.generator.drawing.pdf import HALO
 from app.generator.drawing.primitives import Circle, Item, Line, Path, Poly, Text
 
 TOLERANCE = 0.3  # мм² на листе: касание краем не считается наложением
+BITE = 0.1  # мм²: столько знака может закрыть белая подложка подписи
 COVERED = 100.0  # подпись легла на знак, стену или другую подпись
 ORDER = 0.4  # следующий по порядку вариант чуть хуже предыдущего
 PAD = 0.4  # мм: ближе подписи читаются слитно
@@ -77,15 +79,22 @@ class Board:
             self._trees = (n, k, STRtree(self.hard), STRtree([g for g, _ in self.lines]))
         return self._trees[2], self._trees[3]
 
+    def _over(self, t: Text, box: Polygon) -> tuple[Polygon, float]:
+        """Что подпись закрывает (с подложкой, если она есть) и сколько из этого допустимо."""
+        k = self.scale
+        if not t.halo:
+            return box, TOLERANCE * k * k
+        return box.buffer(HALO * k, join_style="mitre"), BITE * k * k
+
     def cost(self, t: Text, inside: BaseGeometry | None = None) -> float:
         k = self.scale
         box = text_box(t, k)
-        lim = TOLERANCE * k * k
         hard, lines = self._index()
         out = 0.0
-        for i in hard.query(box, predicate="intersects"):
-            area = box.intersection(self.hard[int(i)]).area
-            if area > lim:
+        over, bite = self._over(t, box)
+        for i in hard.query(over, predicate="intersects"):
+            area = over.intersection(self.hard[int(i)]).area
+            if area > bite:
                 out += COVERED + 10 * area / k / k
         wide = box.buffer(PAD * k, join_style="mitre")
         for other in self._boxes:
@@ -119,6 +128,17 @@ class Board:
         t = cands[self.best(cands, inside)]
         self.hold([t])
         return t
+
+    def bitten(self) -> list[str]:
+        """Подписи, у которых белая подложка стёрла кусок знака или стены."""
+        hard, _ = self._index()
+        out = []
+        for t, b in zip(self.texts, self._boxes, strict=True):
+            over, bite = self._over(t, b)
+            hits = hard.query(over, predicate="intersects")
+            if t.halo and any(over.intersection(self.hard[int(j)]).area > bite for j in hits):
+                out.append(t.text)
+        return out
 
     def problems(self) -> list[str]:
         """Что всё-таки наложилось: для отчёта и тестов."""

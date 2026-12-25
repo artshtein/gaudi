@@ -6,13 +6,15 @@ from itertools import combinations
 import pytest
 
 from app.core.config import get_settings
-from app.generator import pipeline
+from app.generator import elevations, finish, pipeline
 from app.generator.cases import build_case
 from app.generator.checks import footprint
 from app.generator.context import make_context
 from app.generator.design import empty_design
-from app.generator.geom import Rect, world_to_local
+from app.generator.geom import Rect, side_point, world_to_local
 from app.generator.rules import rule
+from app.generator.sheets import sockets_table, zones
+from app.generator.sheets.electric import strip_span
 from app.generator.walls import NEAR_WALL, from_wall
 from app.llm.client import LlmClient
 
@@ -102,8 +104,6 @@ def test_thermostat_is_near_its_room(case) -> None:
         got = from_wall(ctx.model, host, s.wall_id, s.offset)
         assert got
         r = [g for g in host.gaps if g.opening_id in doors]
-        from app.generator.geom import side_point
-
         p = side_point(host.rect, *got)
         d = min(
             abs(p[0] - q[0]) + abs(p[1] - q[1])
@@ -111,3 +111,71 @@ def test_thermostat_is_near_its_room(case) -> None:
             for q in (side_point(host.rect, g.side, g.t0), side_point(host.rect, g.side, g.t1))
         )
         assert d <= 1200, d
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_finish_areas_match_explication(case) -> None:
+    """Площадь пола и потолка на листах 14 и 16 та же, что в экспликации листа 3."""
+    ctx, _ = built(*case)
+    area = {r.id: r.area_m2 for r in ctx.model.rooms}
+    for c in ctx.design.ceilings:
+        assert c.area_m2 == area[c.room_id]
+    for f in ctx.design.floors:
+        if f.zone == "wet":
+            assert f.area_m2 == area[f.room_id]
+
+
+@pytest.mark.parametrize(
+    ("text", "wall", "floor"),
+    [
+        ("плитка белая 20×20 и пол под терраццо", "плитка белая 20×20", "плитка под терраццо"),
+        ("плитка белая с синей затиркой, пол в клетку", "плитка белая с синей затиркой", "плитка в клетку"),
+        ("плитка мятная 7,5×30 и белый пол", "плитка мятная 7,5×30", "плитка, белый пол"),
+        ("плитка терракота 10×10 и сливочные стены", "сливочные стены", "плитка терракота 10×10"),
+        ("микроцемент графит", "микроцемент графит", "микроцемент графит"),
+    ],
+)  # fmt: skip
+def test_bath_material_is_split_between_walls_and_floor(text, wall, floor) -> None:
+    assert finish.bath_materials(text) == (wall, floor)
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_elevation_outputs_are_not_sockets(case) -> None:
+    """Вытяжка, зеркало, кондиционер и терморегулятор на развёртке выводы, как на листах 19-20."""
+    ctx, plans = built(*case)
+    outs = [
+        s
+        for s in ctx.design.electric.sockets
+        if s.purpose in ("ac", "hood", "mirror", "thermostat")
+    ]
+    assert outs
+    for s in outs:
+        plan = plans[s.room_id]
+        side, t = from_wall(ctx.model, plan, s.wall_id, s.offset)
+        marks = elevations.view(ctx.model, plan, side, ctx.design).marks
+        assert [k.kind for k in marks if (k.x, k.h) == (t, s.h)] == ["output"]
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_counter_strip_is_drawn_over_the_counter(case) -> None:
+    ctx, plans = built(*case)
+    for x in ctx.design.electric.lights:
+        if x.kind != "led_strip":
+            continue
+        plan = plans[x.room_id]
+        side, a, b = strip_span(ctx, plan, x)
+        assert (a, b) in finish.counter_spans(plan, side, ctx.design)
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_switch_table_says_whose_light(case) -> None:
+    ctx, _ = built(*case)
+    lights = {x.id: x.room_id for x in ctx.design.electric.lights}
+    names = {r.id: r.name for r in zones.renamed(ctx).rooms}
+    got = [r for r in sockets_table.rows(ctx) if "кл." in r.kind]
+    for sw, row in zip(ctx.design.electric.switches, got, strict=True):
+        assert row.room == names[sw.room_id]
+        if sw.kind == "master":
+            assert row.purpose == "весь свет"
+        elif foreign := {lights[c] for c in sw.controls} - {sw.room_id}:
+            assert all(names[r] in row.purpose for r in foreign)

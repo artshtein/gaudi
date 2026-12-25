@@ -6,11 +6,13 @@
 анкете с отметкой от чистого пола и нишей для штор.
 """
 
+import re
 from typing import Any
 
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
+from app.domain.apartment.geometry import round_area
 from app.domain.apartment.model import ApartmentModel
 from app.generator.analyze import RoomPlan
 from app.generator.checks import ROT_SIDE, footprint
@@ -57,7 +59,20 @@ def _r(path: str) -> int:
 
 
 def _m2(area: float) -> float:
-    return round(area / 1_000_000, 2)
+    return round_area(area)  # как в экспликации: половина вверх
+
+
+def bath_materials(text: str) -> tuple[str, str]:
+    """Материалы стен и пола санузла из строки концепции. «плитка белая и пол под терраццо»: в
+    ведомостях это две позиции, иначе плиточник не поймёт, что куда. Без слов о поле или стенах
+    материал один на всё."""
+    if m := re.search(r"(?:,| и) пол (.+)$", text):
+        return text[: m.start()], f"плитка {m[1]}"
+    if m := re.search(r" и (\w+ пол)$", text):
+        return text[: m.start()], f"плитка, {m[1]}"
+    if m := re.search(r" и (\w+ стены)$", text):
+        return m[1], text[: m.start()]
+    return text, text
 
 
 def _poly(m: ApartmentModel, plan: RoomPlan) -> Polygon:
@@ -102,7 +117,7 @@ def floors(
     choice = ctx.profile.get("finish", {}).get("floor", "auto")
     base = mats.get("floor", "ламинат") if choice == "auto" else FLOOR_NAMES.get(choice, "ламинат")
     wood = choice in WOOD or (choice == "auto" and any(w in base for w in ("ламинат", "доска")))
-    wet_mat = mats.get("bath_tile", TILE)
+    wet_mat = bath_materials(mats.get("bath_tile", TILE))[1]
     out: list[Floor] = []
     for rid, plan in plans.items():
         t = plan.room.type
@@ -509,7 +524,8 @@ def walls(
             zones: list[tuple[str, str, Color | None, int, int, int, int]] = []
             if t in BATH_ROOMS:
                 top = H if _r("walls.bath_tile_full") else min(H, _r("walls.bath_tile_h"))
-                zones.append(("tile", mats.get("bath_tile", TILE), None, 0, L, 0, top))
+                tile = bath_materials(mats.get("bath_tile", TILE))[0]
+                zones.append(("tile", tile, None, 0, L, 0, top))
                 if top < H:
                     zones.append(("main", wall_mat, main_c, 0, L, top, H))
             else:

@@ -23,8 +23,11 @@ BOUND_KITCHEN = ("kitchen_sink", "kitchen_hob", "kitchen_fridge")
 MIN_MM = 20  # ближе к стене считаем вплотную
 
 
-def _dim(a: tuple[int, int], b: tuple[int, int], scale: int) -> tuple[list[Item], list[Text]]:
-    """Размерная линия a-b с засечками и вариантами места подписи."""
+def _dim(
+    a: tuple[int, int], b: tuple[int, int], scale: int, spots: bool = False
+) -> tuple[list[Item], list[Text]]:
+    """Размерная линия a-b с засечками и подпись по обе стороны от середины; spots: ещё и
+    запасные места вдоль линии, когда место выбирает доска."""
     dx, dy = b[0] - a[0], b[1] - a[1]
     length = abs(dx) + abs(dy)
     u = (dx / length, dy / length)
@@ -42,7 +45,8 @@ def _dim(a: tuple[int, int], b: tuple[int, int], scale: int) -> tuple[list[Item]
         )
     mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
     label = str(round5(length))
-    return items, dim_spots(mid, u, (n, (-n[0], -n[1])), label, length, scale)
+    cands = dim_spots(mid, u, (n, (-n[0], -n[1])), label, length, scale)
+    return items, cands if spots else cands[:2]
 
 
 def bindings(f: Furniture, room: Rect, scale: int) -> tuple[list[Item], list[list[Text]]]:
@@ -54,13 +58,13 @@ def bindings(f: Furniture, room: Rect, scale: int) -> tuple[list[Item], list[lis
     left, right = r.x0 - room.x0, room.x1 - r.x1
     if min(left, right) > MIN_MM:
         a, b = ((room.x0, cy), (r.x0, cy)) if left <= right else ((r.x1, cy), (room.x1, cy))
-        its, ts = _dim(a, b, scale)
+        its, ts = _dim(a, b, scale, spots=True)
         items += its
         cands.append(ts)
     top, bottom = r.y0 - room.y0, room.y1 - r.y1
     if min(top, bottom) > MIN_MM:
         a, b = ((cx, room.y0), (cx, r.y0)) if top <= bottom else ((cx, r.y1), (cx, room.y1))
-        its, ts = _dim(a, b, scale)
+        its, ts = _dim(a, b, scale, spots=True)
         items += its
         cands.append(ts)
     return items, cands
@@ -83,8 +87,8 @@ def plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
         drawing.add(*its)
         board.cross(its, 2.0)
         cands += cs
-    for cs in sorted(cands, key=lambda cs: int(cs[0].text)):  # у коротких меньше свободных мест
-        board.put(cs)
+    for one in sorted(cands, key=lambda cs: int(cs[0].text)):  # у коротких меньше свободных мест
+        board.put(one)
     for spots in number_spots(ctx, scale):
         board.put(spots)
     drawing.add(*board.texts)
