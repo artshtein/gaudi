@@ -48,7 +48,7 @@ test("сквозной путь: заказ, проверка в админке,
   await page.getByRole("button", { name: /Главное из задания/ }).click()
   await expect(page.getByRole("dialog").getByRole("listitem").first()).toBeVisible()
   await page.keyboard.press("Escape")
-  const contents = page.getByRole("button", { name: "Что будет в проекте: 31 лист A3" })
+  const contents = page.getByRole("button", { name: "Что будет в проекте: 32 листа A3" })
   await contents.click()
   const preview = page.getByRole("dialog")
   await expect(preview.getByText("Планировка и концепция")).toBeVisible()
