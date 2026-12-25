@@ -67,7 +67,7 @@ def test_two_kids_rooms_have_numbers() -> None:
     names = [r.name for r in renamed(ctx).rooms]
     assert {"Детская 1", "Детская 2"} <= set(names) and len(set(names)) == len(names)
     assert {p.room.name for p in furnished.plans.values()} == set(names)
-    groups = [g.name for g in ctx.design.electric.groups]
+    groups = [g.title for g in ctx.design.electric.groups]
     assert len(set(groups)) == len(groups)
 
 
