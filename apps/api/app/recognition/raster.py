@@ -18,13 +18,14 @@ from shapely.ops import split, unary_union
 from app.core.config import get_settings
 from app.recognition.budget import check
 from app.recognition.ml.infer import seg_probs
-from app.recognition.types import Arc, Poly, Prims, Seg
+from app.recognition.types import Arc, Mark, Poly, Prims, Seg
 
 MAX_PX = 2500  # большая сторона после уменьшения: фото с телефона 4000×3000
 DARK_RANGE = (140, 180)  # порог тёмного по Оцу в этих пределах: лучший на наборе (0,704)
 CLOSE_PX = 5  # закрыть светлые щели внутри заливки
 OPEN_PX = 5  # убрать тонкие линии (размеры, мебель, текст тоньше этого)
 MASK_JOIN_PX = 2  # закрытие итоговой маски стен, около 17 мм при 150 dpi
+MARK_MIN_PX = 60  # пятно проёма мельче: шум
 SEG_WALL_P = 0.5  # порог вероятности стены у модели сегментации (R3, D-076)
 # пятна маски модели меньше не стены: подписи, значки легенды, углы рамки. Без фильтра
 # одно такое пятно сдвигает начало координат плана (raster-02: 0,21 → 0,78, D-076)
@@ -161,18 +162,36 @@ def straighten(img: Image.Image) -> tuple[Image.Image, float]:
     return rotate(img, a), a
 
 
-def wall_mask(img: Image.Image, mm_per_px: float | None = None) -> np.ndarray:
+def model_probs(img: Image.Image) -> np.ndarray | None:
+    """Вероятности классов, если модель включена и её файл на месте."""
+    return seg_probs(img) if get_settings().recognition_model else None
+
+
+def opening_marks(probs: np.ndarray) -> list[Mark]:
+    """Пятна проёмов: связные области, где класс проёма вероятнее остальных."""
+    best = probs.argmax(0)
+    kinds = {2: "window", 3: "door", 4: "arch"} if len(probs) > 4 else {2: "window", 3: "hole"}
+    out = []
+    for cls, kind in kinds.items():
+        lab, _ = ndi.label(best == cls)
+        for i, (sy, sx) in enumerate(ndi.find_objects(lab), 1):
+            if (lab[sy, sx] == i).sum() >= MARK_MIN_PX:
+                out.append(Mark(kind, (sx.start, sy.start, sx.stop, sy.stop)))
+    return out
+
+
+def wall_mask(
+    img: Image.Image, mm_per_px: float | None = None, probs: np.ndarray | None = None
+) -> np.ndarray:
     """Маска стен. При включённой модели (R3, D-076) это пиксели с вероятностью стены выше
     SEG_WALL_P, без файла модели или с выключенной `recognition_model` классика."""
-    if get_settings().recognition_model:
-        probs = seg_probs(img)
-        if probs is not None:
-            m = _fill_flat(img, probs[1] > SEG_WALL_P)
-            if mm_per_px:
-                m &= _plan_area(m, probs[0] < 0.5, mm_per_px)
-            return m | ndi.binary_closing(
-                m, structure=np.ones((3, 3), bool), iterations=MASK_JOIN_PX
-            )
+    if probs is None:
+        probs = model_probs(img)
+    if probs is not None:
+        m = _fill_flat(img, probs[1] > SEG_WALL_P)
+        if mm_per_px:
+            m &= _plan_area(m, probs[0] < 0.5, mm_per_px)
+        return m | ndi.binary_closing(m, structure=np.ones((3, 3), bool), iterations=MASK_JOIN_PX)
     return classic_wall_mask(img, mm_per_px)
 
 
@@ -773,7 +792,8 @@ def to_prims(img: Image.Image, mm_per_px: float | None = None) -> Prims:
     """Примитивы в пикселях уже выпрямленной картинки (`straighten`): стены залитыми
     `Poly`, отрезков, дуг и текста нет. page_w и page_h у неё же, от них считается кадр
     подложки."""
-    mask = wall_mask(img, mm_per_px)
+    probs = model_probs(img)
+    mask = wall_mask(img, mm_per_px, probs)
     if dark_share(mask) > MAX_DARK_SHARE:
         raise NotAPlan
     polys = [Poly(pts, FILL) for pts in mask_polys(mask)]
@@ -785,4 +805,11 @@ def to_prims(img: Image.Image, mm_per_px: float | None = None) -> Prims:
         raise NotAPlan
     check()
     segs, arcs = thin_lines(img, mask, mm_per_px)
-    return Prims(segs=segs, polys=polys, arcs=arcs, page_w=img.width, page_h=img.height)
+    return Prims(
+        segs=segs,
+        polys=polys,
+        arcs=arcs,
+        marks=[] if probs is None else opening_marks(probs),
+        page_w=img.width,
+        page_h=img.height,
+    )

@@ -1,0 +1,64 @@
+"""Проёмы по пятнам модели сегментации: знака на листе не нашли, а модель проём видит."""
+
+from app.recognition.openings import detect_openings
+from app.recognition.scale import Scale
+from app.recognition.types import Mark, Prims
+from app.recognition.walls import WallCand
+
+SCALE = Scale(10.0, "given", 1.0)  # 10 мм на пиксель
+
+
+def _wall(x0: int, x1: int) -> WallCand:
+    return WallCand((x0, 0), (x1, 0), 400, "fill", 0.9)
+
+
+def _found(marks: list[Mark], walls: list[WallCand]) -> list[tuple[str, int, int]]:
+    cands = detect_openings(Prims(marks=marks, page_w=2000, page_h=2000), walls, SCALE)
+    return sorted((o.type, o.center[0], o.width) for o in cands)
+
+
+def _mark(kind: str, x0: int, x1: int, y: tuple[int, int] = (-200, 200)) -> Mark:
+    return Mark(kind, (x0 / 10, y[0] / 10, x1 / 10, y[1] / 10))
+
+
+WALLS = [_wall(0, 2000), _wall(3500, 6000)]  # разрыв 1500 мм
+
+
+def test_no_marks_as_before():
+    assert _found([], WALLS) == [("arch", 2750, 1500)]
+
+
+def test_balcony_block():
+    """Дверь и окно в одном разрыве: края у торцов стены и друг у друга."""
+    for kind in ("hole", "door"):
+        got = _found([_mark(kind, 2050, 2700), _mark("window", 2720, 3460)], WALLS)
+        assert got == [("balcony_door", 2360, 720), ("window", 3110, 780)], kind
+
+
+def test_window_mark_fills_gap():
+    assert _found([_mark("window", 2060, 3450)], WALLS) == [("window", 2750, 1500)]
+
+
+def test_leaf_makes_door():
+    """Модель с классом «арка» отличает дверь, старая («hole») нет: тогда арка, как раньше."""
+    assert _found([_mark("door", 2060, 3450)], WALLS) == [("door", 2750, 1500)]
+    assert _found([_mark("hole", 2060, 3450)], WALLS) == [("arch", 2750, 1500)]
+    assert _found([_mark("arch", 2060, 3450)], WALLS) == [("arch", 2750, 1500)]
+
+
+def test_stray_marks_ignored():
+    """Пятно на стене, вдали от торцов, сбоку от полосы стены и слишком узкое."""
+    stray = [
+        _mark("window", 500, 1500),
+        _mark("window", 7000, 8000),
+        _mark("window", 2060, 3450, (600, 1000)),
+        _mark("door", 2050, 2300),
+        _mark("window", 2050, 2700),  # до второго торца 800 мм, двери рядом нет
+    ]
+    assert _found(stray, WALLS) == [("arch", 2750, 1500)]
+
+
+def test_no_window_in_thin_partition():
+    thin = [WallCand((a, 0), (b, 0), 90, "fill", 0.9) for a, b in ((0, 2000), (3500, 6000))]
+    got = _found([_mark("window", 2060, 3450, (-45, 45))], thin)
+    assert got == [("arch", 2750, 1500)]
