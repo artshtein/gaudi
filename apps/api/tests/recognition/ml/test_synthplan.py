@@ -3,7 +3,7 @@
 from app.domain.apartment.model import ApartmentModel
 from app.domain.apartment.validate import validate
 from app.recognition.dataset import DATASET
-from app.recognition.ml.synthplan import random_plan
+from app.recognition.ml.synthplan import GLAZED_MIN, random_plan
 
 SEEDS = range(200)
 
@@ -142,3 +142,28 @@ def test_fixed_apart_from_oblique_and_each_other():
                         w.thickness / 2
                     )
                     assert a.intersection(body).area == 0, s
+
+
+def test_balcony_block_and_arches():
+    """Круг 3: балконная дверь стоит вплотную к окну блока, бывает сплошное остекление
+    лоджии, часть внутренних проёмов арки. Раньше блока в синтетике не было, и модель не
+    видела его окно (raster-01)."""
+    plans = [random_plan(s) for s in SEEDS]
+    blocks = wide = arches = balcony = 0
+    for m in plans:
+        for d in m.openings:
+            arches += d.type == "arch"
+            if d.type != "balcony_door":
+                continue
+            balcony += 1
+            wide += d.width > GLAZED_MIN
+            blocks += any(
+                w.type == "window"
+                and w.wall_id == d.wall_id
+                and (w.offset == d.offset + d.width or w.offset + w.width == d.offset)
+                for w in m.openings
+            )
+    assert balcony >= 30
+    assert blocks >= 0.3 * balcony
+    assert 0.05 * balcony <= wide <= 0.5 * balcony
+    assert arches >= 50

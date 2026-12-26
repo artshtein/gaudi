@@ -39,10 +39,10 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
 from app.domain.apartment.model import ApartmentModel, Opening, Wall
-from app.recognition.ml.synthplan import random_plan, wall_body
+from app.recognition.ml.synthplan import GLAZED_MIN, random_plan, wall_body
 
-CLASSES = ("bg", "wall", "window", "door")
-BG, WALL, WINDOW, DOOR = range(4)
+CLASSES = ("bg", "wall", "window", "door", "arch")  # дверь с полотном, арка без него
+BG, WALL, WINDOW, DOOR, ARCH = range(5)
 WALL_STYLES = ("fill", "grey", "pale", "hatch", "cross", "outline")
 FONTS = Path(__file__).resolve().parents[5] / "packages" / "drawing" / "fonts"
 SS = 2  # рисуем вдвое крупнее и уменьшаем: сглаживание как у рендера PDF
@@ -82,6 +82,9 @@ class Style:
     opening_text: float  # доля проёмов с подписью поверх
     shaft_mark: bool  # шахта белым коробом с чёрным треугольником
     callouts: float  # доля проёмов с выноской в рамке
+    window_niche: bool  # окно в толще стены: рама у улицы, от неё белая ниша до комнаты
+    balcony_lines: bool  # на балконной двери ещё и линии рамы
+    leaf_ink: int  # яркость полотна двери
     degrade: bool
     rotate_deg: float
     paper: int
@@ -131,6 +134,9 @@ def random_style(rng: np.random.Generator) -> Style:
         opening_text=float(rng.uniform(0.3, 1)) if rng.random() < 0.35 else 0.0,
         shaft_mark=bool(rng.random() < 0.5),
         callouts=float(rng.uniform(0.3, 1)) if rng.random() < 0.3 else 0.0,
+        window_niche=bool(rng.random() < 0.3),
+        balcony_lines=bool(rng.random() < 0.35),
+        leaf_ink=int(rng.integers(0, 236)) if rng.random() < 0.5 else 0,
     )
 
 
@@ -171,13 +177,35 @@ def _fixed_poly(f) -> Polygon:
     )
 
 
-def wall_shapes(m: ApartmentModel) -> tuple[Polygon, list[Polygon], list[Polygon]]:
-    """Тело стен без проёмов, окна, двери (мм)."""
+def _glazed(o: Opening) -> bool:
+    """Окно или остекление лоджии во всю ширину: на листе нарисованы одинаково."""
+    return o.type == "window" or (o.type == "balcony_door" and o.width > GLAZED_MIN)
+
+
+def _framed(o: Opening, st: Style) -> bool:
+    """В проёме нарисованы линии рамы."""
+    return _glazed(o) or (o.type == "balcony_door" and st.balcony_lines)
+
+
+def _has_leaf(o: Opening, st: Style) -> bool:
+    return o.type in ("door", "balcony_door") and not _glazed(o) and st.leaf != "none"
+
+
+def opening_class(o: Opening, st: Style) -> int:
+    """Класс по тому, что нарисовано: полотно, рама или пустой проём."""
+    if _has_leaf(o, st):
+        return DOOR
+    return WINDOW if _framed(o, st) else ARCH
+
+
+def wall_shapes(m: ApartmentModel, st: Style) -> tuple[Polygon, dict[int, list[Polygon]]]:
+    """Тело стен без проёмов и проёмы по классам (мм)."""
     walls = {w.id: w for w in m.walls}
     body = wall_body(m)
-    windows = [_opening_poly(walls[o.wall_id], o) for o in m.openings if o.type == "window"]
-    doors = [_opening_poly(walls[o.wall_id], o) for o in m.openings if o.type != "window"]
-    return body.difference(unary_union(windows + doors)), windows, doors
+    holes: dict[int, list[Polygon]] = {WINDOW: [], DOOR: [], ARCH: []}
+    for o in m.openings:
+        holes[opening_class(o, st)].append(_opening_poly(walls[o.wall_id], o))
+    return body.difference(unary_union([p for ps in holes.values() for p in ps])), holes
 
 
 class _Canvas:
@@ -318,14 +346,25 @@ def _openings(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) 
         t0, t1 = o.offset, o.offset + o.width
         for t in (t0, t1):  # откосы: контур стены поперёк
             _seg(d, cv, at(t, -h), at(t, h), st.outline_ink, st.outline_px)
-        if o.type in ("window", "balcony_door") and st.window_frame:
+        if _framed(o, st) and st.window_niche:
+            # рама у одной грани коробкой с тёмным стеклом, дальше белая ниша до другой
+            out = 1 if o.offset % 10 else -1
+            for n0, n1 in ((out * h * 0.75, out * h * 0.2), (out * h * 0.2, -out * h)):
+                quad = [at(t0, n0), at(t1, n0), at(t1, n1), at(t0, n1)]
+                d.polygon(
+                    [cv.px(*q) for q in quad],
+                    outline=st.outline_ink,
+                    width=max(1, round(st.outline_px * SS)),
+                )
+            _seg(d, cv, at(t0, out * h * 0.35), at(t1, out * h * 0.35), 0, st.outline_px * 1.5)
+        elif _framed(o, st) and st.window_frame:
             # блок окна: замкнутая рамка с толстой обводкой и стеклом посередине
             frame = [at(t0, -h / 2), at(t1, -h / 2), at(t1, h / 2), at(t0, h / 2)]
             d.polygon(
                 [cv.px(*q) for q in frame], outline=0, width=max(1, round(st.outline_px * SS))
             )
             _seg(d, cv, at(t0, 0), at(t1, 0), 0)
-        elif o.type in ("window", "balcony_door"):
+        elif _framed(o, st):
             ns = [-h / 3, h / 3] if st.window_lines == 2 else [-h / 2.5, 0.0, h / 2.5]
             if st.window_side:  # рама у одной грани, грани проёма тонкими линиями
                 out = 1 if o.offset % 10 else -1
@@ -361,7 +400,7 @@ def _openings(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) 
                 elif r1 - r0 > 300:
                     for n in (h + 120, h + 220):
                         _seg(d, cv, at(r0, side * n), at(r1, side * n), st.line_ink)
-        if o.type in ("door", "balcony_door") and st.leaf == "ajar":
+        if _has_leaf(o, st) and st.leaf == "ajar":
             side = 1 if rng.random() < 0.5 else -1
             a0 = math.radians(float(rng.uniform(20, 70)))
             ca, sa, r = math.cos(a0), math.sin(a0) * side, o.width
@@ -377,13 +416,13 @@ def _openings(img: Image.Image, cv: _Canvas, m: ApartmentModel, st: Style, rng) 
                 outline=st.line_ink // 2,
                 width=SS,
             )
-        elif o.type in ("door", "balcony_door") and st.leaf == "arc":
+        elif _has_leaf(o, st):
             side = 1 if rng.random() < 0.5 else -1
             hinge_t, free_t = (t0, t1) if rng.random() < 0.5 else (t1, t0)
             r = o.width
             hinge = at(hinge_t, side * h)
             leaf = at(hinge_t, side * (h + r))
-            _seg(d, cv, hinge, leaf, 0, max(1.0, st.outline_px * 0.7))
+            _seg(d, cv, hinge, leaf, st.leaf_ink, max(1.0, st.outline_px * 0.7))
             cx, cy = cv.px(*hinge)
             rp = cv.mm(r)
             a_leaf = math.degrees(math.atan2(cv.px(*leaf)[1] - cy, cv.px(*leaf)[0] - cx))
@@ -835,13 +874,13 @@ def _polys_union(shapes: list[Polygon]):
     return unary_union(shapes) if shapes else Polygon()
 
 
-def _label(cv: _Canvas, body, windows: list[Polygon], doors: list[Polygon]) -> Image.Image:
+def _label(cv: _Canvas, body, openings: dict[int, list[Polygon]]) -> Image.Image:
     """Метка в SS и уменьшение BOX, как у картинки: класс пикселя по большинству площади.
     Сразу в целевом размере PIL заливает пиксель по целой координате, и метка уезжает на
     полпикселя вправо и вниз (ревью задачи 2)."""
     big = Image.new("L", (cv.w * SS, cv.h * SS), BG)
     ld = ImageDraw.Draw(big)
-    for cls, shapes in ((WALL, _polys(body)), (WINDOW, windows), (DOOR, doors)):
+    for cls, shapes in ((WALL, _polys(body)), *openings.items()):
         for p in shapes:
             outer, holes = cv.fill_rings(p)
             for ring in outer:
@@ -915,7 +954,7 @@ def render(
 ) -> tuple[Image.Image, np.ndarray]:
     """Картинка L и метка uint8 той же формы для планировки в заданном стиле."""
     cv = _Canvas(m, st, rng)
-    body, windows, doors = wall_shapes(m)
+    body, holes = wall_shapes(m, st)
     fixed = [_fixed_poly(f) for f in m.fixed if f.type in ("vent_shaft", "column", "riser_sewer")]
     big = Image.new("L", (cv.w * SS, cv.h * SS), 255)
     drawn = body.difference(_quarters(m, st)) if st.quarter_mm else body
@@ -932,7 +971,7 @@ def render(
     if st.seams:
         _seams(big, cv, m, drawn, st)
     if st.fence_thin:
-        fence = _fence(m).difference(_polys_union(windows + doors))
+        fence = _fence(m).difference(_polys_union([p for ps in holes.values() for p in ps]))
         _fill(big, cv, _polys(fence), 255)
         _outline(big, cv, _polys(fence), min(st.line_ink, 150), 1.0)
     if fixed and st.shaft_mark:
@@ -950,7 +989,7 @@ def render(
     if st.sheet:
         _sheet(big, cv, m, st, rng)
     img = big.resize((cv.w, cv.h), Image.Resampling.BOX)
-    label = _label(cv, body, windows, doors)
+    label = _label(cv, body, holes)
     if st.degrade:
         img, label = _degrade(img, label, st, rng)
     return img, np.asarray(label, dtype=np.uint8).copy()

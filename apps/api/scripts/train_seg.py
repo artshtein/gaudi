@@ -63,7 +63,9 @@ def block(cin: int, cout: int) -> nn.Sequential:
 class UNet(nn.Module):
     """U-Net: 4 уровня 16-32-64-128 и дно 256, вход кратен 32 по каждой стороне."""
 
-    def __init__(self, widths: tuple[int, ...] = (16, 32, 64, 128), classes: int = 4) -> None:
+    def __init__(
+        self, widths: tuple[int, ...] = (16, 32, 64, 128), classes: int = len(CLASSES)
+    ) -> None:
         super().__init__()
         self.down = nn.ModuleList()
         cin = 1
@@ -403,6 +405,17 @@ def class_weights(n: int = 200) -> torch.Tensor:
     return torch.tensor(w / w[0], dtype=torch.float32)
 
 
+def load_init(model: nn.Module, weights: dict[str, torch.Tensor]) -> None:
+    """Веса прошлого круга. Новых классов в его выходном слое нет: арка (круг 3) начинает с
+    весов двери, раньше это был один класс."""
+    for name in ("head.weight", "head.bias"):
+        old, new = weights[name], model.state_dict()[name]
+        extra = len(new) - len(old)
+        if extra > 0:
+            weights = {**weights, name: torch.cat([old, old[-1:].repeat_interleave(extra, 0)])}
+    model.load_state_dict(weights)
+
+
 def export(model: nn.Module, out: Path) -> None:
     model = model.cpu().eval()
     x = torch.ones(1, 1, TILE, TILE)
@@ -467,7 +480,7 @@ def main() -> None:
     plan = {k: getattr(args, k) for k in ("sheets", "per_epoch", "batch", "workers", "lr")}
     start, state, init_sha = 0, None, None
     if args.init and not (args.resume and ckpt.exists()):
-        model.load_state_dict(torch.load(args.init, map_location=device)["model"])
+        load_init(model, torch.load(args.init, map_location=device)["model"])
         init_sha = hashlib.sha256(args.init.read_bytes()).hexdigest()[:16]
     if args.resume and ckpt.exists():
         state = torch.load(ckpt, map_location=device)

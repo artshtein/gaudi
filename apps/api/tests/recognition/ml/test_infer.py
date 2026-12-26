@@ -12,6 +12,7 @@ from PIL import Image
 from app.core.config import get_settings
 from app.recognition import raster
 from app.recognition.ml import infer
+from app.recognition.ml.render import CLASSES
 from app.recognition.pipeline import recognize_image
 from tests.recognition.test_raster import MM_PER_PX, _blob_photo, _hatched_plan
 
@@ -59,7 +60,8 @@ def test_small_and_long_images(size):
     img = Image.new("L", size, 255)
     p = infer.seg_probs(img)
     assert p is not None
-    assert p.shape == (infer.CLASS_COUNT, size[1], size[0])
+    assert p.shape[1:] == (size[1], size[0])
+    assert p.shape[0] in (4, len(CLASSES))  # до круга 3 «арка» была частью двери
     assert p.dtype == np.float32
     assert np.allclose(p.sum(0), 1, atol=1e-4)
     assert (p[1] > raster.SEG_WALL_P).mean() < 0.01  # чистый лист без стен
@@ -102,7 +104,7 @@ def test_inference_time():
 
 def test_small_blobs_dropped(model_on, monkeypatch):
     """Пятно меньше SEG_MIN_MM2 (подпись, значок) не попадает в маску стен."""
-    p = np.zeros((infer.CLASS_COUNT, 400, 400), np.float32)
+    p = np.zeros((4, 400, 400), np.float32)
     p[0] = 1
     p[:, 50:350, 50:80] = [[[0]], [[1]], [[0]], [[0]]]  # стена 3000×300 мм при 10 мм/px
     p[:, 200:240, 200:240] = [[[0]], [[1]], [[0]], [[0]]]  # пятно 400×400 мм
@@ -112,7 +114,7 @@ def test_small_blobs_dropped(model_on, monkeypatch):
 
 
 def _probs(shape, walls=(), windows=()):
-    p = np.zeros((infer.CLASS_COUNT, *shape), np.float32)
+    p = np.zeros((len(CLASSES), *shape), np.float32)
     p[0] = 1
     for cls, boxes in ((1, walls), (2, windows)):
         for y0, y1, x0, x1 in boxes:

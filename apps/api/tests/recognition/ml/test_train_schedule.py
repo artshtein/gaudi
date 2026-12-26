@@ -165,3 +165,14 @@ def test_walls_reach_tile_edge():
             if (lab == mod.WALL).any():
                 centers.append(np.nonzero(lab)[0].mean())
     assert min(centers) < 40 and max(centers) > mod.TILE - 40
+
+
+def test_init_from_four_classes():
+    """Круг 3 добавил класс «арка»: веса круга 2 подходят, арка начинает с двери."""
+    mod = _module()
+    old = mod.UNet(classes=4).state_dict()
+    model = mod.UNet()
+    mod.load_init(model, old)
+    head = model.head.weight
+    assert len(head) == 5
+    assert torch.equal(head[:4], old["head.weight"]) and torch.equal(head[4], head[3])

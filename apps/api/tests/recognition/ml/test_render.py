@@ -5,17 +5,21 @@ from dataclasses import replace
 import numpy as np
 
 from app.recognition.ml.render import (
+    ARCH,
     BG,
     CLASSES,
+    DOOR,
     WALL,
     WALL_STYLES,
+    WINDOW,
     _Canvas,
     _fixed_poly,
+    _unit,
     random_style,
     render,
     render_sample,
 )
-from app.recognition.ml.synthplan import random_plan
+from app.recognition.ml.synthplan import GLAZED_MIN, random_plan
 
 
 def _clean(seed: int, **kw):
@@ -49,6 +53,9 @@ def _clean(seed: int, **kw):
         opening_text=0.0,
         shaft_mark=False,
         callouts=0.0,
+        window_niche=False,
+        balcony_lines=True,
+        leaf_ink=0,
     )
     base.update(kw)
     return replace(st, **base)
@@ -190,3 +197,44 @@ def test_render_deterministic():
     b, lb = render_sample(3)
     assert a.tobytes() == b.tobytes() and la.tobytes() == lb.tobytes()
     assert set(np.unique(la)) <= set(range(len(CLASSES)))
+
+
+def _classes_at(m, label, cv) -> list[tuple[str, int, int]]:
+    """Тип, ширина и класс метки в середине каждого проёма."""
+    walls = {w.id: w for w in m.walls}
+    out = []
+    for o in m.openings:
+        w = walls[o.wall_id]
+        ux, uy, _ = _unit(w)
+        t = o.offset + o.width / 2
+        x, y = cv.px(w.start.x + ux * t, w.start.y + uy * t, ss=1)
+        out.append((o.type, o.width, int(label[int(y), int(x)])))
+    return out
+
+
+def test_opening_classes():
+    """Проём с полотном «дверь», без полотна «арка», остекление лоджии во всю ширину «окно»:
+    на листе оно нарисовано как окно."""
+    seen = set()
+    plans = {s: random_plan(s) for s in range(200)}
+    glazed = [
+        s
+        for s, m in plans.items()
+        if any(o.type == "balcony_door" and o.width > GLAZED_MIN for o in m.openings)
+    ]
+    for seed in [*range(15), *glazed[:5]]:
+        m = plans[seed]
+        for leaf in ("arc", "none"):
+            st = _clean(seed, leaf=leaf, balcony_lines=False)
+            cv = _Canvas(m, st, np.random.default_rng(seed))
+            _, label = render(m, st, np.random.default_rng(seed))
+            for typ, width, cls in _classes_at(m, label, cv):
+                if typ == "window" or (typ == "balcony_door" and width > GLAZED_MIN):
+                    want = WINDOW
+                elif typ == "arch" or leaf == "none":
+                    want = ARCH
+                else:
+                    want = DOOR
+                assert cls == want, (seed, leaf, typ, width)
+                seen.add((typ, want))
+    assert {("arch", ARCH), ("door", DOOR), ("balcony_door", WINDOW)} <= seen
