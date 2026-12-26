@@ -68,8 +68,12 @@ def test_small_and_long_images(size):
 
 
 def test_tiles_agree_on_seams():
-    """Стык тайлов не даёт ступеньки: сдвиг картинки на полтайла почти не меняет маску."""
-    img = _img(_hatched_plan()).resize((1800, 1400))
+    """Стык тайлов не даёт ступеньки: сдвиг картинки на полтайла почти не меняет маску.
+    Планы в своём масштабе: увеличенная штриховка меряла бы модель, а не стыки."""
+    plan = _img(_hatched_plan())
+    img = Image.new("L", (plan.width * 2, plan.height * 2), 255)
+    for x, y in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        img.paste(plan, (x * plan.width, y * plan.height))
     a = infer.seg_probs(img)[1] > raster.SEG_WALL_P
     shift = infer.TILE // 2
     moved = Image.new("L", (img.width + shift, img.height), 255)
@@ -91,6 +95,16 @@ def test_hatched_room_by_model(model_on):
     r = recognize_image(_hatched_plan(), MM_PER_PX)
     assert r.model is not None
     assert sum(1 for w in r.model.walls if 220 <= w.thickness <= 280) >= 4
+
+
+@pytest.mark.xfail(reason="крупный план с редкой штриховкой: стены рвутся (D-100)", strict=True)
+def test_hatched_room_at_double_scale(model_on):
+    """5 мм/px: ни веса круга 2, ни круга 3 помещений не находят. Начнут, тест об этом скажет."""
+    plan = _img(_hatched_plan())
+    buf = io.BytesIO()
+    plan.resize((plan.width * 2, plan.height * 2)).save(buf, "PNG")
+    r = recognize_image(buf.getvalue(), MM_PER_PX / 2)
+    assert r.model is not None and len(r.model.rooms) == 2
 
 
 @pytest.mark.skipif(bool(os.environ.get("CI")), reason="время меряется только локально")

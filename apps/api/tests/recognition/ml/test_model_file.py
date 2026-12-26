@@ -5,6 +5,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from app.recognition.ml.render import CLASSES
+
 MODEL = Path(__file__).resolve().parents[3] / "app" / "recognition" / "ml" / "walls.onnx"
 
 
@@ -19,4 +21,4 @@ def test_model_contract():
     assert (inp.name, out.name) == ("image", "logits")
     for h, w in ((384, 384), (512, 768)):  # размеры кратны 32, любые
         (logits,) = sess.run(None, {"image": np.ones((1, 1, h, w), np.float32)})
-        assert logits.shape == (1, 4, h, w) and logits.dtype == np.float32
+        assert logits.shape == (1, len(CLASSES), h, w) and logits.dtype == np.float32

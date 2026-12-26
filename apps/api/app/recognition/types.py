@@ -53,6 +53,6 @@ class Prims:
     polys: list[Poly] = field(default_factory=list)
     arcs: list[Arc] = field(default_factory=list)
     texts: list[Text] = field(default_factory=list)
-    marks: list[Mark] = field(default_factory=list)
     page_w: float = 0
     page_h: float = 0
+    marks: list[Mark] = field(default_factory=list)
