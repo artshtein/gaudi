@@ -30,8 +30,14 @@ ROOMS = (2, 7)
 MIN_SIDE = 1500  # сторона помещения не меньше
 GRID_SNAP = 300  # разрез ближе к линии соседнего помещения встаёт на неё
 L_SHARE = 0.3  # доля Г-образных
-BALCONY_SHARE = 0.35
+BALCONY_SHARE = 0.5
 BALCONY_D = (1100, 1600)
+BLOCK_SHARE = 0.6  # доля балконных дверей с окном вплотную (балконный блок)
+GLAZED_SHARE = 0.4  # из остальных: остекление лоджии во всю ширину, на листе как окно
+GLAZED_MIN = 1000  # балконная дверь шире: это остекление, а не полотно
+BLOCK_W = (1300, 2400)
+BLOCK_DOOR_W = (650, 900)
+ARCH_SHARE = 0.25  # доля внутренних проёмов без полотна
 DOOR_W = (700, 900)
 ENTRY_W = (860, 1100)
 WINDOW_W = (600, 2100)
@@ -204,7 +210,7 @@ def _spec(seed: int) -> dict[str, Any]:
             queue.append(j)
             openings.append(
                 {
-                    "type": "door",
+                    "type": "arch" if rng.random() < ARCH_SHARE else "door",
                     "between": [f"r{i + 1}", f"r{j + 1}"],
                     "width": dw,
                     "shift": _shift(rng, sh[1], dw),
@@ -254,7 +260,9 @@ def _spec(seed: int) -> dict[str, Any]:
                 }
             )
             span = r[2] - r[0]
-            bw = _snap(rng.uniform(700, 900), 10)
+            wide = rng.random() < BLOCK_SHARE + (1 - BLOCK_SHARE) * GLAZED_SHARE
+            bw = _width(rng, BLOCK_W, span) if wide else None
+            bw = bw or _snap(rng.uniform(700, 900), 10)
             openings.append(
                 {
                     "type": "balcony_door",
@@ -399,6 +407,37 @@ def _fit_openings(model: ApartmentModel) -> None:
     model.openings = kept
 
 
+def _balcony_blocks(model: ApartmentModel, rng: np.random.Generator) -> None:
+    """Широкий балконный проём режется на дверь и окно вплотную (балконный блок) или
+    остаётся остеклением во всю ширину. Режется после подгонки: отступ JAMB между проёмами
+    развёл бы дверь и окно."""
+    out: list[Opening] = []
+    for o in model.openings:
+        if o.type != "balcony_door" or o.width <= GLAZED_MIN:
+            out.append(o)
+            continue
+        block = BLOCK_SHARE / (BLOCK_SHARE + (1 - BLOCK_SHARE) * GLAZED_SHARE)
+        room = o.width - MIN_W["window"]  # сколько можно отдать двери
+        if room < BLOCK_DOOR_W[0] or rng.random() >= block:
+            out.append(o)
+            continue
+        dw = _snap(rng.uniform(BLOCK_DOOR_W[0], min(BLOCK_DOOR_W[1], room)), 5)
+        ww = o.width - dw
+        first = bool(rng.random() < 0.5)  # дверь у начала стены
+        door = o.model_copy(update={"width": dw, "offset": o.offset + (0 if first else ww)})
+        win = Opening(
+            id=f"{o.id}w",
+            wall_id=o.wall_id,
+            type="window",
+            offset=o.offset + (dw if first else 0),
+            width=ww,
+            height=1500,
+            sill_height=850,
+        )
+        out += [door, win] if first else [win, door]
+    model.openings = out
+
+
 def _thicknesses(model: ApartmentModel, rng: np.random.Generator) -> None:
     ext = _snap(rng.uniform(*EXT_T), 10)
     spine = _snap(rng.uniform(*SPINE_T), 10)
@@ -529,5 +568,6 @@ def random_plan(seed: int) -> ApartmentModel:
     if rng.random() < OBLIQUE_SHARE:
         _oblique(model, rng)
     _fit_openings(model)
+    _balcony_blocks(model, rng)
     _fixed(model, rng)
     return model

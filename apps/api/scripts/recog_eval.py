@@ -2,6 +2,7 @@
 
     uv run python scripts/recog_eval.py            # таблица + строка в eval/history.jsonl
     uv run python scripts/recog_eval.py --check    # только сравнить с последней строкой (CI)
+    uv run python scripts/recog_eval.py --check --jobs 5    # то же быстрее
     uv run python scripts/recog_eval.py --only vector-01 -v
     uv run python scripts/recog_eval.py --model -v     # растр маской модели R3, без записи
 
@@ -18,10 +19,12 @@ meta.yaml: subset (synthetic | vector), page (с 0), scale (знаменател
 
 import argparse
 import json
+import multiprocessing
 import os
 import subprocess
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -180,6 +183,9 @@ def main() -> None:
         action="store_true",
         help="маска стен растра от модели R3 при выключенной настройке; история не пишется",
     )
+    ap.add_argument(
+        "--jobs", type=int, default=1, help="случаев одновременно; колонка ms тогда завышена"
+    )
     a = ap.parse_args()
     if a.model:
         os.environ["RECOGNITION_MODEL"] = "true"
@@ -189,7 +195,12 @@ def main() -> None:
     cases = sorted(p for p in DATASET.iterdir() if (p / "meta.yaml").exists())
     if a.only:
         cases = [c for c in cases if c.name == a.only]
-    rows = [evaluate(c) for c in cases]
+    if a.jobs > 1:
+        ctx = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(a.jobs, mp_context=ctx) as pool:
+            rows = list(pool.map(evaluate, cases))
+    else:
+        rows = [evaluate(c) for c in cases]
     if a.v or a.only:
         for r in rows:
             print(json.dumps(r, ensure_ascii=False))

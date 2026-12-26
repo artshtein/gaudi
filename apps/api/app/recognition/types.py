@@ -38,6 +38,15 @@ class Text:
     angle: int  # 0 горизонтально, 90/270 вертикально
 
 
+@dataclass(frozen=True)
+class Mark:
+    """Пятно проёма от модели сегментации (растр). `kind`: "window", "door" (с полотном),
+    "arch" (без полотна) или "hole": модель до круга 3 дверь и арку не различала."""
+
+    kind: str
+    box: tuple[float, float, float, float]  # x0, y0, x1, y1
+
+
 @dataclass
 class Prims:
     segs: list[Seg] = field(default_factory=list)
@@ -46,3 +55,4 @@ class Prims:
     texts: list[Text] = field(default_factory=list)
     page_w: float = 0
     page_h: float = 0
+    marks: list[Mark] = field(default_factory=list)

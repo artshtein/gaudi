@@ -1,6 +1,6 @@
 """Вывод модели сегментации плана (R3, задача 4, D-076).
 
-`seg_probs` считает вероятности классов (`render.CLASSES`: фон, стена, окно, дверь) для
+`seg_probs` считает вероятности классов (`render.CLASSES`: фон, стена, окно, дверь, арка) для
 каждого пикселя растра тайлами 512 с перекрытием 64. На стыке тайлов веса плавно
 спадают к краю: у края тайла сеть видит меньше контекста. Сессия onnxruntime одна на
 процесс, два потока. Нет файла модели или он не открылся: `None` и одна строка в лог,
@@ -22,7 +22,6 @@ MODEL_PATH = Path(__file__).resolve().parent / "walls.onnx"
 TILE = 512  # кратен 32: у сети 5 уровней
 OVERLAP = 64
 THREADS = 2
-CLASS_COUNT = 4
 
 
 @cache
@@ -54,7 +53,7 @@ def _starts(n: int) -> list[int]:
 
 
 def seg_probs(img: Image.Image) -> np.ndarray | None:
-    """Вероятности классов float32 [4, H, W] той же формы, что картинка, или `None`."""
+    """Вероятности классов float32 [классы, H, W] той же формы, что картинка, или `None`."""
     sess = _session(MODEL_PATH)
     if sess is None:
         return None
@@ -63,7 +62,7 @@ def seg_probs(img: Image.Image) -> np.ndarray | None:
     hh, ww = max(h, TILE), max(w, TILE)
     big = np.ones((hh, ww), np.float32)  # белое поле до размера тайла
     big[:h, :w] = a
-    acc = np.zeros((CLASS_COUNT, hh, ww), np.float32)
+    acc: np.ndarray | None = None  # число классов знает файл модели: 4, с круга 3 пять
     norm = np.zeros((hh, ww), np.float32)
     ys, xs = _starts(hh), _starts(ww)
     wy, wx = _weights(TILE), _weights(TILE)
@@ -71,6 +70,8 @@ def seg_probs(img: Image.Image) -> np.ndarray | None:
         for x0 in xs:
             tile = big[None, None, y0 : y0 + TILE, x0 : x0 + TILE]
             (logits,) = sess.run(None, {"image": tile})
+            if acc is None:
+                acc = np.zeros((len(logits[0]), hh, ww), np.float32)
             z = logits[0] - logits[0].max(0, keepdims=True)
             p = np.exp(z)
             p /= p.sum(0, keepdims=True)
@@ -89,4 +90,5 @@ def seg_probs(img: Image.Image) -> np.ndarray | None:
             acc[:, y0 : y0 + TILE, x0 : x0 + TILE] += p * k
             norm[y0 : y0 + TILE, x0 : x0 + TILE] += k
         check()
+    assert acc is not None  # тайл всегда хотя бы один
     return acc[:, :h, :w] / norm[:h, :w]
