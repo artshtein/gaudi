@@ -39,11 +39,10 @@ def test_window_mark_fills_gap():
     assert _found([_mark("window", 2060, 3450)], WALLS) == [("window", 2750, 1500)]
 
 
-def test_leaf_makes_door():
-    """Модель с классом «арка» отличает дверь, старая («hole») нет: тогда арка, как раньше."""
-    assert _found([_mark("door", 2060, 3450)], WALLS) == [("door", 2750, 1500)]
-    assert _found([_mark("hole", 2060, 3450)], WALLS) == [("arch", 2750, 1500)]
-    assert _found([_mark("arch", 2060, 3450)], WALLS) == [("arch", 2750, 1500)]
+def test_lone_door_mark_keeps_gap_kind():
+    """Дверь от проёма без полотна модель путает: тип решает дуга, без неё это арка."""
+    for kind in ("door", "hole", "arch"):
+        assert _found([_mark(kind, 2060, 3450)], WALLS) == [("arch", 2750, 1500)], kind
 
 
 def test_stray_marks_ignored():
@@ -64,9 +63,13 @@ def test_no_window_in_thin_partition():
     assert got == [("arch", 2750, 1500)]
 
 
-def test_door_past_the_corner_ignored():
-    """Пятно двери за концом стены не удлиняет дом; у поперечной стены это проём."""
-    assert _found([_mark("door", 6050, 6800)], WALLS) == [("arch", 2750, 1500)]
+def test_marks_past_the_corner_ignored():
+    """Пятна за концом стены не удлиняют дом, даже если рядом лежат «дверь» и «арка»."""
+    past = [_mark("door", 6050, 6800), _mark("arch", 6820, 7400), _mark("window", 6050, 6800)]
+    for marks in (past[:1], past[:2], past[2:]):
+        assert _found(marks, WALLS) == [("arch", 2750, 1500)]
+
+
+def test_window_up_to_cross_wall():
     cross = WallCand((7000, -2000), (7000, 2000), 200, "fill", 0.9)
-    got = _found([_mark("door", 6050, 6800)], [*WALLS, cross])
-    assert ("door", 6450, 900) in got
+    assert ("window", 6450, 900) in _found([_mark("window", 6050, 6800)], [*WALLS, cross])

@@ -468,7 +468,7 @@ def _marked(
     """Проём по пятну модели: линия стены, в полосе которой пятно лежит, и свободный
     промежуток вокруг его середины. Оба края должны на что-то опираться не дальше
     MARK_SNAP: торец куска, соседний проём, грань поперечной стены или вплотную пятно
-    другого вида (`marks`, вторая половина балконного блока). С опорой на одну сторону
+    второй половины балконного блока (`marks`: окно к двери, дверь к окну). С опорой на одну сторону
     дверью становилось пятно за углом дома, и стена удлинялась на 800 мм (raster-09)."""
     x0, y0, x1, y1 = (v * k for v in mark.box)
     best: tuple[tuple[int, float], _Line, float, float] | None = None
@@ -495,7 +495,7 @@ def _marked(
             edge = hi if snapped[0] else lo
             along = 0 if line.hor else 1
             if not any(
-                h.kind != mark.kind
+                (h.kind == "window") != (mark.kind == "window")
                 and min(abs(h.box[i] * k - edge) for i in (along, along + 2)) <= BLOCK_GAP
                 and h.box[1 - along] * k < line.axis < h.box[3 - along] * k
                 for h in marks
@@ -582,9 +582,8 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
             glassed[id(line)].append((lo, hi))
         elif _beside((lo, hi), glassed[id(line)]):
             add("balcony_door", line, lo, hi, "", MARK_CONF)
-        elif mark.kind == "door":
-            add("door", line, lo, hi, "", MARK_CONF)
-        # арку и проём неизвестного вида ставит разбор разрывов ниже: у него края точнее
+        # остальные разрывы разбираются ниже: края там точнее, а дверь от проёма без
+        # полотна модель на настоящих чертежах не отличает (D-100), решает дуга
     for i, (o, line) in enumerate(zip(out, owners, strict=True)):
         t = o.center[0] if line.hor else o.center[1]
         if o.type == "door" and _beside((t - o.width / 2, t + o.width / 2), glassed[id(line)]):
