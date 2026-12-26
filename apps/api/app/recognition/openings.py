@@ -463,13 +463,13 @@ def _marked(
     lines: list[_Line],
     taken: dict[int, list[tuple[float, float]]],
     k: float,
-    holes: list[Mark],
+    marks: list[Mark],
 ) -> tuple[_Line, float, float] | None:
     """Проём по пятну модели: линия стены, в полосе которой пятно лежит, и свободный
-    промежуток вокруг его середины. Хотя бы с одной стороны промежуток упирается в торец
-    куска или соседний проём не дальше MARK_SNAP, иначе это пятно на пустом месте. Окну
-    нужны обе: торец, проём или пятно двери вплотную (`holes`, дверь блока ещё не найдена).
-    С одной стороны окном оказывалась бледная боковая стена балкона (raster-01, raster-10)."""
+    промежуток вокруг его середины. Оба края должны на что-то опираться не дальше
+    MARK_SNAP: торец куска, соседний проём, грань поперечной стены или вплотную пятно
+    другого вида (`marks`, вторая половина балконного блока). С опорой на одну сторону
+    дверью становилось пятно за углом дома, и стена удлинялась на 800 мм (raster-09)."""
     x0, y0, x1, y1 = (v * k for v in mark.box)
     best: tuple[tuple[int, float], _Line, float, float] | None = None
     for line in lines:
@@ -484,19 +484,21 @@ def _marked(
         busy = [(a, b) for a, b, _ in line.pieces] + taken[id(line)]
         if any(a < mid < b for a, b in busy):
             continue
-        left = max((b for _, b in busy if b <= mid), default=-math.inf)
-        right = min((a for a, _ in busy if a >= mid), default=math.inf)
-        snapped = (lo - left <= MARK_SNAP, right - hi <= MARK_SNAP)
+        # у угла второй откос проёма это грань поперечной стены
+        faces = _faces(line, lines)
+        left = max((e for e in [b for _, b in busy] + faces if e <= mid), default=-math.inf)
+        right = min((e for e in [a for a, _ in busy] + faces if e >= mid), default=math.inf)
+        snapped = [lo - left <= MARK_SNAP, right - hi <= MARK_SNAP]
         if not any(snapped):
             continue
-        if mark.kind == "window" and not all(snapped):
+        if not all(snapped):
             edge = hi if snapped[0] else lo
+            along = 0 if line.hor else 1
             if not any(
-                abs((h.box[i] * k) - edge) <= BLOCK_GAP
+                h.kind != mark.kind
+                and min(abs(h.box[i] * k - edge) for i in (along, along + 2)) <= BLOCK_GAP
                 and h.box[1 - along] * k < line.axis < h.box[3 - along] * k
-                for h in holes
-                for along in [0 if line.hor else 1]
-                for i in (along, along + 2)
+                for h in marks
             ):
                 continue
         lo, hi = left if snapped[0] else lo, right if snapped[1] else hi
@@ -570,9 +572,8 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
         if o.type == "window":
             t = o.center[0] if line.hor else o.center[1]
             glassed[id(line)].append((t - o.width / 2, t + o.width / 2))
-    holes = [m for m in prims.marks if m.kind != "window"]
     for mark in sorted(prims.marks, key=lambda m: m.kind != "window"):  # дверь блока к окну
-        hit = _marked(mark, lines, taken, k, holes)
+        hit = _marked(mark, lines, taken, k, prims.marks)
         if hit is None or filled(*hit):
             continue
         line, lo, hi = hit

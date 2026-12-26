@@ -62,3 +62,11 @@ def test_no_window_in_thin_partition():
     thin = [WallCand((a, 0), (b, 0), 90, "fill", 0.9) for a, b in ((0, 2000), (3500, 6000))]
     got = _found([_mark("window", 2060, 3450, (-45, 45))], thin)
     assert got == [("arch", 2750, 1500)]
+
+
+def test_door_past_the_corner_ignored():
+    """Пятно двери за концом стены не удлиняет дом; у поперечной стены это проём."""
+    assert _found([_mark("door", 6050, 6800)], WALLS) == [("arch", 2750, 1500)]
+    cross = WallCand((7000, -2000), (7000, 2000), 200, "fill", 0.9)
+    got = _found([_mark("door", 6050, 6800)], [*WALLS, cross])
+    assert ("door", 6450, 900) in got
