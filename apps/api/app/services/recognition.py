@@ -15,7 +15,7 @@ import logging
 import time
 import uuid
 
-from PIL import Image
+from PIL import Image, ImageOps
 from redis import Redis
 from redis.exceptions import RedisError
 from rq import Queue
@@ -34,6 +34,7 @@ from app.recognition.photo import CODES as PHOTO_CODES
 from app.recognition.photo import photo_issues
 from app.recognition.pipeline import OnStep, Result, recognize_image, recognize_pdf
 from app.recognition.raster import rotate
+from app.recognition.rectify import rectify
 from app.services.projects import latest_apartment, latest_source
 
 log = logging.getLogger(__name__)
@@ -148,6 +149,9 @@ def run(job_id: str) -> None:
             job.issues = result.issues
             job.timings = result.timings
             job.duration_ms = int((time.monotonic() - t0) * 1000)
+            src = db.get(PlanSource, job.plan_source_id)
+            if src and underlay:  # выпрямленную: инженер и ручная обводка работают по ней же
+                src.underlay_key = underlay
             if result.model is not None:
                 if underlay and result.underlay_frame:
                     width, x, y = result.underlay_frame
@@ -234,9 +238,14 @@ def _recognize(
     if underlay is None:
         raise RuntimeError("нет подложки для растра")
     data = storage.get_bytes(underlay)
-    result = recognize_image(data, on_step=on_step)
+    issues: list[dict] = []
     if photo:
-        result.issues = [*_photo_issues(data), *result.issues]
+        if flat := _flat(data):
+            data, underlay = flat, f"{underlay.removesuffix('.png')}-flat.png"
+            storage.put_bytes(underlay, data, "image/png")
+        issues = _photo_issues(data)
+    result = recognize_image(data, on_step=on_step)
+    result.issues = [*issues, *result.issues]
     if result.model is None or not result.deskew_deg:
         return result, underlay
     img = rotate(Image.open(io.BytesIO(data)).convert("RGB"), result.deskew_deg)
@@ -245,6 +254,20 @@ def _recognize(
     turned = f"{underlay.removesuffix('.png')}-deskew.png"
     storage.put_bytes(turned, buf.getvalue(), "image/png")
     return result, turned
+
+
+def _flat(data: bytes) -> bytes | None:
+    """Снимок под углом, приведённый к виду сверху; None, если выравнивать нечего."""
+    try:
+        img = rectify(ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB"))
+    except Exception:  # распознаём снимок как есть
+        log.warning("rectify failed", exc_info=True)
+        return None
+    if img is None:
+        return None
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
 
 
 def _photo_issues(data: bytes) -> list[dict]:

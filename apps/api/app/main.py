@@ -110,6 +110,16 @@ def create_app() -> FastAPI:
             )
         return await call_next(request)
 
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        """Прокси Next.js заголовки из next.config.ts к ответам API не добавляет, а здесь
+        отдаются файлы клиентов: браузер не должен угадывать их тип."""
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
+        return response
+
     # добавлен последним из своих, поэтому видит и отказы проверок выше
     app.middleware("http")(logs.log_request)
 

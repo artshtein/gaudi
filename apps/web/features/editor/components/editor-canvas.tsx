@@ -22,21 +22,22 @@ import {
   type Model,
   type Pt,
 } from "../geometry"
+import { middle, pinchView, zoomView, type View } from "../geometry/view"
 import { splitRoom } from "../geometry/zones"
 import { useEditor } from "../model/store"
 import { drawingTheme as T } from "../theme"
 import { DrawHint, EMPTY, WallEntry, parseTyped, type Typed } from "./draw-panel"
 import { PlanLayers } from "./plan-svg"
 
-type VB = { x: number; y: number; w: number; h: number }
 type Drag =
-  | { type: "pan"; start: Pt; vb: VB }
+  | { type: "pan"; start: Pt; vb: View }
+  | { type: "pinch"; ids: [number, number]; from: [Pt, Pt]; anchor: Pt; vb: View }
   | { type: "node"; from: Pt; before: Model; moved: boolean }
   | { type: "fixed"; id: string; offset: Pt; before: Model; moved: boolean }
   | { type: "opening"; id: string; grab: number; before: Model; moved: boolean }
   | null
 
-export function fitView(m: Model, aspect: number): VB {
+export function fitView(m: Model, aspect: number): View {
   const b = bounds(m)
   const pad = 1200
   let w = b.w + pad * 2
@@ -65,9 +66,15 @@ export function EditorCanvas({
   const tool = useEditor((s) => s.tool)
   const drawFrom = useEditor((s) => s.drawFrom)
   const issues = useEditor((s) => s.issues)
-  const [vb, setVb] = useState<VB | null>(null)
+  const [vb, setVb] = useState<View | null>(null)
   const [hover, setHover] = useState<Pt | null>(null)
   const drag = useRef<Drag>(null)
+  const fingers = useRef(new Map<number, Pt>())
+  // что было до касания первым пальцем: если за ним пришёл второй, это жест, а не правка
+  const beforeTouch = useRef<Pick<
+    ReturnType<typeof useEditor.getState>,
+    "past" | "drawFrom" | "selection"
+  > | null>(null)
   // длина и угол с клавиатуры; aimAngle: куда последний раз вёл курсор, после Enter не меняется,
   // чтобы следующая стена продолжала направление
   const [typed, setTyped] = useState<Typed>(EMPTY)
@@ -112,11 +119,25 @@ export function EditorCanvas({
 
   const zoom = (k: number, anchor?: Pt) => {
     if (!vb) return
-    const p = anchor ?? { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 }
-    const w = Math.min(Math.max(vb.w * k, 1500), 60000)
-    const kk = w / vb.w
-    setVb({ x: p.x - (p.x - vb.x) * kk, y: p.y - (p.y - vb.y) * kk, w, h: vb.h * kk })
+    setVb(zoomView(vb, k, anchor ?? { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 }))
   }
+
+  // React вешает wheel пассивно, и страница прокручивалась вместе с масштабом плана
+  const onWheel = useRef<(e: WheelEvent) => void>(() => {})
+  useEffect(() => {
+    onWheel.current = (e) => {
+      e.preventDefault()
+      zoom(Math.exp(e.deltaY * 0.0015), toWorld(e))
+    }
+  })
+  const ready = Boolean(model)
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const f = (e: WheelEvent) => onWheel.current(e)
+    svg.addEventListener("wheel", f, { passive: false })
+    return () => svg.removeEventListener("wheel", f)
+  }, [ready])
 
   const { apply, preview, commitDrag, select, setDrawFrom, setTool } = useEditor.getState()
 
@@ -153,9 +174,38 @@ export function EditorCanvas({
     toast.success("Помещение разделили. Укажите тип новой зоны")
   }
 
+  /** Второй палец: отменяет то, что успел сделать первый, и начинает жест. */
+  const startPinch = () => {
+    const d = drag.current
+    if (d && d.type !== "pan" && d.type !== "pinch" && d.moved) preview(d.before)
+    const was = beforeTouch.current
+    if (was) {
+      if (useEditor.getState().past !== was.past) useEditor.getState().undo()
+      setDrawFrom(was.drawFrom)
+      select(was.selection)
+    }
+    setHover(null)
+    const [[i, a], [j, b]] = [...fingers.current]
+    const m = middle([a, b])
+    drag.current = {
+      type: "pinch",
+      ids: [i, j],
+      from: [a, b],
+      anchor: toWorld({ clientX: m.x, clientY: m.y }),
+      vb: vb!,
+    }
+  }
+
   const onPointerDown = (e: React.PointerEvent) => {
     if (!model || !vb || e.button === 2) return
     ;(e.target as Element).setPointerCapture?.(e.pointerId)
+    if (e.pointerType === "touch") {
+      fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (fingers.current.size === 2) return startPinch()
+      if (fingers.current.size > 2) return
+      const { past, drawFrom, selection } = useEditor.getState()
+      beforeTouch.current = { past, drawFrom, selection }
+    }
     const p = toWorld(e)
     const el = (e.target as Element).closest("[data-kind]")
     const kind = el?.getAttribute("data-kind")
@@ -260,6 +310,16 @@ export function EditorCanvas({
 
   const onPointerMove = (e: React.PointerEvent) => {
     if (!model) return
+    if (fingers.current.has(e.pointerId))
+      fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const g = drag.current
+    if (g?.type === "pinch") {
+      const [a, b] = g.ids.map((id) => fingers.current.get(id))
+      if (a && b) setVb(pinchView(g.vb, g.from, [a, b], g.anchor, svgRef.current!.clientWidth))
+      return
+    }
+    // после жеста один палец ещё на экране: он уже ничего не рисует и не двигает
+    if (e.pointerType === "touch" && !g && tool === "select") return
     const p = toWorld(e)
     if (tool === "wall" || tool === "zone") {
       const q = snap(model, p)
@@ -299,10 +359,11 @@ export function EditorCanvas({
     }
   }
 
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
+    fingers.current.delete(e.pointerId)
     const d = drag.current
     drag.current = null
-    if (d && d.type !== "pan" && d.moved) commitDrag(d.before)
+    if (d && d.type !== "pan" && d.type !== "pinch" && d.moved) commitDrag(d.before)
   }
 
   if (!model) return null
@@ -329,10 +390,10 @@ export function EditorCanvas({
       viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
       className="h-full w-full touch-none select-none bg-white"
       style={{ cursor: tool === "select" ? "default" : "crosshair" }}
-      onWheel={(e) => zoom(Math.exp(e.deltaY * 0.0015), toWorld(e))}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
       onPointerLeave={() => setHover(null)}
       onContextMenu={(e) => {
         e.preventDefault()

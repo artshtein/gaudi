@@ -46,3 +46,12 @@ def test_setup_twice_keeps_one_handler():
         h for h in logging.getLogger("app").handlers if isinstance(h.formatter, logs.JsonFormatter)
     ]
     assert len(own) == 1
+
+
+def test_security_headers_even_on_refusal(client):
+    ok = client.get(f"{API}/health")
+    refused = client.post(f"{API}/projects", json={}, headers={"x-gaudi-csrf": "0"})
+    assert refused.status_code == 403
+    for r in (ok, refused):
+        assert r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["x-frame-options"] == "SAMEORIGIN"
