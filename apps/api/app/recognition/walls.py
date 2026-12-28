@@ -385,7 +385,17 @@ GLAZING_MIN = 1000  # и такой длины
 JAMB_REACH = 300  # крайняя рама остекления от поперечной стены не дальше
 
 
-def _glazing(prims: Prims, k: float, walls: list[WallCand]) -> list[WallCand]:
+def slanted_glazing(
+    prims: Prims, scale: Scale, walls: list[WallCand], slanted: list[WallCand]
+) -> list[WallCand]:
+    """Остекление, которое одним концом упирается в косую стену (балкон raster-04, D-109).
+    Косые стены находятся позже осевых, поэтому это второй проход."""
+    return _glazing(prims, scale.mm_per_pt, walls, slanted) if slanted else []
+
+
+def _glazing(
+    prims: Prims, k: float, walls: list[WallCand], slanted: Sequence[WallCand] = ()
+) -> list[WallCand]:
     """Остекление балкона рисуют полосой без заливки: две грани, внутри стекло и рамы
     (vector-04: грани y 1993 и 2093, стекло 2043, три створки). Полоса между двумя
     поперечными стенами, не покрытая стеной, продолжающая наружную стену вровень по
@@ -416,7 +426,7 @@ def _glazing(prims: Prims, k: float, walls: list[WallCand]) -> list[WallCand]:
                 lo, hi = max(a0, b0), min(a1, b1)
                 if t < GLAZING_T[0] or hi - lo < GLAZING_MIN:
                     continue
-                band = _glazing_band(is_hor, (y0 + y1) / 2, t, lo, hi, short, walls)
+                band = _glazing_band(is_hor, (y0 + y1) / 2, t, lo, hi, short, walls, slanted)
                 if band and not any(_same(band[0], o) for o in out):
                     out += band
     return out
@@ -444,6 +454,7 @@ def _glazing_band(
     hi: float,
     segs: list[tuple[bool, Pt, Pt]],
     walls: list[WallCand],
+    slanted: Sequence[WallCand] = (),
 ) -> list[WallCand]:
     def along(p: Pt) -> float:
         return p[0] if hor else p[1]
@@ -477,6 +488,21 @@ def _glazing_band(
                 and s0 - reach <= axis <= s1 + reach
             ):
                 return c
+        return None
+
+    def slant_at(x: float) -> tuple[float, float] | None:
+        """Где полосу пересекают ось косой стены и её ближняя грань, если грань у конца
+        полосы. Крайнюю раму на растре съедает маска стены, отсюда допуск JAMB_REACH."""
+        for w in slanted:
+            (p0, q0), (p1, q1) = (along(w.a), across(w.a)), (along(w.b), across(w.b))
+            if abs(q1 - q0) <= abs(p1 - p0):
+                continue  # идёт вдоль полосы, а не поперёк
+            if not min(q0, q1) - t - TOUCH_MM <= axis <= max(q0, q1) + t + TOUCH_MM:
+                continue
+            c = p0 + (p1 - p0) * (axis - q0) / (q1 - q0)
+            half = w.thickness / 2 * math.dist(w.a, w.b) / abs(q1 - q0)
+            if abs(c - x) <= half + JAMB_REACH / 2:
+                return c, c - math.copysign(half, c - (lo + hi) / 2)
         return None
 
     def covered() -> bool:
@@ -525,6 +551,15 @@ def _glazing_band(
         return not all(hit)
 
     x_lo, x_hi = cross_at(lo), cross_at(hi)
+    s_lo = slant_at(lo) if x_lo is None else None
+    s_hi = slant_at(hi) if x_hi is None else None
+    if slanted and s_lo is None and s_hi is None:
+        return []  # без косой стены полоса уже разобрана первым проходом
+    start, end = lo, hi  # откос у косой стены доходит до её оси
+    if s_lo is not None:
+        x_lo = start = s_lo[0]
+    if s_hi is not None:
+        x_hi = end = s_hi[0]
     if x_lo is None or x_hi is None or covered() or not flush() or not open_side():
         return []
     # крайние рамы: поперечные линии во всю толщину полосы ближе JAMB_REACH к концам
@@ -538,6 +573,11 @@ def _glazing_band(
     )
     left = min((j for j in jambs if lo + SAME_GAP < j <= lo + JAMB_REACH), default=None)
     right = max((j for j in jambs if hi - JAMB_REACH <= j < hi - SAME_GAP), default=None)
+    # раму у косой стены съела маска: она такая же, как на другом конце, от грани стены
+    if left is None and right is not None and s_lo is not None:
+        left = s_lo[1] + (hi - right)
+    if right is None and left is not None and s_hi is not None:
+        right = s_hi[1] - (left - lo)
     if left is None or right is None or right - left < GLAZING_MIN / 2:
         return []
 
@@ -546,7 +586,7 @@ def _glazing_band(
         b = (round(q), round(axis)) if hor else (round(axis), round(q))
         return WallCand(a, b, round(t), "fill", 0.8, "glazing")
 
-    return [cand(lo, left), cand(right, hi)]
+    return [cand(start, left), cand(right, end)]
 
 
 def _covered(c: WallCand, others: list[WallCand]) -> bool:

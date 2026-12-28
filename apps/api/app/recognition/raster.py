@@ -39,6 +39,18 @@ SEG_CLUSTER_MM = 100  # клетка, на которой ищется скоп�
 FLAT_PX, FLAT_TONE = 5, 12
 FLAT_LIGHT = 230  # светлее уже бумага
 FLAT_SHARE = 0.5  # доля пятна заливки, которую модель признала стеной
+# редкая штриховка перегородки: модель рвёт такую стену или бросает на полпути (D-109)
+STROKE_PX = 9  # штрих под 45° не короче, px
+STROKE_MAX_W = 5  # и тоньше: толще уже заливка
+BAND_MAX_MM = 250  # толще не перегородка: поле у размерной линии, пол, шахта
+BAND_TOL_PX = 3  # край полосы и край стены совпадают с такой точностью
+BAND_SEEN = 0.25  # модель закрасила такую долю ячейки: вся ячейка стена
+BAND_CUT_MAX = 1.3  # пусто в габарите полосы: два среза по половине квадрата толщины
+BAND_STROKE = 0.8  # штрих режет ячейку не меньше чем на такую долю толщины
+EIGHT = np.ones((3, 3), bool)  # соседство по диагонали
+BAND_SPARSE = 0.5  # толщина ячейки от короткой стороны её габарита
+BAND_MIN_MM2 = 10_000  # добавленный кусок мельче 100×100 мм не нужен
+BAND_ROUNDS = 12  # стена продолжается не больше чем на столько ячеек
 SKEW_MAX_DEG = 3.0  # наклон скана ищется в этих пределах
 SKEW_MIN_DEG = 0.2  # меньше не поворачиваем: шум поиска
 SKEW_SIDE_PX = 1200  # поиск наклона на уменьшенной копии
@@ -190,6 +202,7 @@ def wall_mask(
     if probs is not None:
         m = _fill_flat(img, probs[1] > SEG_WALL_P)
         if mm_per_px:
+            m = _fill_hatched(img, m, mm_per_px)
             m &= _plan_area(m, probs[0] < 0.5, mm_per_px)
         return m | ndi.binary_closing(m, structure=np.ones((3, 3), bool), iterations=MASK_JOIN_PX)
     return classic_wall_mask(img, mm_per_px)
@@ -210,6 +223,122 @@ def _fill_flat(img: Image.Image, wall: np.ndarray) -> np.ndarray:
     core = (share > FLAT_SHARE)[lab]
     # окно фильтра съедает края пятна, возвращаем их
     return wall | ndi.binary_dilation(core, np.ones((FLAT_PX, FLAT_PX), bool)) & (a < FLAT_LIGHT)
+
+
+def _strokes(bar: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Штрихи под 45° в каждую сторону: тонкие косые линии, без заливок."""
+    down = np.eye(STROKE_PX, dtype=bool)
+    solid = ndi.binary_opening(bar, np.ones((STROKE_MAX_W, STROKE_MAX_W), bool))
+    thin = ~ndi.binary_dilation(solid, iterations=2)
+    return ndi.binary_opening(bar, down) & thin, ndi.binary_opening(bar, down[::-1]) & thin
+
+
+def _in_line(m: np.ndarray, wall: np.ndarray, box_: tuple[slice, slice]) -> bool:
+    """Ячейка продолжает стену: это полоса вдоль осей, и у её конца стена `wall` идёт по той
+    же оси той же толщины. Поле между стеной и размерной линией лежит сбоку от стены."""
+    sy, sx = box_
+    if m.shape[1] > m.shape[0]:  # полоса лежит: кладём её вертикально
+        m, wall, sy, sx = m.T, wall.T, sx, sy
+    s = m.shape[1]
+    if m.size - m.sum() > BAND_CUT_MAX * s * s:
+        return False
+    y0, y1 = max(0, sy.start - s - BAND_TOL_PX), sy.stop + s + BAND_TOL_PX
+    x0 = max(0, sx.start - 3 * BAND_TOL_PX)
+    w = wall[y0:y1, x0 : sx.stop + 3 * BAND_TOL_PX]
+    lo, hi = sx.start - x0, sx.stop - x0
+    inner = w[:, lo + BAND_TOL_PX : max(hi - BAND_TOL_PX, lo + BAND_TOL_PX + 1)].all(1)
+    outer = np.concatenate([w[:, : max(lo - BAND_TOL_PX, 0)], w[:, hi + BAND_TOL_PX :]], 1)
+    return bool((inner & ~outer.any(1)).sum() >= BAND_TOL_PX)
+
+
+def _fill_hatched(img: Image.Image, wall: np.ndarray, mm_per_px: float) -> np.ndarray:
+    """Продолжение стены по штриховке (D-109). Перегородка нарисована контуром с редкими
+    штрихами, и модель оставляет в ней трещины или обрывает её на середине (raster-04:
+    кладовка и ванная сливались с прихожей). Стена дорастает от ячейки к ячейке: ячейка
+    у штриха под 45° берётся, если модель закрасила её часть, если она продолжает стену
+    по оси той же толщиной или если граничит со стеной через целый штрих."""
+    bar = np.asarray(img.convert("L")) < HATCH_LIGHT
+    lab, n = ndi.label(~bar)
+    if n == 0 or not wall.any():
+        return wall
+    down, up = _strokes(bar)
+    strokes = down | up
+    area = np.bincount(lab.ravel(), minlength=n + 1)
+    touch = np.bincount(lab.ravel(), ndi.binary_dilation(strokes, iterations=2).ravel(), n + 1)
+    ok = (area >= CELL_AREA[0]) & (area <= CELL_AREA[1]) & (touch >= STROKE_PX)
+    ok[0] = False
+    boxes = ndi.find_objects(lab)
+    out = wall.copy()
+    pad = HATCH_GROW_PX + 1
+    for _ in range(BAND_ROUNDS):
+        check()
+        near = np.unique(lab[ndi.binary_dilation(out, iterations=pad) & ~out])
+        grown = False
+        for i in near[ok[near]]:
+            sy, sx = boxes[i - 1]
+            zone = (
+                slice(max(0, sy.start - 2 * pad), sy.stop + 2 * pad),
+                slice(max(0, sx.start - 2 * pad), sx.stop + 2 * pad),
+            )
+            cell = lab[zone] == i
+            short = min(sy.stop - sy.start, sx.stop - sx.start)
+            thick = 2 * ndi.distance_transform_edt(np.pad(cell, 1)).max()
+            solid = ndi.binary_dilation(out[zone] & ~bar[zone] & ~cell, iterations=pad)
+            # сам штрих лежит между ячейкой и стеной; штрихи внутри стены за её контуром
+            # ячейки не касаются. Засечка размера короче толщины поля, которое она режет
+            ring = ndi.binary_dilation(cell, iterations=2)
+            side = strokes[zone] & ring
+            # штрихи стены параллельны, засечки по краям размера смотрят в разные стороны
+            mixed = min((down[zone] & ring).sum(), (up[zone] & ring).sum())
+            spans = [
+                min(b.stop - b.start for b in o)
+                for o in ndi.find_objects(ndi.label(side, EIGHT)[0])
+            ]
+            marks, _ = ndi.label(strokes[zone], EIGHT)
+            hit = set(np.unique(marks[side])) - {0}
+            # штрих стены кончается на её контуре, засечка пересекает размерную линию
+            reach = max(
+                (
+                    min(b.stop - b.start for b in o)
+                    for j, o in enumerate(ndi.find_objects(marks), 1)
+                    if j in hit
+                ),
+                default=0,
+            )
+            seen = (out[zone] & cell).sum() >= BAND_SEEN * area[i]
+            # поле у размерной линии лежит на стене длинной стороной, перегородка торцом
+            rim = cell & ~ndi.binary_erosion(cell)
+            by_stroke = rim & ndi.binary_dilation(strokes[zone], iterations=2)
+            edge = rim & ~by_stroke & ~out[zone]
+            edge &= ndi.binary_dilation(out[zone] & ~cell, iterations=2 * pad)
+            ok[i] = (
+                thick * mm_per_px <= BAND_MAX_MM
+                and max(spans, default=0) >= BAND_STROKE * thick
+                and mixed < STROKE_PX
+                and reach <= short + BAND_TOL_PX
+                and edge.sum() <= thick + 4 * pad  # торец и угол по обе стороны от него
+                # в густой штриховке ячейка узкая косая полоса, такую стену модель видит сама
+                and thick >= BAND_SPARSE * short
+            )
+            if not ok[i]:
+                continue
+            across = side & solid
+            if (
+                not seen
+                and across.sum() < 2 * STROKE_PX
+                and not _in_line(lab[sy, sx] == i, out, (sy, sx))
+            ):
+                continue
+            out[zone] |= ndi.binary_dilation(cell, iterations=HATCH_GROW_PX) & (cell | bar[zone])
+            ok[i] = False
+            grown = True
+        if not grown:
+            break
+    # мелочь у рам и контуров не нужна: она только рвёт край стены
+    new, _ = ndi.label(out & ~wall, EIGHT)
+    big = np.bincount(new.ravel()) * mm_per_px**2 >= BAND_MIN_MM2
+    big[0] = False
+    return wall | big[new]
 
 
 def _plan_area(wall: np.ndarray, solid: np.ndarray, mm_per_px: float) -> np.ndarray:

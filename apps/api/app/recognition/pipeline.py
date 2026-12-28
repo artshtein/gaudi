@@ -32,7 +32,13 @@ from app.recognition.raster import NotAPlan, load, straighten, to_prims
 from app.recognition.rooms import declared_area, label_rooms
 from app.recognition.scale import Scale, find_scale, guess_scale
 from app.recognition.types import Prims
-from app.recognition.walls import detect_walls, glazing_points, oblique_share, wall_polys
+from app.recognition.walls import (
+    detect_walls,
+    glazing_points,
+    oblique_share,
+    slanted_glazing,
+    wall_polys,
+)
 
 log = logging.getLogger(__name__)
 RASTER_BUDGET_S = 15.0  # срок на картинку: план набора около 3 с, запас на медленную машину
@@ -172,6 +178,7 @@ def _recognize(prims: Prims, scale: Scale, clock: _Clock, px_mm: float = 0.0) ->
     fills = wall_polys(prims, scale)
     slanted = oblique_walls(fills, walls, px_mm)
     walls = drop_staircase(walls, slanted, fills)
+    walls += slanted_glazing(prims, scale, walls, slanted)
     parapets = detect_parapets(prims, scale, walls)
     if parapets:  # внутри помещений так рисуют новые перегородки и обшивку
         inner = rooms_without(walls, detect_openings(prims, walls, scale), slanted)
