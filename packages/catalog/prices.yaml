@@ -3,9 +3,14 @@
 #   нижняя, средняя и верхняя треть списка без крайних 10%.
 # range: в источнике только «от и до», одна вилка на все уровни.
 # per_m: [цена, ширина в см], цена пересчитывается на метр ширины предмета.
+# parts: цена собирается из других строк, их вилки складываются.
+# by_tier: для каждого уровня своя строка с ценами (узкая и полноразмерная посудомойка).
+# per_m_tiers: цена за погонный метр по классам магазина, [от, до]. «До» это начало следующего класса,
+#   у верхнего класса его нет (null), в смете тогда «от».
+# Ключ с подчёркиванием: составная часть, отдельной строкой в смету не идёт.
 # only: уровни, к которым цена подходит по исполнению из catalog.yaml (без поля подходят все).
 # Позиций без цены здесь нет, в смете они идут строкой «уточнить». Сверяет Влад.
-collected: 2026-12-25
+collected: 2026-12-28  # мебель, свет и отдельностоящая техника 25.12, остальное 28.12
 
 sources:
   divan: { name: divan.ru, url: "https://www.divan.ru/" }
@@ -13,6 +18,10 @@ sources:
   holodilnik: { name: holodilnik.ru, url: "https://www.holodilnik.ru/" }
   donplafon: { name: donplafon.ru, url: "https://donplafon.ru/catalog/" }
   artelamp: { name: arte-lamp.ru, url: "https://arte-lamp.ru/spoty/vstraivaemye/" }
+  shatura: { name: shatura.com, url: "https://www.shatura.com/collections/kukhni/" }
+  hausdorf: { name: hausdorf.ru, url: "https://www.hausdorf.ru/catalog/" }
+  dushevoi: { name: dushevoi.ru, url: "https://www.dushevoi.ru/products/" }
+  santehmoll: { name: santehmoll.ru, url: "https://santehmoll.ru/category/" }
   lemana_bath: { name: "Лемана ПРО, сентябрь 2026", url: "https://www.retail.ru/news/lemana-pro-remont-vannoy-v-2026-godu-oboydetsya-v-165-680-tys-rubley-v-zavisimos-2-sentyabrya-2026-281667/" }
   lemana_kitchen: { name: "Лемана ПРО, июль 2026", url: "https://www.retail.ru/news/lemana-pro-v-2026-godu-stoimost-proektnoy-kukhni-sostavit-pochti-280-tysyach-rub-1-iyulya-2026-279449/" }
 
@@ -72,10 +81,54 @@ prices:
   washer:  # holodilnik.ru/washers, отдельностоящие без сушки
     source: [holodilnik]
     samples: [22299, 24699, 24099, 24199, 25699, 26199, 26399, 26599, 27699, 28099, 29699, 30699, 32599, 32699, 33199, 34599, 34999, 35399, 36099, 37999, 66799, 96399]
-  kitchen_fridge:  # holodilnik.ru/refrigerator, отдельностоящие; встраиваемых цен нет
+  kitchen:  # shatura.com, «Материалы и цены»: Базовый от 40, Комфорт от 60, Премиум от 90 тыс. за п. м.
+    source: [shatura]
+    per_m_tiers: { budget: [40000, 60000], mid: [60000, 90000], premium: [90000, null] }
+  kitchen_sink: { source: [hausdorf, santehmoll], parts: [_sink, _faucet] }
+  _sink:  # hausdorf.ru/catalog/moyki
+    source: [hausdorf]
+    samples: [16990, 22188, 12990, 5000, 23688, 58988, 19388, 8990, 129388, 71188, 28688, 53288, 44688, 53288, 26088, 63530, 92120, 221400]
+  _faucet:  # santehmoll.ru/category/smesiteli/_na-kukhnyu
+    source: [santehmoll]
+    samples: [15665, 10000, 39173, 25850, 23115, 2100, 11990, 5160, 3132, 27000, 9000, 15564, 6480, 5670, 25450, 12288, 19488, 10650, 10950, 48088, 18100, 8900, 13300, 58660, 27540, 25000, 25000, 8500, 15058, 26950]
+  kitchen_hob: { source: [holodilnik], parts: [_hob, _oven] }
+  _hob:  # holodilnik.ru/built-in/electrical_cooktops
     source: [holodilnik]
-    only: [budget]
+    samples: [115999, 33999, 18099, 74999, 29699, 32599, 110999, 29999, 28990, 193999, 34690, 49499, 168999, 64999, 66599, 33999, 48299, 26999, 53499, 17999, 125999, 26699, 38099, 27999]
+  _oven:  # holodilnik.ru/built-in/electric_ovens
+    source: [holodilnik]
+    samples: [115999, 48499, 122999, 111490, 115999, 48999, 59499, 65399, 53999, 72999, 99999, 53999, 37999, 39999, 61999, 33999, 79999, 79999, 54999, 71999, 36999, 32999, 189900, 61199]
+  kitchen_fridge: { source: [holodilnik], by_tier: { budget: _fridge_free, mid: _fridge_built, premium: _fridge_built } }
+  _fridge_free:  # holodilnik.ru/refrigerator, отдельностоящие
+    source: [holodilnik]
     samples: [47999, 31999, 49099, 36999, 45299, 28299, 28899, 44699, 28799, 43699, 44199, 60299, 42199, 38099, 35499, 149999, 56999]
+  _fridge_built:  # holodilnik.ru/built-in/built-in_two_chambered_refrigerators
+    source: [holodilnik]
+    samples: [132999, 113999, 77999, 74999, 80299, 97990, 89999, 98899, 155990, 36999, 74999, 49599, 120999, 41999, 137999, 119999, 81999, 59299, 162999, 85990, 48599, 96099, 175999, 92999]
+  kitchen_dishwasher: { source: [hausdorf], by_tier: { budget: _dishwasher_45, mid: _dishwasher_60, premium: _dishwasher_60 } }
+  _dishwasher_45:  # hausdorf.ru, встраиваемые 45 см
+    source: [hausdorf]
+    samples: [162750, 66020, 78990, 64000, 63590, 74990, 105480, 60550, 57290, 99990, 79990, 52240, 82410, 56250, 62500]
+  _dishwasher_60:  # hausdorf.ru, встраиваемые 60 см
+    source: [hausdorf]
+    samples: [61990, 169900, 33710, 64900, 36690, 57290, 286970, 174050, 210990, 82140, 66600]
+  kitchen_washer:  # holodilnik.ru/built-in/washing_mashines, только встраиваемые, всего 5 цен
+    source: [holodilnik]
+    samples: [99999, 54999, 53499, 78599, 92999]
+  shower: &shower { source: [dushevoi], parts: [_shower_tray, _shower_glass, _shower_set] }
+  shower_small: *shower
+  _shower_tray:  # dushevoi.ru/products/dushevye-poddony
+    source: [dushevoi]
+    samples: [20638, 23215, 14591, 12900, 15651, 13400, 9750, 12900, 9742, 30305, 25640, 10910, 13732, 17616, 18756, 20082, 14779, 22320, 21487, 20082, 19838, 23145, 10910, 26800, 26700, 20082, 27200, 20082, 34720]
+  _shower_glass:  # dushevoi.ru/products/dushevye-ugolki, ограждение
+    source: [dushevoi]
+    samples: [28440, 23316, 40600, 36187, 21634, 16790, 22800, 48740, 40200, 53240, 43040, 40610, 33500, 44500, 42210, 47978, 49060, 40717, 43650, 42117, 50640, 49778, 44640, 47771, 49037, 49320, 49950, 45680, 45310, 51825, 45567, 47800, 44260, 41990, 39257, 41443]
+  _shower_set:  # dushevoi.ru, стойки со смесителем
+    source: [dushevoi]
+    samples: [15100, 30000, 30960, 22440, 25080, 17000, 21960, 57670, 31990, 57150, 49275, 61990, 44780, 21832, 39990, 75990, 57670, 24140, 40553, 54030, 19590, 20188, 45544, 27100, 49401, 62190, 59970, 75096, 15133, 45765, 16622, 21557]
+  toilet_floor:  # santehmoll.ru/category/sanfayans/_unitazy-napolnye, без чаш отдельно от бачка
+    source: [santehmoll]
+    samples: [32994, 11322, 8487, 9379, 8865, 17100, 29990, 10760, 42790, 9100, 9163, 10382, 7381, 9520, 14000, 9178, 23988, 10143, 9407, 7865, 7902]
   ceiling:  # donplafon.ru, люстры и потолочные
     source: [donplafon]
     samples: [18890, 15790, 11590, 16390, 48080, 7360, 10990, 21990, 8200, 13290, 8300, 17330, 22690, 15590, 9790, 15990, 15790, 5735, 21570, 20830, 799, 10780, 3490, 22620]
@@ -88,3 +141,13 @@ prices:
   floor:  # donplafon.ru/catalog/torshery
     source: [donplafon]
     samples: [12080, 24790, 12570, 10450, 26890, 10990, 31990, 19999, 11590, 12590, 20990, 19900, 3450, 6680, 13231, 15890, 12990, 49491, 29990, 12900, 7120, 5870, 10280, 16360, 15950, 9990]
+  pendant:  # donplafon.ru/catalog/svetilniki/podvesnye-svetilniki
+    source: [donplafon]
+    samples: [9499, 7590, 5999, 14238, 13490, 19100, 5890, 27099, 6999, 10614, 7200, 12600, 2490, 4190, 13703, 13280, 12260, 30410, 3660, 11160, 7750, 13750, 13610, 64900, 16550, 5660, 11367, 14438, 7360, 861, 9920, 24990]
+  led_strip: { source: [donplafon], parts: [_led_tape, _led_profile] }  # по длине столешницы, без блока питания
+  _led_tape:  # donplafon.ru, лента Arlight: в карточке цена за метр, у Maytoni и Arte Lamp за катушку 5 м
+    source: [donplafon]
+    per_m: [[651, 100], [701, 100], [701, 100], [651, 100], [2403, 100], [1063, 100], [701, 100], [1168, 100], [4970, 500], [3700, 500], [1551, 100], [7510, 500], [651, 100], [2903, 100], [1272, 100], [1123, 100], [1100, 100], [1272, 100], [1512, 100], [1512, 100], [1156, 100], [464, 100], [3740, 500], [1123, 100], [4970, 500]]
+  _led_profile:  # donplafon.ru, профили с длиной 2 или 3 м в названии
+    source: [donplafon]
+    per_m: [[890, 200], [501, 200], [840, 300], [427, 200], [1046, 200], [441, 200], [454, 200], [3190, 200], [1954, 200], [807, 200], [344, 200], [1348, 200], [1101, 200], [974, 200], [826, 300], [807, 300]]
