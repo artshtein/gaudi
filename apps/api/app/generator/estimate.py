@@ -5,6 +5,7 @@
 в `missing`: сумма тогда нижняя граница, и вывод о бюджете это учитывает.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -15,6 +16,7 @@ import yaml
 from app.core.config import get_settings
 from app.domain.brief.realism import T
 from app.generator import catalog
+from app.generator.checks import KITCHEN_TALL
 from app.generator.design import DesignModel
 
 TIERS = ("budget", "mid", "premium")
@@ -31,7 +33,7 @@ PLUMBING = (
 )
 CUT = 0.1  # крайние 10% списка: случайный товар раздела или распродажа
 
-Span = tuple[int, int]
+Span = tuple[int, int | None]  # верх None: магазин называет только «от»
 
 
 @lru_cache
@@ -54,12 +56,14 @@ def _round(v: float) -> int:
     return int(round(v / step) * step)
 
 
-def _base(key: str) -> dict[str, tuple[float, float]] | None:
-    """Вилки по уровням за штуку, у per_m за метр ширины."""
+def _base(key: str) -> dict[str, tuple[float, float | None]] | None:
+    """Вилки по уровням за штуку, у per_m и per_m_tiers за метр ширины."""
     e = load()["prices"].get(key)
     if e is None:
         return None
     tiers = e.get("only", TIERS)
+    if "per_m_tiers" in e:
+        return {t: (lo, hi) for t, (lo, hi) in e["per_m_tiers"].items()}
     if "range" in e:
         lo, hi = e["range"]
         return {t: (lo, hi) for t in tiers}
@@ -69,6 +73,12 @@ def _base(key: str) -> dict[str, tuple[float, float]] | None:
     return {t: got[t] for t in tiers}
 
 
+def _sum(spans: Sequence[tuple[float, float | None]]) -> Span:
+    tops = [hi for _, hi in spans if hi is not None]
+    lo = _round(sum(lo for lo, _ in spans))
+    return lo, _round(sum(tops)) if len(tops) == len(spans) else None
+
+
 def unit_price(key: str, tier: str, width_mm: int = 0) -> Span | None:
     """Вилка за один предмет или None, если цены для этого уровня нет."""
     if key.startswith("dining_") and key != "dining_table":
@@ -76,17 +86,23 @@ def unit_price(key: str, tier: str, width_mm: int = 0) -> Span | None:
         if not table or not chair:
             return None
         n = int(key.removeprefix("dining_"))
-        lo, hi = (table[tier][i] + n * chair[tier][i] for i in (0, 1))
-        return _round(lo), _round(hi)
+        return _sum([table[tier], *[chair[tier]] * n])
+    e = load()["prices"].get(key, {})
+    if "by_tier" in e:
+        return unit_price(e["by_tier"][tier], tier, width_mm) if tier in e["by_tier"] else None
+    if "parts" in e:
+        parts = [unit_price(k, tier, width_mm) for k in e["parts"]]
+        found = [p for p in parts if p]
+        return _sum(found) if len(found) == len(parts) else None
     got = (_base(key) or {}).get(tier)
     if got is None:
         return None
     k = 1.0
-    if "per_m" in load()["prices"][key]:
+    if "per_m" in e or "per_m_tiers" in e:
         if not width_mm:
             return None
         k = width_mm / 1000
-    return _round(got[0] * k), _round(got[1] * k)
+    return _sum([(got[0] * k, None if got[1] is None else got[1] * k)])
 
 
 @dataclass
@@ -107,6 +123,11 @@ class Total:
     lo: int = 0
     hi: int = 0
     missing: list[str] = field(default_factory=list)
+    open: bool = False  # есть позиции с ценой «от»: hi тогда не потолок
+
+    @property
+    def span(self) -> Span:
+        return self.lo, None if self.open else self.hi
 
 
 @dataclass
@@ -122,14 +143,24 @@ class Estimate:
         return self.furniture[tier].missing + self.plumbing[tier].missing
 
 
+def _width(row: catalog.Row, tier: str, design: DesignModel) -> int:
+    """Ширина, на которую множится цена за метр. Гарнитур и лента считаются по ряду модулей."""
+    if row.key not in ("kitchen", "led_strip"):
+        return int(row.size.split("×")[0]) if "×" in row.size else 0
+    run = design.kitchen.run if design.kitchen else []
+    # в экономе холодильник отдельно стоящий, дальше он в пенале; над ним столешницы и ленты нет
+    skip = row.key == "led_strip" or tier == "budget"
+    return sum(m.w for m in run if not (skip and m.module in KITCHEN_TALL))
+
+
 def build(design: DesignModel, room_names: dict[str, str]) -> Estimate:
     lines = []
     for r in catalog.rows(design, room_names):
-        width = int(r.size.split("×")[0]) if "×" in r.size else 0
+        n = 1 if r.key == "led_strip" else r.count  # длина ленты уже общая на все участки
         prices: dict[str, Span | None] = {}
         for t in TIERS:
-            p = unit_price(r.key, t, width)
-            prices[t] = (p[0] * r.count, p[1] * r.count) if p else None
+            p = unit_price(r.key, t, _width(r, t, design))
+            prices[t] = (p[0] * n, None if p[1] is None else p[1] * n) if p else None
         lines.append(Line(r.key, r.name, r.size, r.count, prices))
 
     def total(tier: str, plumbing: bool) -> Total:
@@ -143,7 +174,8 @@ def build(design: DesignModel, room_names: dict[str, str]) -> Estimate:
                     out.missing.append(ln.name)
             else:
                 out.lo += p[0]
-                out.hi += p[1]
+                out.hi += p[0] if p[1] is None else p[1]
+                out.open = out.open or p[1] is None
         return out
 
     return Estimate(
@@ -168,6 +200,8 @@ def money(v: int) -> str:
 def span(p: Span | None) -> str:
     if p is None:
         return "уточнить"
+    if p[1] is None:
+        return f"от {money(p[0])}"
     a, b = money(p[0]), money(p[1])
     unit_a, unit_b = a.split(" ", 1)[-1], b.split(" ", 1)[-1]
     if p[0] == p[1]:
@@ -188,8 +222,8 @@ def verdict(est: Estimate, budget: dict[str, Any]) -> str:
     rest = " без позиций «уточнить»" if t.missing else ""
     if t.lo > top:
         return f"{head} Сумма уже выше бюджета{rest}: от {money(t.lo)}."
-    if t.hi > top:
-        return f"{head} Бюджета может не хватить: {span((t.lo, t.hi))}{rest}."
+    if t.open or t.hi > top:
+        return f"{head} Бюджета может не хватить: {span(t.span)}{rest}."
     if t.missing:
         return (
             f"{head} На позиции «уточнить» остаётся от {money(top - t.hi)} до {money(top - t.lo)}."

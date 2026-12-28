@@ -3,7 +3,16 @@
 import pytest
 
 from app.generator import catalog, estimate
-from app.generator.design import DesignModel, Furniture, Point, Size3, empty_design
+from app.generator.design import (
+    DesignModel,
+    Furniture,
+    Kitchen,
+    KitchenModule,
+    Light,
+    Point,
+    Size3,
+    empty_design,
+)
 
 
 def _f(i: int, t: str, w: int = 600) -> Furniture:
@@ -22,9 +31,12 @@ def test_prices_have_sources_and_known_keys() -> None:
     data = estimate.load()
     known = set(catalog.load()["furniture"]) | set(catalog.load()["lights"])
     for key, e in data["prices"].items():
-        assert key in known | {"dining_table", "chair"}, key
+        assert key.startswith("_") or key in known | {"dining_table", "chair"}, key
         assert e["source"] and all(s in data["sources"] for s in e["source"]), key
-        assert sum(k in e for k in ("samples", "range", "per_m")) == 1, key
+        forms = ("samples", "range", "per_m", "parts", "by_tier", "per_m_tiers")
+        assert sum(k in e for k in forms) == 1, key
+        links = [*e.get("parts", []), *e.get("by_tier", {}).values()]
+        assert all(k in data["prices"] for k in links), key
     assert all(s["url"].startswith("https://") for s in data["sources"].values())
 
 
@@ -86,6 +98,57 @@ def test_money() -> None:
     assert estimate.span(None) == "уточнить"
 
 
-def test_kitchen_has_no_guessed_price() -> None:
-    assert "kitchen" not in estimate.load()["prices"]  # длина гарнитура в источнике не названа
-    assert estimate.load()["kitchen_reference"]["source"] in estimate.load()["sources"]
+def _kitchen(*modules: tuple[str, int]) -> DesignModel:
+    d = _design(_f(1, "kitchen_base"))
+    run = [KitchenModule(module=m, w=w, wall="w1", offset=0) for m, w in modules]
+    d.kitchen = Kitchen(layout="linear", run=run)
+    return d
+
+
+def test_kitchen_priced_by_length_and_premium_is_open() -> None:
+    est = estimate.build(_kitchen(("fridge", 600), ("sink", 600), ("base", 1400)), {"r": "Кухня"})
+    line = next(ln for ln in est.lines if ln.key == "kitchen")
+    assert line.prices["budget"] == (80_000, 120_000)  # холодильник стоит отдельно, 2 м шкафов
+    assert line.prices["mid"] == (156_000, 234_000)  # холодильник в пенале, 2,6 м
+    assert line.prices["premium"] == (234_000, None)
+    total = est.furniture["premium"]
+    assert total.open and total.lo == total.hi == 234_000
+    assert estimate.span(line.prices["premium"]) == "от 234 тыс. ₽"
+    assert est.furniture["mid"].open is False
+
+
+def test_kitchen_without_length_stays_unpriced() -> None:
+    est = estimate.build(_design(_f(1, "kitchen_base")), {"r": "Кухня"})
+    assert est.furniture["mid"].missing == ["кухонный гарнитур"]
+
+
+def test_open_total_never_promises_to_fit_budget() -> None:
+    est = estimate.Estimate([], {"premium": estimate.Total(300_000, 300_000, [], True)}, {})
+    text = estimate.verdict(est, {"tier": "premium", "furniture": "to_500k"})
+    assert "может не хватить" in text and "от 300 тыс. ₽" in text
+
+
+def test_parts_are_summed() -> None:
+    for t in estimate.TIERS:
+        got = estimate.unit_price("kitchen_sink", t)
+        a, b = estimate.unit_price("_sink", t), estimate.unit_price("_faucet", t)
+        assert got and a and b and got[0] == pytest.approx(a[0] + b[0], abs=1500)
+
+
+def test_each_tier_can_have_its_own_list() -> None:
+    assert estimate.unit_price("kitchen_dishwasher", "budget") == estimate.unit_price(
+        "_dishwasher_45", "budget"
+    )
+    for key in ("kitchen_dishwasher", "kitchen_fridge"):
+        lows = [p[0] for t in estimate.TIERS if (p := estimate.unit_price(key, t))]
+        assert len(lows) == 3 and lows == sorted(lows), key
+
+
+def test_strip_counts_length_once() -> None:
+    d = _kitchen(("fridge", 600), ("sink", 1000), ("base", 1000))
+    d.electric.lights = [
+        Light(id=f"l{i}", room_id="r", kind="led_strip", position=Point(x=0, y=0)) for i in (1, 2)
+    ]
+    est = estimate.build(d, {"r": "Кухня"})
+    line = next(ln for ln in est.lines if ln.key == "led_strip")
+    assert line.prices["mid"] == estimate.unit_price("led_strip", "mid", 2000)
