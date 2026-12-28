@@ -51,14 +51,9 @@ export function BriefScreen({
 
   const { visible, effective } = useMemo(() => resolve(cfg, answers, plan), [cfg, answers, plan])
   const ctx = useMemo(() => context(effective, plan), [effective, plan])
-  const qmap = useMemo(
-    () => new Map(cfg.blocks.flatMap((b) => b.questions.map((q) => [q.id, q]))),
-    [cfg],
-  )
   const vis = new Set(visible)
   const blocks = cfg.blocks.filter((b) => b.questions.some((q) => vis.has(q.id)))
   const screens = blocks.flatMap((b) => (b.id === AFTER ? [b.id, SUMMARY] : [b.id]))
-  const answered = visible.filter((id) => isAnswered(qmap.get(id)!, answers[id])).length
 
   const firstOpen = () => {
     const b = blocks.find((b) =>
@@ -173,9 +168,6 @@ export function BriefScreen({
           <span>
             Раздел {i + 1} из {screens.length}
           </span>
-          <span aria-live="polite">
-            Ответов {answered} из {visible.length}
-          </span>
         </div>
         <div
           className={s.meter}
@@ -189,6 +181,9 @@ export function BriefScreen({
             <span key={id} data-filled={index <= i} />
           ))}
         </div>
+        <p className={s.skip}>
+          Обязательны только вопросы со звёздочкой. Остальное можно пропустить, решим за вас.
+        </p>
         <div className={s.save}>
           <button
             type="button"

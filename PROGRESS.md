@@ -12,6 +12,7 @@ R3 своя модель (D-076, D-094, D-100): круг 3 закончен, в�
 P1 без GPU (ветка `feat/mvp-p1` от `feat/mvp-merge`, 25.12): D-080..D-088 собраны в одной ветке, PR #24 черновиком в develop (после PR #22), CI на 58bfc06 зелёный целиком.
 
 ## Сделано
+- Ревью глазами клиента (D-112) и масштаб картинки по площади квартиры (D-111, миграция 0010), всё в `feat/plan-improvements`. Замер без подсказанного масштаба: `recognize_image(area_m2=...)`. `feat/place-walls` (D-110) влита
 - Растр: перегородки с редкой штриховкой, проём у короба шахты, остекление у косой стены (D-109): `raster._fill_hatched`, `openings._corner_gaps`, `walls.slanted_glazing`, `test_raster_partitions.py`. На raster-04 найдены все 7 помещений
 - Отделка комнат сложной формы в 3D и стыки полов у всех дверей (D-108): `scene/build.py`, `finish.door_sides`, `tests/scene/test_faces.py`
 - Косые стены на растре (D-104, `feat/raster-oblique`, влита в `feat/plan-improvements`): `recognition/oblique.py`, `walls.py`. Проёмы на косых стенах не ищутся

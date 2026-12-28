@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from shapely.geometry import Polygon
+from shapely.ops import unary_union
 
 from app.recognition.types import Prims, Seg, Text
 
@@ -40,7 +41,7 @@ _RATIO = re.compile(r"(?<!\d)1\s*:\s*(\d{2,3})(?!\d)")
 @dataclass(frozen=True)
 class Scale:
     mm_per_pt: float
-    source: Literal["dims", "ratio", "given", "guess", "none"]
+    source: Literal["dims", "ratio", "given", "area", "guess", "none"]
     confidence: float
     denominator: int | None = None  # 1:N, если совпал со стандартным
     disagree: bool = False  # одиночные размеры не сходятся с подписью «1:N»
@@ -175,3 +176,36 @@ def guess_scale(prims: Prims) -> Scale:
         if acc >= half:
             return Scale(GUESS_WALL_MM / t, "guess", GUESS_CONF)
     return Scale(GUESS_WALL_MM / items[-1][0], "guess", GUESS_CONF)
+
+
+AREA_CLOSE_MM = 1700  # шире окна и балконной двери: контур смыкается, комнаты не заливает
+AREA_CONF = 0.5  # ошибка до 13% на наборе: размеры всё равно сверяет клиент
+AREA_STEPS = 6
+AREA_SPREAD = 2.0  # дальше от масштаба по толщине стен: контур не замкнулся
+
+
+def area_scale(prims: Prims, area_m2: float) -> Scale:
+    """Масштаб растра по площади из договора (D-111): проёмы в стенах смыкаем, берём внешний
+    контур и вычитаем стены. Площадь внутри него и есть площадь квартиры. Старт от
+    `guess_scale`; если контур не замкнулся, возвращаем его же."""
+    guess = guess_scale(prims)
+    if guess.source == "none":
+        return guess
+    polys = [Polygon(p.points).buffer(0) for p in prims.polys if len(p.points) > 2]
+    walls = unary_union([p for p in polys if p.area > 0])
+    s = guess.mm_per_pt
+    for _ in range(AREA_STEPS):
+        r = AREA_CLOSE_MM / s
+        closed = walls.buffer(r, join_style="mitre").buffer(-r, join_style="mitre")
+        parts = [Polygon(g.exterior) for g in getattr(closed, "geoms", [closed]) if not g.is_empty]
+        if not parts:
+            return guess
+        inner = max(parts, key=lambda g: g.area).difference(walls).area
+        if inner <= 0:
+            return guess
+        prev, s = s, math.sqrt(area_m2 * 1e6 / inner)
+        if not 1 / AREA_SPREAD < s / guess.mm_per_pt < AREA_SPREAD:
+            return guess
+        if abs(s / prev - 1) < 0.005:
+            break
+    return Scale(s, "area", AREA_CONF)

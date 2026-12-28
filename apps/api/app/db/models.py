@@ -114,6 +114,9 @@ class PlanSource(Base):
     page_keys: Mapped[list[str]] = mapped_column(JSONType, default=list)
     underlay_key: Mapped[str | None] = mapped_column(String(300))
     template_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # площадь квартиры со слов клиента: по ней считаем масштаб картинки без размеров (D-111)
+    area_m2: Mapped[float | None] = mapped_column()
+    balcony_m2: Mapped[float | None] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

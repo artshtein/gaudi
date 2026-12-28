@@ -139,7 +139,9 @@ def run(job_id: str) -> None:
                 raise RuntimeError("нет выбранной страницы плана")
             key, page, underlay = src.file_key, src.chosen_page, src.underlay_key
             engine, photo = job.engine, src.mime != "application/pdf"
-        result, underlay = _recognize(engine, key, page, underlay, photo, _stage_writer(jid))
+            area = src.area_m2
+            total = area + (src.balcony_m2 or 0) if area else None
+        result, underlay = _recognize(engine, key, page, underlay, photo, _stage_writer(jid), total)
         with session_scope() as db:
             active = _active_job(db, jid)
             if active is None or active[0].status != "running":
@@ -154,6 +156,8 @@ def run(job_id: str) -> None:
             if src and underlay:  # выпрямленную: инженер и ручная обводка работают по ней же
                 src.underlay_key = underlay
             if result.model is not None:
+                if result.model.meta.declared_area_m2 is None:
+                    result.model.meta.declared_area_m2 = area
                 if underlay and result.underlay_frame:
                     width, x, y = result.underlay_frame
                     result.model.meta.underlay = Underlay(
@@ -229,7 +233,13 @@ def _stage_writer(jid: uuid.UUID) -> OnStep:
 
 
 def _recognize(
-    engine: str, key: str, page: int, underlay: str | None, photo: bool, on_step: OnStep
+    engine: str,
+    key: str,
+    page: int,
+    underlay: str | None,
+    photo: bool,
+    on_step: OnStep,
+    area_m2: float | None = None,
 ) -> tuple[Result, str | None]:
     """Результат и ключ подложки для модели. Растр распознаётся по подложке; если его
     выпрямили, подложка поворачивается на тот же угол и сохраняется рядом, иначе стены
@@ -245,7 +255,7 @@ def _recognize(
             data, underlay = flat, f"{underlay.removesuffix('.png')}-flat.png"
             storage.put_bytes(underlay, data, "image/png")
         issues = _photo_issues(data)
-    result = recognize_image(data, on_step=on_step)
+    result = recognize_image(data, on_step=on_step, area_m2=area_m2)
     result.issues = [*issues, *result.issues]
     if result.model is None or not result.deskew_deg:
         return result, underlay

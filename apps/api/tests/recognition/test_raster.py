@@ -504,3 +504,15 @@ def test_budget_from_settings(monkeypatch):
     monkeypatch.setattr(get_settings(), "recognition_raster_budget_s", None)
     recognize_image(_hatched_plan(), MM_PER_PX)
     assert seen == [45.0, pipeline.RASTER_BUDGET_S]
+
+
+@pytest.mark.parametrize("model", [True], indirect=True)
+def test_area_gives_true_scale():
+    """План без размеров: по площади квартиры масштаб сходится с настоящим (D-111).
+    По толщине стен помещений на этом плане не находилось вовсе."""
+    data, mm_per_px = render(DATASET / "raster-06")
+    r = recognize_image(data, budget_s=120.0, area_m2=32.4)
+    assert r.model is not None and r.underlay_frame is not None
+    width = Image.open(io.BytesIO(data)).width * mm_per_px
+    assert r.underlay_frame[0] == pytest.approx(width, rel=0.02)
+    assert len(r.model.rooms) == 3

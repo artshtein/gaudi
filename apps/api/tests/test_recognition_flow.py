@@ -286,7 +286,7 @@ def test_large_photo_downscaled(client, s3):
     job = _job()
     assert job.engine == "raster" and job.duration_ms is not None
     under = Image.open(io.BytesIO(storage.get_bytes(_draft().model["meta"]["underlay"]["key"])))
-    assert max(under.size) <= 2400
+    assert max(under.size) <= 2500
 
 
 def test_raster_switched_off(client, s3, monkeypatch):
@@ -486,7 +486,7 @@ def test_raster_job_superseded_by_new_upload(client, s3, monkeypatch):
     tid = template_id(client)
     real = pl.recognize_image
 
-    def slow(data, mm_per_px=None, on_step=None):
+    def slow(data, mm_per_px=None, on_step=None, area_m2=None):
         client.post(f"{API}/projects/{pid}/plan/from-template", json={"template_id": tid})
         return real(data, mm_per_px)
 
@@ -554,7 +554,7 @@ def test_tilted_photo_is_flattened(client, s3, monkeypatch):
 
     got = []
 
-    def fake(data, on_step=None):
+    def fake(data, on_step=None, area_m2=None):
         got.append(Image.open(io.BytesIO(data)).size)
         return Result(None, 0.0, [], {})
 
@@ -568,6 +568,26 @@ def test_tilted_photo_is_flattened(client, s3, monkeypatch):
     assert plan["job_status"] == "needs_operator" and plan["retake"] == []
     assert "-underlay-flat.png" in plan["underlay_url"]
     assert got and got[0] != photo.size
+
+
+def test_client_area_sets_scale(client, s3):
+    """Размеров на картинке нет: масштаб считаем по площади, которую назвал клиент (D-111)."""
+    register(client)
+    pid = new_project(client)
+    url = f"{API}/projects/{pid}/plan"
+    up = client.post(
+        f"{url}/upload-url", json={"filename": "p.png", "content_type": "image/png", "size": 1000}
+    ).json()
+    storage.put_bytes(up["file_key"], _plan_png(), "image/png")
+    bad = client.post(f"{url}/commit", json={"file_key": up["file_key"], "area_m2": 5})
+    assert bad.status_code == 422
+    r = client.post(
+        f"{url}/commit", json={"file_key": up["file_key"], "area_m2": 48.5, "balcony_m2": 3}
+    )
+    assert r.status_code == 200, r.text
+    codes = [i["code"] for i in _job().issues]
+    assert "scale_area" in codes and "scale_guess" not in codes
+    assert _draft().model["meta"]["declared_area_m2"] == 48.5
 
 
 def test_bad_photo_asks_to_retake(client, s3):

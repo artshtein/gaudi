@@ -112,7 +112,18 @@ export function useUploadPlan(projectId: string) {
   const done = useInvalidate(projectId)
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ file, onProgress }: { file: File; onProgress: (pct: number) => void }) => {
+    mutationFn: async ({
+      file,
+      area,
+      balcony,
+      onProgress,
+    }: {
+      file: File
+      /** Площадь по документам: по ней считаем масштаб картинки без размеров. */
+      area: number | null
+      balcony: number | null
+      onProgress: (pct: number) => void
+    }) => {
       const up = await call(() =>
         api.POST("/api/v1/projects/{project_id}/plan/upload-url", {
           ...p(projectId),
@@ -134,7 +145,7 @@ export function useUploadPlan(projectId: string) {
       return call(() =>
         api.POST("/api/v1/projects/{project_id}/plan/commit", {
           ...p(projectId),
-          body: { file_key: up.file_key },
+          body: { file_key: up.file_key, area_m2: area, balcony_m2: balcony },
         }),
       )
     },

@@ -104,18 +104,21 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
             </p>
           )}
         </div>
-        {!confirmed && general.length > 0 && (
-          <div className={s.recognition}>
-            {general.map((i) => (
-              <p key={i.code}>{i.text}</p>
-            ))}
-          </div>
-        )}
         <PlanEditor
           showZoom
           scaleGuessed={!confirmed && scaleGuessed}
           projectId={id}
           underlayUrl={q.data.underlay_url}
+          notes={
+            !confirmed &&
+            general.length > 0 && (
+              <div className={s.recognition}>
+                {general.map((i) => (
+                  <p key={i.code}>{i.text}</p>
+                ))}
+              </div>
+            )
+          }
           footer={
             <div id="plan-check" className={s.footer}>
               {confirmed ? (

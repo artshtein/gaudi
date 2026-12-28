@@ -6,6 +6,47 @@
   line-height: 1.7;
   text-wrap: pretty;
 }
+.area {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+  margin-top: clamp(18px, 3.4svh, 40px);
+  max-width: 27em;
+  font-size: clamp(13px, 1vw, 18px);
+}
+.area label {
+  display: block;
+}
+.area input {
+  width: 100%;
+  min-height: 48px;
+  font-size: clamp(18px, 1.4vw, 24px);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  outline: none;
+}
+.area input::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+.area input:focus {
+  border-color: var(--ink);
+  box-shadow: 0 1px var(--ink);
+}
+.area input[aria-invalid="true"] {
+  border-color: #ffc9b9;
+}
+.copy .area p {
+  grid-column: 1 / -1;
+  max-width: none;
+  margin-top: 10px;
+  font-size: clamp(12px, 0.94vw, 16px);
+  line-height: 1.55;
+}
 .link {
   display: inline-flex;
   align-items: center;

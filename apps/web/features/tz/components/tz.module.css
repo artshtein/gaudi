@@ -71,6 +71,28 @@
 .details li + li {
   margin-top: 8px;
 }
+.auto {
+  margin-top: 6px;
+}
+.auto summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: #fff8;
+  text-underline-offset: 0.48em;
+}
+.auto summary:hover {
+  text-decoration-color: currentColor;
+}
+.auto summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.auto .details {
+  margin-top: 4px;
+}
 .status {
   font-size: 13px;
   display: block;

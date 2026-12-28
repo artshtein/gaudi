@@ -14,9 +14,7 @@ test("листать от плана к интерьеру и обратно", a
   await expect(slides.first().getByRole("heading", { level: 1 })).toHaveAccessibleName(
     "Больше чем дизайн-проект",
   )
-  await expect(
-    slides.first().getByText("Меняем подход к сфере с помощью инноваций"),
-  ).toBeInViewport()
+  await expect(slides.first().getByText(/План с мебелью.*5 000 ₽/)).toBeInViewport()
   for (let i = 0; i < 6; i++) {
     if (i) await page.getByRole("button", { name: "Следующий этап" }).click()
     await expect(slides.nth(i)).toBeInViewport({ ratio: 0.99 })
