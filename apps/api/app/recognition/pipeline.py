@@ -147,7 +147,7 @@ def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
         # ни одной стены: это не план, про масштаб спрашивать нечего
         issue = SCALE_UNKNOWN if prims.polys else NOT_A_PLAN
         return Result(None, 0.0, [dict(issue)], clock.timings)
-    r = _recognize(prims, scale, clock)
+    r = _recognize(prims, scale, clock, scale.mm_per_pt)
     if r.model and not r.model.walls:
         # пятна в маске есть, а стен из них не вышло: пустая квартира никому не нужна
         return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
@@ -163,20 +163,21 @@ def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
     return r
 
 
-def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:
+def _recognize(prims: Prims, scale: Scale, clock: _Clock, px_mm: float = 0.0) -> Result:
+    """`px_mm`: мм на пиксель у растра (край стен ступенчатый), 0 у вектора."""
     tick = clock.tick
     timings = clock.timings
     walls = detect_walls(prims, scale)
     tick("walls")
     fills = wall_polys(prims, scale)
-    slanted = oblique_walls(fills, walls)
+    slanted = oblique_walls(fills, walls, px_mm)
     walls = drop_staircase(walls, slanted, fills)
     parapets = detect_parapets(prims, scale, walls)
     if parapets:  # внутри помещений так рисуют новые перегородки и обшивку
         inner = rooms_without(walls, detect_openings(prims, walls, scale), slanted)
         parapets = detect_parapets(prims, scale, walls, inner)
     walls += parapets
-    oblique = oblique_share(fills, walls + slanted, hatch_outline(prims, scale))
+    oblique = oblique_share(fills, walls + slanted, hatch_outline(prims, scale), px_mm)
     skipped = any(o.confidence == OBLIQUE_GAP_CONF for o in slanted)
     tick("oblique")
     openings = detect_openings(prims, walls, scale)
