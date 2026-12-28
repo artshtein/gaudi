@@ -279,3 +279,22 @@ def test_h2_elderly_need_wider_passage() -> None:
     assert "H2" not in codes(run(ctx, plans, [barrier, desk]))
     ctx.profile.setdefault("household", {})["elderly_count"] = 1
     assert "H2" in codes(run(ctx, plans, [barrier, desk]))
+
+
+def test_h1_furniture_through_an_inner_wall() -> None:
+    ctx, plans = flat()
+    p = bedroom(plans)
+    bed = bed_on_west(p)
+    r = footprint(bed)
+    assert "H1" not in codes(run(ctx, plans, [bed]))
+    w = ctx.model.walls[0].model_copy(
+        update={
+            "id": "inside",
+            "start": Point(x=r.x0 + 500, y=r.y0 + 300),
+            "end": Point(x=r.x0 + 1500, y=r.y0 + 300),
+            "thickness": 100,
+        }
+    )
+    ctx.model = ctx.model.model_copy(update={"walls": [*ctx.model.walls, w]})
+    vs = run(ctx, plans, [bed])
+    assert [v.item_ids for v in vs if v.code == "H1"] == [(bed.id,)]
