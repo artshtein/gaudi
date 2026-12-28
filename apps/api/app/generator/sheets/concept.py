@@ -23,10 +23,9 @@ from app.generator.drawing.primitives import Drawing, Poly
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM, rgb
 from app.generator.drawing.text import fit_text, table
-from app.generator.elevations import Box, View, side_order, view, wall_number
+from app.generator.elevations import Box, View, view, wall_number, wall_order
+from app.generator.faces import Face
 from app.generator.finish import NO_FLOOR, TILE
-from app.generator.geom import side_length, side_point
-from app.generator.plan.electric import ALONG, INWARD
 from app.generator.plan.measure import room_inner
 from app.generator.sheets.furniture import side_text
 from app.generator.sheets.zones import renamed
@@ -235,7 +234,7 @@ def main_wall(m: ApartmentModel, plan: RoomPlan, design: DesignModel) -> View:
         tub = sum(1 for b in v.furniture if b.kind in ("bath", "shower", "shower_small"))
         return 5000 * special + 6000 * tub + 1500 * wet + sum(b.x1 - b.x0 for b in v.furniture)
 
-    views = [view(m, plan, s, design) for s in side_order(plan)]
+    views = [view(m, plan, f, design) for f in wall_order(plan)]
     return max(views, key=score)
 
 
@@ -472,7 +471,7 @@ def _mini_plan(
     plan: RoomPlan,
     m: ApartmentModel,
     design: DesignModel,
-    side: str,
+    face: Face,
     r: pymupdf.Rect,
 ) -> None:
     room = plan.room
@@ -491,19 +490,14 @@ def _mini_plan(
         )
         * 10,
     )
-    s = side  # треугольник взгляда: вершиной к стене, по середине стены
-    L = side_length(plan.rect, s)  # type: ignore[arg-type]
-    cx, cy = side_point(plan.rect, s, L // 2)  # type: ignore[arg-type]
-    n, a = INWARD[s], ALONG[s]  # type: ignore[index]
-    tip, size = 250, round(3.5 * scale)
-    apex = (cx + n[0] * tip, cy + n[1] * tip)
-    back = (apex[0] + n[0] * size, apex[1] + n[1] * size)
+    # треугольник взгляда: вершиной к стене, по середине стены
+    mid, tip, size = face.length // 2, 250, round(3.5 * scale)
     d.add(
         Poly(
             [
-                apex,
-                (back[0] + a[0] * size // 2, back[1] + a[1] * size // 2),
-                (back[0] - a[0] * size // 2, back[1] - a[1] * size // 2),
+                face.point(mid, tip),
+                face.point(mid + size // 2, tip + size),
+                face.point(mid - size // 2, tip + size),
             ],
             "elev_marker",
         )
@@ -533,6 +527,7 @@ def render_collage(doc: pymupdf.Document, ctx: Context, meta: SheetMeta, room_id
     plans = analyze(ctx.model)
     plan = plans[room_id]
     v = main_wall(ctx.model, plan, ctx.design)
+    assert v.face is not None
     floors = [fl for fl in ctx.design.floors if fl.room_id == room_id]
     floor_text = (
         floors[0].material if floors else str((ctx.concept.get("materials") or {}).get("floor", ""))
@@ -540,7 +535,7 @@ def render_collage(doc: pymupdf.Document, ctx: Context, meta: SheetMeta, room_id
     tiled = any(fl.material == TILE for fl in floors)
     f = lay.field
     name = next(r.name for r in renamed(ctx).rooms if r.id == room_id)
-    head = f"{name}, стена {wall_number(plan, v.side)}"
+    head = f"{name}, стена {wall_number(plan, v.face)}"
     fit_text(
         page, pymupdf.Rect(f.x0 + 6 * MM, f.y0 + 2 * MM, f.x1, f.y0 + 9 * MM), head, 10, bold=True
     )
@@ -562,7 +557,7 @@ def render_collage(doc: pymupdf.Document, ctx: Context, meta: SheetMeta, room_id
         plan,
         ctx.model,
         ctx.design,
-        v.side,
+        v.face,
         pymupdf.Rect(sx, side.y0 + 11 * MM, sx + sw, side.y0 + 81 * MM),
     )
     pic = pymupdf.Rect(sx, side.y0 + 86 * MM, sx + sw, side.y0 + 156 * MM)

@@ -267,20 +267,6 @@ def test_accent_uses_concept_accent_material() -> None:
     assert acc and all(w.material == wf["accent"] and w.color and w.color.hex == want for w in acc)
 
 
-def test_odd_shaped_room_goes_to_todo() -> None:
-    """Помещение сложной формы без отделки стен не пропадает молча."""
-    from dataclasses import replace
-
-    ctx = ctx_for("demo-2k-54", "family_2kids_cat")
-    res = furnish.run(ctx, NO_LLM)
-    electric_run(ctx, res)
-    kid = next(r for r, p in res.plans.items() if p.room.type == "kitchen")
-    plans = {**res.plans, kid: replace(res.plans[kid], is_rect=False)}
-    finish.run(ctx, plans)
-    assert not any(w.room_id == kid for w in ctx.design.walls_finish)
-    assert any("сложной формы" in t and plans[kid].room.name in t for t in ctx.design.designer_todo)
-
-
 def test_bathroom_tiled_to_ceiling() -> None:
     ctx, plans, _ = built("demo-2k-54")
     for rid, plan in plans.items():
