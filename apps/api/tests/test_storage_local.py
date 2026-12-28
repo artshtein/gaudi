@@ -167,10 +167,13 @@ def test_files_route_off_with_s3(client) -> None:
 
 def test_local_only_in_dev_test_e2e_demo() -> None:
     for env in ("production", "prod", "staging"):
-        with pytest.raises(ValidationError):
-            Settings(env=env, storage_backend="local")
+        with pytest.raises(ValidationError, match="STORAGE_BACKEND"):
+            Settings(env=env, storage_backend="local", jwt_secret="x" * 40)
     for env in ("dev", "test", "e2e", "demo"):
-        assert Settings(env=env, storage_backend="local").storage_backend == "local"
+        assert (
+            Settings(env=env, storage_backend="local", jwt_secret="x" * 40).storage_backend
+            == "local"
+        )
 
 
 def test_upload_form_works_without_csrf_header(local, client) -> None:
