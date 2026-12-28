@@ -34,7 +34,7 @@ def outline(pts: Sequence[tuple[float, float]]) -> Polygon:
     return max(parts, key=lambda p: p.area) if parts else poly
 
 
-def _ticks(poly: Polygon) -> tuple[list[int], list[int]]:
+def ticks(poly: Polygon) -> tuple[list[int], list[int]]:
     """Координаты, по которым может пройти граница прямоугольника: углы и точки скосов."""
     pts = list(poly.exterior.coords)
     xs, ys = set(), set()
@@ -55,7 +55,7 @@ def inscribed(poly: Polygon) -> Rect | None:
     """Самый большой прямоугольник по осям внутри помещения; None, если он не описывает комнату."""
     if not poly.is_valid or poly.is_empty:
         return None
-    xs, ys = _ticks(poly)
+    xs, ys = ticks(poly)
     room = prep(poly.buffer(2, join_style="mitre"))
     cols, rows = len(xs) - 1, len(ys) - 1
     inside = [
