@@ -272,6 +272,7 @@ def axo(scene: Scene, corner: Corner, wall_cut: int = 1500) -> list[Face]:
     n = len(prisms)
     after: list[list[int]] = [[] for _ in range(n)]  # i рисуется раньше всех after[i]
     indeg = [0] * n
+    sure: list[set[int]] = [set() for _ in range(n)]  # кто точно дальше: есть плоскость
     for i in range(n):
         bi = boxes[i]
         for j in range(i + 1, n):
@@ -280,18 +281,24 @@ def axo(scene: Scene, corner: Corner, wall_cut: int = 1500) -> list[Face]:
                 continue
             if hulls[i].intersection(hulls[j]).area <= EPS_MM**2:
                 continue
-            f = _front(prisms[i], prisms[j], d) or (1 if depth[j] >= depth[i] else -1)
+            plane = _front(prisms[i], prisms[j], d)
+            f = plane or (1 if depth[j] >= depth[i] else -1)
             a, b = (i, j) if f > 0 else (j, i)
             after[a].append(b)
             indeg[b] += 1
-    # Кана: из готовых первой идёт дальняя; цикл рвём дальней из оставшихся
+            if plane:
+                sure[b].add(a)
+    # Кана: из готовых первой идёт дальняя. Цикл рвём там, где порядок взят по глубине центра
+    # у пересекающихся коробок (стены в узле): иначе панель за стеной ложилась поверх неё
     ready = [(depth[i], i) for i in range(n) if indeg[i] == 0]
     heapq.heapify(ready)
     done = [False] * n
     order: list[int] = []
     while len(order) < n:
         if not ready:
-            k = min((i for i in range(n) if not done[i]), key=lambda i: depth[i])
+            left = [i for i in range(n) if not done[i]]
+            free = [i for i in left if all(done[a] for a in sure[i])]
+            k = min(free or left, key=lambda i: depth[i])
             indeg[k] = 0
             ready.append((depth[k], k))
         _, i = heapq.heappop(ready)

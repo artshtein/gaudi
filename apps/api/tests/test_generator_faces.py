@@ -315,3 +315,30 @@ def test_narrow_wall_heading_does_not_overlap(length: int) -> None:
     _, texts, _, _ = drawing(v, 30, "Р16. Кухня-гостиная, стена 4")
     assert overlaps(texts[:2], 30) == []
     assert text_box(texts[0], 30).bounds[2] <= length + 12 * 30
+
+
+def test_threshold_at_doors_outside_the_work_zone() -> None:
+    """Прихожая сложной формы и ванная: дверь в остатке прихожей, стык всё равно отмечен."""
+    ctx, plans = real("vector-04")
+    m, d = ctx.model, ctx.design
+    hall = next(p for p in plans.values() if p.room.type == "hallway")
+    bath = next(p for p in plans.values() if p.room.type == "bathroom")
+    main = {f.room_id: f for f in d.floors if f.zone != "kitchen_work"}
+    assert main[hall.room.id].material != main[bath.room.id].material
+    text = f"{main[hall.room.id].threshold} {main[bath.room.id].threshold}"
+    pair = {hall.room.id: bath.room.name, bath.room.id: hall.room.name}
+    assert any(f"стык с «{n}»" in (main[r].threshold or "") for r, n in pair.items()), text
+    # на листе 14 столько же линий, сколько стыков в ведомости, каждая во всю ширину проёма
+    lines = surfaces._thresholds(ctx, plans)
+    joints = sum((f.threshold or "").count("стык с") for f in d.floors)
+    assert len(lines) == joints
+    door = next(o for o in m.openings if o.id == "o10")
+    w = next(w for w in m.walls if w.id == door.wall_id)
+    a, b = along(w, door.offset), along(w, door.offset + door.width)
+    cut = LineString([a, b]).buffer(w.thickness / 2 + 5, cap_style="flat")
+    assert [
+        ln
+        for ln in lines
+        if cut.buffer(2).contains(LineString([ln.a, ln.b]))
+        and hypot(ln.b[0] - ln.a[0], ln.b[1] - ln.a[1]) > door.width / 2
+    ]

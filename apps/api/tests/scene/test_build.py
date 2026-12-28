@@ -504,7 +504,7 @@ def test_finish_zones_do_not_overlap_and_grey_without_color():
     assert sum(p.w * p.h for p in ps) == 3800 * 2700
 
 
-def test_finish_skips_non_rect_room_and_unknown_wall():
+def test_finish_non_rect_room_by_its_contour_and_unknown_wall():
     l_room = {
         **ROOM,
         "polygon": [
@@ -517,7 +517,8 @@ def test_finish_skips_non_rect_room_and_unknown_wall():
         ],
     }
     wf = [_wf("main", 0, 3800, 0, 2700, "#ffffff")]
-    assert _finish(build_scene(_apt(SQUARE, rooms=[l_room]), _design(walls_finish=wf))) == []
+    (p,) = _finish(build_scene(_apt(SQUARE, rooms=[l_room]), _design(walls_finish=wf)))
+    assert (p.x, p.z, p.w, p.d) == (2000, 105, 3800, 10)
     wf = [_wf("main", 0, 3800, 0, 2700, "#ffffff", wall="nope")]
     assert _finish(build_scene(_apt(SQUARE, rooms=[ROOM]), _design(walls_finish=wf))) == []
 
