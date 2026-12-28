@@ -18,6 +18,8 @@ test("чужой или удалённый проект: ошибка вмест
   await page.goto("/app/p/00000000-0000-0000-0000-000000000000")
   await expect(page.getByRole("main").getByRole("alert")).toContainText("не найден")
   await expect(page.getByRole("button", { name: "Попробовать снова" })).toBeVisible()
+  // тот же вид, что у остальных экранов: в шапке есть выход к своим проектам
+  await expect(page.getByRole("link", { name: "Мои проекты" })).toBeVisible()
 })
 
 test("защитные заголовки есть у страниц и у API, служебные разделы закрыты от поиска", async ({

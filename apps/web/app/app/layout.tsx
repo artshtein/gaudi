@@ -31,7 +31,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const library = pathname === "/app"
   const immersive = /\/(concepts|finish|order)$/.test(pathname)
   const projectScreen =
-    /^\/app\/p\/[^/]+\/(?:brief|tz|3d|concepts|finish|order|plan(?:\/(?:upload|templates|no-plan|processing|review))?)$/.test(
+    /^\/app\/p\/[^/]+(?:\/(?:brief|tz|3d|concepts|finish|order|plan(?:\/(?:upload|templates|no-plan|processing|review))?))?$/.test(
       pathname,
     )
   // без связи профиль не пришёл: раньше здесь оставалась вечная загрузка

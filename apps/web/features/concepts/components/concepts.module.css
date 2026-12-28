@@ -231,7 +231,8 @@ main:has(.layout .stage) {
       #110b05a6 79%,
       #110b05e6
     ),
-    linear-gradient(45deg, #110d09a6, transparent 57%);
+    linear-gradient(45deg, #110d09bf, transparent 57%),
+    linear-gradient(322deg, #110d09a6 12%, #110d0966 34%, transparent 54%);
 }
 .content {
   display: grid;

@@ -181,7 +181,7 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
         </p>
         <div className={s.area}>
           <div>
-            <label htmlFor="plan-area">Площадь квартиры, м²</label>
+            <label htmlFor="plan-area">Площадь, м²</label>
             <input
               id="plan-area"
               inputMode="decimal"
@@ -219,7 +219,7 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
               ? `Введите площадь от ${AREA_MIN} до ${AREA_MAX} м²`
               : areaError
                 ? "Введите площадь балкона числом или оставьте поле пустым"
-                : "Есть в договоре. По площади рассчитаем размеры, если их нет на плане."}
+                : "Из договора. По площади рассчитаем размеры, если на плане их нет. Можно не заполнять."}
           </p>
         </div>
       </div>
