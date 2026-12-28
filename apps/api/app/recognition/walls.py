@@ -752,7 +752,9 @@ def _as_block(r: tuple[float, float, float, float], kept: list[WallCand]) -> Wal
 
 def _grow(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
     """Конец куска идёт по оси, пока под ней заливка: его оборвал примкнувший щит или
-    узел. Дальше сборка подтянет конец к оси соседней стены."""
+    узел. Дальше сборка подтянет конец к оси соседней стены. Если GROW_MAX
+    застал конец внутри более толстой стены, идущей рядом (перегородка слилась на растре
+    с простенком), кусок идёт до конца этой стены, а не повисает посреди неё (D-104)."""
     if not polys:
         return cands
 
@@ -762,11 +764,20 @@ def _grow(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
     out = []
     for c in cands:
         hor = c.a[1] == c.b[1]
+        ax = 1 if hor else 0
+        piers = [
+            sorted((o.a[1 - ax], o.b[1 - ax]))
+            for o in cands
+            if (o.a[1] == o.b[1]) == hor
+            and o.thickness > c.thickness + SNAP_MM
+            # ось толстой внутри куска: та же стена с утолщением, а не соседняя
+            and c.thickness / 2 < abs(o.a[ax] - c.a[ax]) < o.thickness / 2
+        ]
         ends = []
         for end, sign in ((c.a, -1), (c.b, 1)):
             x, y = end
             step = 0
-            while step < GROW_MAX:
+            while step < GROW_MAX or any(lo < end[1 - ax] + sign * step < hi for lo, hi in piers):
                 nx, ny = (
                     (x + sign * (step + GROW_STEP), y)
                     if hor
@@ -944,6 +955,10 @@ def _close_boxes(
 
 COVER_MM = 20  # допуск касания заливки и куска: округление граней сетки
 OBLIQUE_DEG = 2  # ребро заливки отклоняется от осей больше: косое
+# растр (D-104): вершина края маски отходит от прямой через соседние вершины не больше чем на
+# столько пикселей: 1 на ступеньку и 2 на гуляние края ±1
+PX_TOL = 3.0
+PX_RISE = 9.0  # косое ребро уходит от оси не меньше пикселей, иначе это шум прямой грани
 SIMPLIFY_MM = 5  # вершины сетки и округления на прямом ребре склеиваются
 
 
@@ -981,6 +996,7 @@ def oblique_share(
     polys: list[list[Pt]],
     cands: list[WallCand],
     outline: Sequence[tuple[Pt, Pt, bool]] = (),
+    px_mm: float = 0.0,
 ) -> float:
     """Косые и кривые стены на листе (план R1.1, задача 5): длина рёбер заливки стен,
     отклонённых от осей больше OBLIQUE_DEG, в долях удвоенной длины найденных кусков.
@@ -990,7 +1006,9 @@ def oblique_share(
     меньше COLUMN_MM не считаются. `outline`: косые линии контура стен из штриховки
     (hatch.hatch_outline) с флагом «в счёт», считаются цепочки, которых касается кусок
     (R1.2; до того стены из одной штриховки признак не видел, D-068). На прямых обмерах
-    набора 0-1.4%, лист с одной косой стеной 12%, кривой фасад 12-16% при 8-160 отрезках."""
+    набора 0-1.4%, лист с одной косой стеной 12%, кривой фасад 12-16% при 8-160 отрезках.
+    `px_mm`: мм на пиксель у растра, ступеньки края в PX_TOL и уход от оси
+    меньше PX_RISE пикселей косыми не считаются."""
     # round, а не mitre: у узких треугольников сплошной штриховки mitre оставляет иглы
     shapes = [
         Polygon(p).buffer(TOUCH_GAP, join_style="round")
@@ -1020,9 +1038,10 @@ def oblique_share(
     def explained(ax: float, ay: float, bx: float, by: float) -> bool:
         mid = Point((ax + bx) / 2, (ay + by) / 2)
         ang = math.atan2(by - ay, bx - ax)
+        length = math.hypot(bx - ax, by - ay)
+        tol = max(math.sin(math.radians(1)), PX_TOL * px_mm / length if length else 1.0)
         return any(
-            line.distance(mid) <= reach and abs(math.sin(ang - a)) < math.sin(math.radians(1))
-            for line, reach, a in found
+            line.distance(mid) <= reach and abs(math.sin(ang - a)) < tol for line, reach, a in found
         )
 
     slanted = 0.0
@@ -1040,10 +1059,12 @@ def oblique_share(
         if g.is_empty or not g.intersects(near):
             continue
         for ring in (g.exterior, *g.interiors):
-            pts = list(ring.simplify(SIMPLIFY_MM).coords)
+            pts = list(ring.simplify(max(SIMPLIFY_MM, PX_TOL * px_mm)).coords)
             for (ax, ay), (bx, by) in itertools.pairwise(pts):
                 deg = math.degrees(math.atan2(abs(by - ay), abs(bx - ax)))
                 if min(deg, 90 - deg) <= OBLIQUE_DEG:
+                    continue
+                if min(abs(bx - ax), abs(by - ay)) < PX_RISE * px_mm:
                     continue
                 if explained(ax, ay, bx, by):
                     continue
