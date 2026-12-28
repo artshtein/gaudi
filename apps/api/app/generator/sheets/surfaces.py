@@ -207,27 +207,24 @@ def skirting_rows(ctx: Context) -> tuple[list[list[str]], int]:
     return rows, sum(t for _, t in by_room.values())
 
 
+def skirting_lines(ctx: Context, scale: int) -> list[Line]:
+    """Плинтус на плане: линия в 0,5 мм бумаги от грани стены."""
+    off = round(0.5 * scale)
+    return [
+        Line(face.point(a, off), face.point(b, off), "skirting")
+        for plan in analyze(ctx.model).values()
+        if has_skirting(plan)
+        for face, spans in skirting_spans(plan, ctx.design)
+        for a, b in spans
+    ]
+
+
 def render_skirting(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
     page, lay = new_sheet(doc, meta)
     scale = meta.scale or 50
-    plans = analyze(ctx.model)
     d = base_drawing(ctx.model, scale)
     d.add(*underlay(ctx.design.furniture))
-    off = round(0.5 * scale)
-    for plan in plans.values():
-        if not has_skirting(plan):
-            continue
-        for side, spans in skirting_spans(plan, ctx.design).items():
-            n = INWARD[side]
-            for a, b in spans:
-                pa, pb = side_point(plan.rect, side, a), side_point(plan.rect, side, b)
-                d.add(
-                    Line(
-                        (pa[0] + n[0] * off, pa[1] + n[1] * off),
-                        (pb[0] + n[0] * off, pb[1] + n[1] * off),
-                        "skirting",
-                    )
-                )
+    d.add(*skirting_lines(ctx, scale))
     items, texts = room_labels(renamed(ctx), scale, [])
     d.add(*items, *texts)
     place(page, d, lay.field, scale)

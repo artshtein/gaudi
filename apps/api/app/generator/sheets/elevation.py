@@ -15,7 +15,7 @@ from app.generator.drawing.pdf import place
 from app.generator.drawing.primitives import Circle, Item, Poly
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
-from app.generator.elevations import View, pack, size_mm, view, wall_number
+from app.generator.elevations import View, face_of, pack, size_mm, view, wall_number
 from app.generator.plan.elevation import MARK_STYLE, code_style, drawing
 from app.generator.sheets.electric import _legend, _side, place_padded
 from app.generator.sheets.furniture import side_text
@@ -54,13 +54,17 @@ def render(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
         return []
     scale = mine[0].scale
     names = {r.id: r.name for r in renamed(ctx).rooms}
-    views = [view(ctx.model, plans[e.room_id], e.side, ctx.design) for e in mine]
+    faces = [face_of(plans[e.room_id], e) for e in mine]
+    views = [
+        view(ctx.model, plans[e.room_id], f, ctx.design) for e, f in zip(mine, faces, strict=True)
+    ]
     mm = PT_PER_MM
     w, h = lay.field.width / mm, lay.field.height / mm
     slots = pack(views, scale, w, h)[0]
     soft: list[str] = []
-    for e, (v, x, y) in zip(mine, slots, strict=True):
-        title = f"{e.number}. {names.get(e.room_id, e.room_id)}, стена {wall_number(plans[e.room_id], e.side)}"
+    for e, face, (v, x, y) in zip(mine, faces, slots, strict=True):
+        number = wall_number(plans[e.room_id], face)
+        title = f"{e.number}. {names.get(e.room_id, e.room_id)}, стена {number}"
         d, texts, cands, marks = drawing(v, scale, title)
         wall = box(0, -v.height, v.length, 0)
         avoid = [_mark_box(c) for c in marks]

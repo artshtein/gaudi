@@ -14,11 +14,12 @@ from pydantic import BaseModel
 
 from app.generator.analyze import RoomPlan
 from app.generator.catalog import entry, key_for
-from app.generator.checks import DOUBLE_BEDS, hard
+from app.generator.checks import DOUBLE_BEDS, footprint, hard
 from app.generator.context import Context
-from app.generator.design import Note
-from app.generator.elevations import side_order
+from app.generator.design import Furniture, Note
+from app.generator.elevations import wall_order
 from app.generator.finish import wall_height
+from app.generator.geom import world_to_local
 from app.generator.rules import rule
 from app.generator.sheets.zones import ZONE_NAMES, renamed
 from app.generator.sockets import BATH_ROOMS
@@ -44,13 +45,13 @@ class Rewrite(BaseModel):
     why: dict[str, str]
 
 
-def _wall_no(plan: RoomPlan, wall_id: str | None) -> int | None:
-    if wall_id is None:
-        return None
+def _wall_no(plan: RoomPlan, f: Furniture) -> int | None:
+    """Номер стены, у которой стоит предмет, как на развёртках."""
     for side, wid in plan.wall_ids.items():
-        if wid == wall_id:
-            order = side_order(plan)
-            return order.index(side) + 1 if side in order else None
+        if wid == f.against_wall:
+            t0, t1, *_ = world_to_local(plan.rect, side, footprint(f))
+            face, order = plan.face_at(side, t0, t1), wall_order(plan)
+            return order.index(face) + 1 if face in order else None
     return None
 
 
@@ -121,7 +122,7 @@ def facts(ctx: Context, plans: dict[str, RoomPlan], review_why: dict[str, str]) 
         for f in d.furniture:
             if f.room_id != rid or key_for(f.type) == "kitchen":
                 continue
-            n = _wall_no(plan, f.against_wall)
+            n = _wall_no(plan, f)
             items.append({"name": entry("furniture", key_for(f.type))["name"], "wall": n})
         room: dict[str, Any] = {
             "id": rid,
