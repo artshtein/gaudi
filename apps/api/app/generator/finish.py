@@ -28,7 +28,7 @@ from app.generator.design import (
     WallFinish,
     WarmFloor,
 )
-from app.generator.faces import Face, rect_face
+from app.generator.faces import Face, FaceGap, rect_face
 from app.generator.geom import Rect, Side
 from app.generator.plan.measure import room_inner
 from app.generator.rules import rule
@@ -161,14 +161,32 @@ def floors(
     return out
 
 
+def door_sides(
+    m: ApartmentModel, plans: dict[str, RoomPlan]
+) -> dict[str, list[tuple[str, Face, FaceGap]]]:
+    """Двери и арки: помещения по обе стороны и место проёма на их стенах. Берём все стены
+    помещения, а не стороны рабочей зоны: у комнаты сложной формы дверь бывает и в остатке.
+    Край чужой двери, задевший угол помещения, не в счёт: нужна хотя бы половина проёма."""
+    width = {o.id: o.width for o in m.openings}
+    out: dict[str, list[tuple[str, Face, FaceGap]]] = {}
+    for rid, plan in plans.items():
+        found = [
+            (g, f)
+            for f in plan.faces
+            for g in f.gaps
+            if g.kind in ("door", "arch") and 2 * (g.t1 - g.t0) >= width[g.opening_id]
+        ]
+        for g, f in sorted(found, key=lambda v: v[0].order):
+            sides = out.setdefault(g.opening_id, [])
+            if all(r != rid for r, _, _ in sides):
+                sides.append((rid, f, g))
+    return out
+
+
 def _thresholds(m: ApartmentModel, plans: dict[str, RoomPlan], out: list[Floor]) -> None:
     """Порог-стык у двери, где по разные стороны разные покрытия (записывается в помещение)."""
     main = {f.room_id: f for f in out if f.zone != "kitchen_work"}
-    by_opening: dict[str, list[str]] = {}
-    for rid, plan in plans.items():
-        for g in plan.gaps:
-            if g.kind in ("door", "arch"):
-                by_opening.setdefault(g.opening_id, []).append(rid)
+    by_opening = {k: [rid for rid, _, _ in v] for k, v in door_sides(m, plans).items()}
     names = {r.id: r.name for r in m.rooms}
     for rooms in by_opening.values():
         if len(rooms) != 2 or not all(r in main for r in rooms):
