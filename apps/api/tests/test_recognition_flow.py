@@ -105,6 +105,43 @@ def test_low_confidence_goes_to_operator(client, s3, monkeypatch):
         assert db.scalars(select(Apartment)).one().author == "recognition"
 
 
+def test_client_opens_low_confidence_draft(client, make_client, s3, monkeypatch):
+    """Клиент не ждёт инженера: открывает черновик с замечаниями, задача остаётся в очереди."""
+    issue = {"code": "low_wall_confidence", "element_id": None, "text": "Проверьте контур"}
+    _fake(monkeypatch, 0.0, [issue])
+    register(client)
+    pid = new_project(client)
+    plan = _upload(client, pid, synth_pdf("demo-studio-27")[0])
+    assert plan["draft_ready"] and not plan["has_apartment"]
+    stranger = make_client()
+    register(stranger, email="s@example.com")
+    assert stranger.post(f"{API}/projects/{pid}/plan/draft").status_code == 404
+
+    r = client.post(f"{API}/projects/{pid}/plan/draft")
+    assert r.status_code == 200, r.text
+    got = r.json()
+    assert got["has_apartment"] and not got["draft_ready"] and got["issues"] == [issue]
+    assert got["job_status"] == "needs_operator"
+    assert _step(client, pid) == "plan/review"
+    a = client.get(f"{API}/projects/{pid}/apartment").json()
+    # новая версия: инженер, открывший черновик раньше, не затрёт правки клиента
+    assert a["version"] == 2 and a["model"]["walls"]
+    # повторный клик ничего не ломает
+    assert client.post(f"{API}/projects/{pid}/plan/draft").status_code == 200
+    assert client.get(f"{API}/projects/{pid}/apartment").json()["version"] == 2
+
+
+def test_no_draft_to_open(client, s3, monkeypatch):
+    _fake(monkeypatch, 0.0, [], with_model=False)
+    register(client)
+    pid = new_project(client)
+    assert client.post(f"{API}/projects/{pid}/plan/draft").status_code == 409
+    plan = _upload(client, pid, synth_pdf("demo-studio-27")[0])
+    assert not plan["draft_ready"]
+    r = client.post(f"{API}/projects/{pid}/plan/draft")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "no_draft"
+
+
 def test_no_scale_goes_to_operator(client, s3):
     from tests.recognition.test_walls import _hatched_room
 

@@ -120,7 +120,7 @@ def test_complex_room_goes_to_designer() -> None:
 
     def fake(m):
         out = orig(m)
-        out[bedroom.room.id].is_rect = False
+        out[bedroom.room.id].has_zone = False
         return out
 
     furnish.analyze = fake  # type: ignore[assignment]

@@ -236,6 +236,12 @@ class _Model:
         self._no2d(bodies)
         for g in self._consts(plan.obstacles + plan.door_zones, "fixed"):
             self._no2d(bodies + g)
+        for side, spans in plan.open_spans.items():
+            # спиной к пустоте не ставим; боком к ней предмет стоять может
+            backs = [b for al in self.alts.values() for a in al if a.side == side for b in a.bodies]
+            strips = [local_to_world(plan.rect, side, a, b, 0, 1) for a, b in spans]
+            for g in self._consts(strips, f"open{side}"):
+                self._no2d(backs + g)
         tall = [b for alts in self.alts.values() for a in alts if a.item.tall for b in a.bodies]
         if tall:
             for g in self._consts(plan.window_zones, "win"):

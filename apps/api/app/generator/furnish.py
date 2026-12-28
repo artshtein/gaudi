@@ -139,7 +139,7 @@ def _solve(
     for rid, its in items_for(ctx, plans, option).items():
         plan = plans[rid]
         fns = option.rooms.get(rid, [])
-        if not plan.is_rect:
+        if not plan.has_zone:
             todo.append(f"«{plan.room.name}» сложной формы: мебель расставит дизайнер")
             continue
         if "kitchen" in fns:

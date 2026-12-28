@@ -6,7 +6,8 @@
 - ≥ recog_client_threshold (0,85): план сразу у клиента на проверке, задача done;
 - от recog_operator_threshold (0,6): план у клиента со списком мест для проверки, на пилоте
   его ещё смотрит инженер (задача needs_operator);
-- ниже или ошибка: план у инженера, черновик распознавания ему в помощь, клиенту не виден.
+- ниже или ошибка: план у инженера. Черновик клиент видит, только если сам его откроет
+  (D-101), тогда дальше всё как в среднем случае.
 Если клиент успел сам выбрать или нарисовать план, результат отбрасывается (superseded).
 """
 
@@ -288,6 +289,15 @@ def job_issues(job: RecognitionJob | None, a: Apartment | None) -> list[dict]:
     if a is None or a.author != AUTHOR:
         return []
     return staff_issues(job, a)
+
+
+def open_draft(job: RecognitionJob | None, a: Apartment | None) -> Apartment | None:
+    """Черновик, который клиент может поправить сам: стены нашлись, инженер его ещё не менял."""
+    if job is None or a is None or job.status != "needs_operator":
+        return None
+    if a.author != AUTHOR or a.source_job_id != job.id or not a.model.get("walls"):
+        return None
+    return a
 
 
 def staff_issues(job: RecognitionJob | None, a: Apartment) -> list[dict]:

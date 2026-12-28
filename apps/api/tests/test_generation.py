@@ -347,9 +347,9 @@ def test_collages_fallback_and_todo() -> None:
     r = generate(pkg, LlmClient(NO_LLM))
     plans = an.analyze(make_context(pkg, r.design).model)
     hall = next(k for k, p in plans.items() if p.room.type == "hallway")
-    plans[hall] = replace(plans[hall], is_rect=False)
+    plans[hall] = replace(plans[hall], has_zone=False)
     picked = concept.pick_rooms(plans, r.design)
-    assert hall not in picked and len(picked) == min(3, sum(p.is_rect for p in plans.values()))
+    assert hall not in picked and len(picked) == min(3, sum(p.has_zone for p in plans.values()))
     rooms = {k: p.room.name for k, p in plans.items()}
     plan = [
         {"number": "9-11", "title": "x", "scale": None, "stage": "base", "rendered": True},

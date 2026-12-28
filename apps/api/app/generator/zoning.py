@@ -177,6 +177,8 @@ def options(ctx: Context, plans: dict[str, RoomPlan]) -> list[Option]:
     for r in ctx.model.rooms:
         if r.type in FIXED_FUNCTIONS:
             base[r.id] = list(FIXED_FUNCTIONS[r.type])
+    if not base and not any(r.type in HABITABLE for r in ctx.model.rooms):
+        return []  # у помещений не указан тип: распределять функции не по чему
     has_living = any("living" in fs for fs in base.values())
     kitchen_ok = next(
         (

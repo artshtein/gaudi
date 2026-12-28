@@ -33,6 +33,7 @@ from app.generator.plan.measure import room_inner
 from app.generator.rules import rule
 from app.generator.sockets import BATH_ROOMS, HALL_ROOMS, _Room
 from app.generator.walls import NEAR_WALL, cut, from_wall
+from app.generator.workzone import outline
 from app.generator.zoning import HABITABLE
 
 FLOOR_NAMES = {
@@ -76,7 +77,7 @@ def bath_materials(text: str) -> tuple[str, str]:
 
 
 def _poly(m: ApartmentModel, plan: RoomPlan) -> Polygon:
-    return Polygon(room_inner(m, plan.room))
+    return outline(room_inner(m, plan.room))
 
 
 def _pts(p: Polygon) -> list[Point]:
@@ -121,7 +122,7 @@ def floors(
     out: list[Floor] = []
     for rid, plan in plans.items():
         t = plan.room.type
-        if t in NO_FLOOR or not plan.is_rect:
+        if t in NO_FLOOR:
             continue
         poly = _poly(m, plan)
         if t in BATH_ROOMS:
@@ -202,7 +203,7 @@ def warm_floors(
     notes: list[str] = []
     el = design.electric
     for rid, plan in plans.items():
-        if not plan.is_rect or not _wanted(profile, plan, design):
+        if not plan.has_zone or not _wanted(profile, plan, design):
             continue
         area = _poly(m, plan).buffer(-off, join_style="mitre")
         if plan.room.type == "kitchen_living":
@@ -348,7 +349,7 @@ def ceilings(
     out: list[Ceiling] = []
     notes: list[str] = []
     for rid, plan in plans.items():
-        if plan.room.type in NO_FLOOR or not plan.is_rect:
+        if plan.room.type in NO_FLOOR:
             continue
         typ = kind
         level = base - drop[typ]

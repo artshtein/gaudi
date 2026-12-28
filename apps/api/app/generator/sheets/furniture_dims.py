@@ -79,7 +79,7 @@ def plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
     cands: list[list[Text]] = []
     for f in ctx.design.furniture:
         plan = plans.get(f.room_id)
-        if plan is None or not plan.is_rect:
+        if plan is None or not plan.has_zone:
             continue
         if f.type == "bedside" or (f.type.startswith("kitchen_") and f.type not in BOUND_KITCHEN):
             continue

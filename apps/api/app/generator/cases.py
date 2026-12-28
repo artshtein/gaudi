@@ -14,6 +14,7 @@ import yaml
 from app.core.config import get_settings
 from app.domain.apartment.builder import build
 from app.domain.apartment.geometry import recompute
+from app.domain.apartment.model import ApartmentModel
 from app.domain.brief import realism, tz
 from app.domain.brief.config import load_config
 from app.domain.brief.normalize import normalize
@@ -52,7 +53,11 @@ def case_ids() -> list[tuple[str, str]]:
 
 
 def build_case(template_slug: str, family_id: str) -> dict[str, Any]:
-    model = recompute(build(_templates()[template_slug]))
+    return case_of(recompute(build(_templates()[template_slug])), template_slug, family_id)
+
+
+def case_of(model: ApartmentModel, template_slug: str, family_id: str) -> dict[str, Any]:
+    """Пакет заказа для любой модели квартиры: демо-планировки или распознанного плана."""
     plan = plan_vars(model)
     answers = _families()[family_id]["answers"]
     profile = normalize(answers, plan)

@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import {
   addWall,
+  along,
   bounds,
   centroid,
   cursorAngle,
@@ -21,7 +22,9 @@ import {
   wallLength,
   type Model,
   type Pt,
+  type Room,
 } from "../geometry"
+import { unsure } from "../geometry/fixes"
 import { middle, pinchView, zoomView, type View } from "../geometry/view"
 import { splitRoom } from "../geometry/zones"
 import { useEditor } from "../model/store"
@@ -47,17 +50,18 @@ export function fitView(m: Model, aspect: number): View {
   return { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h }
 }
 
+const FOCUS_MM = 7000
+const roomCenter = (r?: Room) => r && centroid(r.polygon)
+
 export function EditorCanvas({
   underlayUrl,
   readOnly = false,
   focus,
-  recognitionMarks = [],
   showZoom,
 }: {
   underlayUrl?: string | null
   readOnly?: boolean
   focus?: { id: string; at: number } | null
-  recognitionMarks?: string[]
   showZoom?: boolean
 }) {
   const svgRef = useRef<SVGSVGElement>(null)
@@ -94,15 +98,24 @@ export function EditorCanvas({
   useEffect(() => {
     if (!focus || !model || !vb) return
     const m = model
+    const wall = m.walls.find((w) => w.id === focus.id)
     const p =
-      m.walls.find((w) => w.id === focus.id)?.start ??
+      (wall && along(wall, wallLength(wall) / 2)) ??
       m.fixed.find((f) => f.id === focus.id)?.position ??
-      m.rooms.find((r) => r.id === focus.id)?.polygon[0] ??
+      roomCenter(m.rooms.find((r) => r.id === focus.id)) ??
       (() => {
         const o = m.openings.find((x) => x.id === focus.id)
-        return o ? m.walls.find((w) => w.id === o.wall_id)?.start : undefined
+        const host = o && m.walls.find((w) => w.id === o.wall_id)
+        return o && host ? along(host, o.offset + o.width / 2) : undefined
       })()
-    if (p) setVb((v) => (v ? { ...v, x: p.x - v.w / 2, y: p.y - v.h / 2 } : v))
+    if (!p) return
+    // издалека место не разглядеть: приближаем, но уже выбранный клиентом масштаб не отдаляем
+    setVb((v) => {
+      if (!v) return v
+      const k = Math.min(1, FOCUS_MM / v.w)
+      const [w, h] = [v.w * k, v.h * k]
+      return { x: p.x - w / 2, y: p.y - h / 2, w, h }
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.at])
 
@@ -369,7 +382,7 @@ export function EditorCanvas({
   if (!model) return null
   const view = vb ?? fitView(model, 1.5)
   const marks: Record<string, "error" | "warning"> = {}
-  for (const id of recognitionMarks) marks[id] = "warning"
+  if (model) for (const o of unsure(model)) marks[o.id] = "warning"
   for (const i of issues)
     if (i.element_id && marks[i.element_id] !== "error") marks[i.element_id] = i.level
   const selWall = selection?.kind === "wall" ? model.walls.find((w) => w.id === selection.id) : null

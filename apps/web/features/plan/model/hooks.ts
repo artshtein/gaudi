@@ -71,6 +71,16 @@ export function useManualPlan(projectId: string) {
   })
 }
 
+/** Открыть черновик распознавания, не дожидаясь инженера. */
+export function useOpenDraft(projectId: string) {
+  const done = useInvalidate(projectId)
+  return useMutation({
+    mutationFn: () =>
+      call(() => api.POST("/api/v1/projects/{project_id}/plan/draft", p(projectId))),
+    onSuccess: done,
+  })
+}
+
 export function useMeasurerRequest(projectId: string) {
   const done = useInvalidate(projectId)
   return useMutation({

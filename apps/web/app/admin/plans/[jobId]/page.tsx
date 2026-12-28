@@ -37,7 +37,10 @@ export default function OperatorPlan({ params }: { params: Promise<{ jobId: stri
     return <ErrorState message={errorMessage(take.error)} onRetry={() => take.refetch()} />
   if (!loaded) return <LoadingState rows={2} />
   const errors = issues.filter((i) => i.level === "error").length
-  const recognized = take.data.recognition_issues ?? []
+  // места на плане показывает полоса проверки в редакторе
+  const recognized = (take.data.recognition_issues ?? []).filter(
+    (i) => !i.element_id && i.code !== "validation",
+  )
 
   const finish = async () => {
     let ok = await save()
@@ -80,7 +83,6 @@ export default function OperatorPlan({ params }: { params: Promise<{ jobId: stri
       <PlanEditor
         projectId={projectId}
         operator
-        recognitionMarks={recognized.flatMap((i) => (i.element_id ? [i.element_id] : []))}
         underlayUrl={take.data.underlay_url}
         footer={
           <div className="flex flex-wrap items-center gap-3 border-t pt-3">
