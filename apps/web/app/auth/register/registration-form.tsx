@@ -53,7 +53,16 @@ export function RegistrationForm() {
     )
   }
 
-  const error = localError?.text ?? (register.error ? errorMessage(register.error) : null)
+  const serverError = register.error ? errorMessage(register.error) : null
+  // ошибка стоит под своим полем: искать её у кнопки не нужно
+  const problem = (field: Problem["field"]) =>
+    localError?.field === field && (
+      <p role="alert" id={`${field}-error`} className={`${s.notice} ${s.fieldError}`}>
+        {localError.text}
+      </p>
+    )
+  const describe = (field: Problem["field"], hint?: string) =>
+    localError?.field === field ? `${field}-error` : hint
 
   return (
     <form
@@ -74,25 +83,31 @@ export function RegistrationForm() {
         autoComplete="given-name"
         value={form.name}
         onChange={(name) => setForm({ ...form, name })}
+        aria-describedby={describe("name")}
       />
+      {problem("name")}
       <AuthField
         name="email"
         aria-invalid={localError?.field === "email"}
         autoComplete="email"
         value={form.email}
         onChange={(email) => setForm({ ...form, email })}
+        aria-describedby={describe("email")}
       />
+      {problem("email")}
       <AuthField
         name="password"
         aria-invalid={localError?.field === "password"}
         autoComplete="new-password"
         value={form.password}
         onChange={(password) => setForm({ ...form, password })}
-        aria-describedby="hint"
+        aria-describedby={describe("password", "hint")}
       />
-      <p className={s.hint} id="hint">
-        Минимум 8 символов, буква и цифра
-      </p>
+      {problem("password") || (
+        <p className={s.hint} id="hint">
+          Минимум 8 символов, буква и цифра
+        </p>
+      )}
       <div className={s.agreement}>
         <Checkbox
           id="consent"
@@ -116,6 +131,7 @@ export function RegistrationForm() {
           </button>
         </div>
       </div>
+      {problem("consent")}
       {consent.isPending && (
         <p role="status" className={s.notice}>
           Загружаем текст согласия…
@@ -132,9 +148,9 @@ export function RegistrationForm() {
       <div id="terms" hidden={!showConsent || !consent.data} className={s.terms} tabIndex={0}>
         {consent.data?.text}
       </div>
-      {error && (
+      {serverError && (
         <p role="alert" className={s.notice}>
-          {error}
+          {serverError}
         </p>
       )}
       <button type="submit" className={s.submit} disabled={register.isPending || !consent.data}>

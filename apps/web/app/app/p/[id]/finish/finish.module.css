@@ -9,7 +9,8 @@
 .summary > button::after {
   background:
     linear-gradient(#100a06df, #130c0652 13%, transparent 26%, #130d07ad 66%, #130c06eb),
-    linear-gradient(40deg, #120b05bf, transparent 60%);
+    linear-gradient(40deg, #120b05bf, transparent 60%),
+    linear-gradient(322deg, #120b05cc 12%, #120b0580 38%, transparent 60%);
 }
 .empty {
   max-width: 45%;

@@ -85,8 +85,12 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
     qid_of = {path: q["id"] for path, q in L.by_path.items()}
 
     def it(title: str, path: str, value: str) -> str:
-        mark = " (решит дизайнер)" if qid_of.get(path) in auto else ""
-        return f"{title}: {value}{mark}"
+        if qid_of.get(path) not in auto:
+            return f"{title}: {value}"
+        # вопрос пропущен: «ничего» и «не знаю» клиент не говорил
+        if value in ("ничего", "не знаю", "на усмотрение дизайнера"):
+            value = "подберём по плану"
+        return f"{title}: {value} (решит дизайнер)"
 
     h = p["household"]
     people = h["people"]
@@ -94,7 +98,7 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
     who = f"{h['adults_count']} {_plural(h['adults_count'], 'взрослый', 'взрослых', 'взрослых')}"
     if kids:
         ages = ", ".join(str(a) for a in kids)
-        who += f", {len(kids)} {_plural(len(kids), 'ребёнок', 'детей', 'детей')} ({ages} лет)"
+        who += f", {len(kids)} {_plural(len(kids), 'ребёнок', 'детей', 'детей')} ({ages} {_plural(kids[-1], 'год', 'года', 'лет')})"
     if h["elderly_count"]:
         who += f", пожилых: {h['elderly_count']}"
     s: list[Section] = []
@@ -116,12 +120,20 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
             it("Для питомца", "household.pet_needs", L.many("household.pet_needs", h["pet_needs"]))
             if h["pets"]
             else "",
-            it("Пополнение семьи", "household.growth", L.one("household.growth", h["growth"])),
-            it("Гости", "lifestyle.guests", L.one("lifestyle.guests", p["lifestyle"]["guests"])),
+            it(
+                "Пополнение семьи",
+                "household.growth",
+                L.one("household.growth", h["growth"]).lower(),
+            ),
+            it(
+                "Гости",
+                "lifestyle.guests",
+                L.one("lifestyle.guests", p["lifestyle"]["guests"]).lower(),
+            ),
             it(
                 "Ночёвка гостей",
                 "lifestyle.guests_overnight",
-                L.one("lifestyle.guests_overnight", p["lifestyle"]["guests_overnight"]),
+                L.one("lifestyle.guests_overnight", p["lifestyle"]["guests_overnight"]).lower(),
             )
             if p["lifestyle"]["guests_overnight"]
             else "",
@@ -193,7 +205,8 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
                 "kitchen.countertop",
                 L.many("kitchen.countertop", k["countertop"]),
             ),
-            f"Обеденный стол на каждый день: {k['dining_daily_derived']} мест",
+            f"Обеденный стол на каждый день: {k['dining_daily_derived']} "
+            + _plural(k["dining_daily_derived"], "место", "места", "мест"),
             it(
                 "Стол для гостей",
                 "kitchen.dining_guests",

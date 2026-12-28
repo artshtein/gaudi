@@ -37,7 +37,7 @@ class StepInfo:
 _MAP: dict[ProjectStatus, tuple[int, str, str, str]] = {
     ProjectStatus.draft: (1, "plan", "plan", "Нужен план квартиры"),
     ProjectStatus.plan_pending: (1, "plan", "plan", "Ждём план квартиры"),
-    ProjectStatus.plan_recognizing: (1, "plan", "plan/processing", "Распознаём план"),
+    ProjectStatus.plan_recognizing: (1, "plan", "plan/processing", "Готовим план"),
     ProjectStatus.plan_review: (1, "plan", "plan/review", "Проверьте план"),
     ProjectStatus.plan_confirmed: (2, "brief", "brief", "План готов, впереди анкета"),
     ProjectStatus.brief_in_progress: (2, "brief", "brief", "Заполняете анкету"),

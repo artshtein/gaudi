@@ -183,6 +183,7 @@ def commit_upload(project_id: uuid.UUID, body: CommitIn, user: CurrentUser, db: 
         raise ApiError(400, "file_missing", "Файл не загрузился. Попробуйте ещё раз")
     t0 = time.monotonic()
     src = _prepare_upload(db, p, body.file_key, body.page)
+    src.area_m2, src.balcony_m2 = body.area_m2, body.balcony_m2
     recognition.supersede_open_jobs(db, p.id)
     db.add(src)
     db.flush()

@@ -385,7 +385,17 @@ GLAZING_MIN = 1000  # и такой длины
 JAMB_REACH = 300  # крайняя рама остекления от поперечной стены не дальше
 
 
-def _glazing(prims: Prims, k: float, walls: list[WallCand]) -> list[WallCand]:
+def slanted_glazing(
+    prims: Prims, scale: Scale, walls: list[WallCand], slanted: list[WallCand]
+) -> list[WallCand]:
+    """Остекление, которое одним концом упирается в косую стену (балкон raster-04, D-109).
+    Косые стены находятся позже осевых, поэтому это второй проход."""
+    return _glazing(prims, scale.mm_per_pt, walls, slanted) if slanted else []
+
+
+def _glazing(
+    prims: Prims, k: float, walls: list[WallCand], slanted: Sequence[WallCand] = ()
+) -> list[WallCand]:
     """Остекление балкона рисуют полосой без заливки: две грани, внутри стекло и рамы
     (vector-04: грани y 1993 и 2093, стекло 2043, три створки). Полоса между двумя
     поперечными стенами, не покрытая стеной, продолжающая наружную стену вровень по
@@ -416,7 +426,7 @@ def _glazing(prims: Prims, k: float, walls: list[WallCand]) -> list[WallCand]:
                 lo, hi = max(a0, b0), min(a1, b1)
                 if t < GLAZING_T[0] or hi - lo < GLAZING_MIN:
                     continue
-                band = _glazing_band(is_hor, (y0 + y1) / 2, t, lo, hi, short, walls)
+                band = _glazing_band(is_hor, (y0 + y1) / 2, t, lo, hi, short, walls, slanted)
                 if band and not any(_same(band[0], o) for o in out):
                     out += band
     return out
@@ -444,6 +454,7 @@ def _glazing_band(
     hi: float,
     segs: list[tuple[bool, Pt, Pt]],
     walls: list[WallCand],
+    slanted: Sequence[WallCand] = (),
 ) -> list[WallCand]:
     def along(p: Pt) -> float:
         return p[0] if hor else p[1]
@@ -477,6 +488,21 @@ def _glazing_band(
                 and s0 - reach <= axis <= s1 + reach
             ):
                 return c
+        return None
+
+    def slant_at(x: float) -> tuple[float, float] | None:
+        """Где полосу пересекают ось косой стены и её ближняя грань, если грань у конца
+        полосы. Крайнюю раму на растре съедает маска стены, отсюда допуск JAMB_REACH."""
+        for w in slanted:
+            (p0, q0), (p1, q1) = (along(w.a), across(w.a)), (along(w.b), across(w.b))
+            if abs(q1 - q0) <= abs(p1 - p0):
+                continue  # идёт вдоль полосы, а не поперёк
+            if not min(q0, q1) - t - TOUCH_MM <= axis <= max(q0, q1) + t + TOUCH_MM:
+                continue
+            c = p0 + (p1 - p0) * (axis - q0) / (q1 - q0)
+            half = w.thickness / 2 * math.dist(w.a, w.b) / abs(q1 - q0)
+            if abs(c - x) <= half + JAMB_REACH / 2:
+                return c, c - math.copysign(half, c - (lo + hi) / 2)
         return None
 
     def covered() -> bool:
@@ -525,6 +551,15 @@ def _glazing_band(
         return not all(hit)
 
     x_lo, x_hi = cross_at(lo), cross_at(hi)
+    s_lo = slant_at(lo) if x_lo is None else None
+    s_hi = slant_at(hi) if x_hi is None else None
+    if slanted and s_lo is None and s_hi is None:
+        return []  # без косой стены полоса уже разобрана первым проходом
+    start, end = lo, hi  # откос у косой стены доходит до её оси
+    if s_lo is not None:
+        x_lo = start = s_lo[0]
+    if s_hi is not None:
+        x_hi = end = s_hi[0]
     if x_lo is None or x_hi is None or covered() or not flush() or not open_side():
         return []
     # крайние рамы: поперечные линии во всю толщину полосы ближе JAMB_REACH к концам
@@ -538,6 +573,11 @@ def _glazing_band(
     )
     left = min((j for j in jambs if lo + SAME_GAP < j <= lo + JAMB_REACH), default=None)
     right = max((j for j in jambs if hi - JAMB_REACH <= j < hi - SAME_GAP), default=None)
+    # раму у косой стены съела маска: она такая же, как на другом конце, от грани стены
+    if left is None and right is not None and s_lo is not None:
+        left = s_lo[1] + (hi - right)
+    if right is None and left is not None and s_hi is not None:
+        right = s_hi[1] - (left - lo)
     if left is None or right is None or right - left < GLAZING_MIN / 2:
         return []
 
@@ -546,7 +586,7 @@ def _glazing_band(
         b = (round(q), round(axis)) if hor else (round(axis), round(q))
         return WallCand(a, b, round(t), "fill", 0.8, "glazing")
 
-    return [cand(lo, left), cand(right, hi)]
+    return [cand(start, left), cand(right, end)]
 
 
 def _covered(c: WallCand, others: list[WallCand]) -> bool:
@@ -752,7 +792,9 @@ def _as_block(r: tuple[float, float, float, float], kept: list[WallCand]) -> Wal
 
 def _grow(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
     """Конец куска идёт по оси, пока под ней заливка: его оборвал примкнувший щит или
-    узел. Дальше сборка подтянет конец к оси соседней стены."""
+    узел. Дальше сборка подтянет конец к оси соседней стены. Если GROW_MAX
+    застал конец внутри более толстой стены, идущей рядом (перегородка слилась на растре
+    с простенком), кусок идёт до конца этой стены, а не повисает посреди неё (D-104)."""
     if not polys:
         return cands
 
@@ -762,11 +804,20 @@ def _grow(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand]:
     out = []
     for c in cands:
         hor = c.a[1] == c.b[1]
+        ax = 1 if hor else 0
+        piers = [
+            sorted((o.a[1 - ax], o.b[1 - ax]))
+            for o in cands
+            if (o.a[1] == o.b[1]) == hor
+            and o.thickness > c.thickness + SNAP_MM
+            # ось толстой внутри куска: та же стена с утолщением, а не соседняя
+            and c.thickness / 2 < abs(o.a[ax] - c.a[ax]) < o.thickness / 2
+        ]
         ends = []
         for end, sign in ((c.a, -1), (c.b, 1)):
             x, y = end
             step = 0
-            while step < GROW_MAX:
+            while step < GROW_MAX or any(lo < end[1 - ax] + sign * step < hi for lo, hi in piers):
                 nx, ny = (
                     (x + sign * (step + GROW_STEP), y)
                     if hor
@@ -944,6 +995,10 @@ def _close_boxes(
 
 COVER_MM = 20  # допуск касания заливки и куска: округление граней сетки
 OBLIQUE_DEG = 2  # ребро заливки отклоняется от осей больше: косое
+# растр (D-104): вершина края маски отходит от прямой через соседние вершины не больше чем на
+# столько пикселей: 1 на ступеньку и 2 на гуляние края ±1
+PX_TOL = 3.0
+PX_RISE = 9.0  # косое ребро уходит от оси не меньше пикселей, иначе это шум прямой грани
 SIMPLIFY_MM = 5  # вершины сетки и округления на прямом ребре склеиваются
 
 
@@ -981,6 +1036,7 @@ def oblique_share(
     polys: list[list[Pt]],
     cands: list[WallCand],
     outline: Sequence[tuple[Pt, Pt, bool]] = (),
+    px_mm: float = 0.0,
 ) -> float:
     """Косые и кривые стены на листе (план R1.1, задача 5): длина рёбер заливки стен,
     отклонённых от осей больше OBLIQUE_DEG, в долях удвоенной длины найденных кусков.
@@ -990,7 +1046,9 @@ def oblique_share(
     меньше COLUMN_MM не считаются. `outline`: косые линии контура стен из штриховки
     (hatch.hatch_outline) с флагом «в счёт», считаются цепочки, которых касается кусок
     (R1.2; до того стены из одной штриховки признак не видел, D-068). На прямых обмерах
-    набора 0-1.4%, лист с одной косой стеной 12%, кривой фасад 12-16% при 8-160 отрезках."""
+    набора 0-1.4%, лист с одной косой стеной 12%, кривой фасад 12-16% при 8-160 отрезках.
+    `px_mm`: мм на пиксель у растра, ступеньки края в PX_TOL и уход от оси
+    меньше PX_RISE пикселей косыми не считаются."""
     # round, а не mitre: у узких треугольников сплошной штриховки mitre оставляет иглы
     shapes = [
         Polygon(p).buffer(TOUCH_GAP, join_style="round")
@@ -1020,9 +1078,10 @@ def oblique_share(
     def explained(ax: float, ay: float, bx: float, by: float) -> bool:
         mid = Point((ax + bx) / 2, (ay + by) / 2)
         ang = math.atan2(by - ay, bx - ax)
+        length = math.hypot(bx - ax, by - ay)
+        tol = max(math.sin(math.radians(1)), PX_TOL * px_mm / length if length else 1.0)
         return any(
-            line.distance(mid) <= reach and abs(math.sin(ang - a)) < math.sin(math.radians(1))
-            for line, reach, a in found
+            line.distance(mid) <= reach and abs(math.sin(ang - a)) < tol for line, reach, a in found
         )
 
     slanted = 0.0
@@ -1040,10 +1099,12 @@ def oblique_share(
         if g.is_empty or not g.intersects(near):
             continue
         for ring in (g.exterior, *g.interiors):
-            pts = list(ring.simplify(SIMPLIFY_MM).coords)
+            pts = list(ring.simplify(max(SIMPLIFY_MM, PX_TOL * px_mm)).coords)
             for (ax, ay), (bx, by) in itertools.pairwise(pts):
                 deg = math.degrees(math.atan2(abs(by - ay), abs(bx - ax)))
                 if min(deg, 90 - deg) <= OBLIQUE_DEG:
+                    continue
+                if min(abs(bx - ax), abs(by - ay)) < PX_RISE * px_mm:
                     continue
                 if explained(ax, ay, bx, by):
                     continue

@@ -13,7 +13,7 @@ pi_heif.register_heif_opener()  # фото с айфона (HEIC) открыва
 
 ALLOWED = {"application/pdf", "image/png", "image/jpeg", "image/webp", "image/heic"}
 THUMB_PX = 480
-UNDERLAY_PX = 2400
+UNDERLAY_PX = 2500  # как raster.MAX_PX: второе сжатие размывает тонкие стены (D-111)
 PHOTOS = {"image/png", "image/jpeg", "image/webp", "image/heic"}  # референсы клиента
 PHOTO_PX = 2000
 # JPEG читается сразу уменьшенным, поэтому проходит и снимок 108 Мп. PNG и WEBP раскрываются в

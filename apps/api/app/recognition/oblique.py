@@ -6,6 +6,10 @@
 Куски одной оси сливаются; разрыв от GAP_MIN (окно, проём) не ищем, стена идёт сплошной
 с низкой уверенностью, проёмы на косых стенах в R1.1 вне задачи. Осевые куски, которыми
 сетка взяла косую полосу лесенкой, выбрасываются.
+
+На растре (D-104, `px_mm` больше нуля) косая грань это ступеньки в пиксель. Контур
+упрощается с допуском в пикселях, иначе грань распадается на короткие хорды, похожие на
+дугу и не параллельные хордам другой грани.
 """
 
 import math
@@ -20,6 +24,8 @@ from app.recognition.walls import (
     COVER_MM,
     MIN_LEN,
     OBLIQUE_DEG,
+    PX_RISE,
+    PX_TOL,
     SIMPLIFY_MM,
     T_MAX,
     T_MIN,
@@ -63,18 +69,21 @@ def _turn(a: Pt, b: Pt, c: Pt) -> float:
     return abs(math.degrees((d2 - d1 + math.pi) % (2 * math.pi) - math.pi))
 
 
-def _edges(fill) -> list[Edge]:
+def _edges(fill, px_mm: float = 0.0) -> list[Edge]:
     """Косые рёбра контура заливки длиннее MIN_LEN. Ребро, у которого косой сосед тоже не
     короче MIN_LEN и повёрнут меньше чем на CURVE_TURN, это хорда дуги (кривой фасад): не
     стена. Осевой сосед с малым поворотом (вертикальная стена с изломом в 5°) не мешает."""
     out: list[Edge] = []
+    tol = max(SIMPLIFY_MM, PX_TOL * px_mm)
     for g in getattr(fill, "geoms", [fill]):
         for ring in (g.exterior, *g.interiors):
-            pts = list(ring.simplify(SIMPLIFY_MM).coords)[:-1]
+            pts = list(ring.simplify(tol).coords)[:-1]
             n = len(pts)
             for i in range(n):
                 a, b = pts[i], pts[(i + 1) % n]
                 if math.dist(a, b) < MIN_LEN or not _slanted(a, b):
+                    continue
+                if min(abs(b[0] - a[0]), abs(b[1] - a[1])) < PX_RISE * px_mm:
                     continue
                 prev, nxt = pts[i - 1], pts[(i + 2) % n]
                 # короткий сосед (уголок у стыка заливок) хордой дуги не считается
@@ -93,14 +102,21 @@ def _edges(fill) -> list[Edge]:
     return out
 
 
-def _pair(e1: Edge, e2: Edge, fill) -> tuple[Pt, Pt, float] | None:
+def _parallel_sin(length: float, px_mm: float) -> float:
+    """Синус допуска параллельности. На растре концы ребра длиной `length` известны с
+    точностью до пикселя, у короткого ребра угол плавает больше PARALLEL_DEG."""
+    return max(math.sin(math.radians(PARALLEL_DEG)), PX_TOL * px_mm / length)
+
+
+def _pair(e1: Edge, e2: Edge, fill, px_mm: float = 0.0) -> tuple[Pt, Pt, float] | None:
     """Ось и толщина полосы между двумя рёбрами или None."""
     (ax, ay), (bx, by) = e1
     length = math.dist(e1[0], e1[1])
     ux, uy = (bx - ax) / length, (by - ay) / length
     (cx, cy), (dx, dy) = e2
     vx, vy = dx - cx, dy - cy
-    if abs(ux * vy - uy * vx) / math.hypot(vx, vy) > math.sin(math.radians(PARALLEL_DEG)):
+    other = math.hypot(vx, vy)
+    if abs(ux * vy - uy * vx) / other > _parallel_sin(min(length, other), px_mm):
         return None
     nx, ny = -uy, ux
     s = [(px - ax) * ux + (py - ay) * uy for px, py in e2]
@@ -120,7 +136,7 @@ def _pair(e1: Edge, e2: Edge, fill) -> tuple[Pt, Pt, float] | None:
     return at(s0, d / 2), at(s1, d / 2), abs(d)
 
 
-def _merge(pieces: list[tuple[Pt, Pt, float]]) -> list[WallCand]:
+def _merge(pieces: list[tuple[Pt, Pt, float]], px_mm: float = 0.0) -> list[WallCand]:
     """Куски одной оси и толщины: одна стена от крайнего до крайнего конца."""
     groups: list[list[tuple[Pt, Pt, float]]] = []
     for p in pieces:
@@ -128,10 +144,11 @@ def _merge(pieces: list[tuple[Pt, Pt, float]]) -> list[WallCand]:
             q = g[0]
             ux, uy = q[1][0] - q[0][0], q[1][1] - q[0][1]
             vx, vy = p[1][0] - p[0][0], p[1][1] - p[0][1]
-            cross = abs(ux * vy - uy * vx) / (math.hypot(ux, uy) * math.hypot(vx, vy))
+            lu, lv = math.hypot(ux, uy), math.hypot(vx, vy)
+            cross = abs(ux * vy - uy * vx) / (lu * lv)
             off = abs((p[0][0] - q[0][0]) * -uy + (p[0][1] - q[0][1]) * ux) / math.hypot(ux, uy)
             if (
-                cross < math.sin(math.radians(PARALLEL_DEG))
+                cross < _parallel_sin(min(lu, lv), px_mm)
                 and off <= AXIS_MM
                 and abs(p[2] - q[2]) <= T_SAME
             ):
@@ -170,21 +187,24 @@ def _merge(pieces: list[tuple[Pt, Pt, float]]) -> list[WallCand]:
     return out
 
 
-def oblique_walls(polys: list[list[Pt]], cands: list[WallCand]) -> list[WallCand]:
+def oblique_walls(
+    polys: list[list[Pt]], cands: list[WallCand], px_mm: float = 0.0
+) -> list[WallCand]:
     """Косые стены по парам параллельных косых рёбер заливки. `cands` (осевые куски) пока
-    не нужны: косая полоса может стоять и отдельно от осевых стен."""
+    не нужны: косая полоса может стоять и отдельно от осевых стен. `px_mm`: мм на пиксель
+    у растра, 0 у вектора."""
     del cands
     if not polys:
         return []
     fill = _fill(polys)
-    edges = _edges(fill)
+    edges = _edges(fill, px_mm)
     pieces = []
     for i, e1 in enumerate(edges):
         check()  # срок растра (budget.py)
         for e2 in edges[i + 1 :]:
-            if (p := _pair(e1, e2, fill)) is not None:
+            if (p := _pair(e1, e2, fill, px_mm)) is not None:
                 pieces.append(p)
-    return _merge(pieces)
+    return _merge(pieces, px_mm)
 
 
 def _rect(c: WallCand):

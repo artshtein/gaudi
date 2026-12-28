@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 from app.domain.apartment.model import OpeningType
 from app.recognition.scale import Scale
 from app.recognition.types import Mark, Prims
-from app.recognition.walls import AXIS_MM, BOX_LEN, WallCand, _inside, wall_polys
+from app.recognition.walls import AXIS_MM, BOX_LEN, GLAZING_MIN, WallCand, _inside, wall_polys
 
 DOOR_R = (500, 1300)  # входные и балконные двери шире межкомнатных
 GAP = (500, 2500)
@@ -34,6 +34,7 @@ FACE_GAP = 15
 BLOCK_GAP = 100  # дверь и окно балконного блока: между полотном и рамой окна не больше
 SASH_GAP = 200  # створки одного окна идут через импост не шире
 CAP_MM = 250  # торцевая линия стены внутри разрыва от его края не дальше
+STUB_LEN = 700  # стенка короба шахты у стены короче, перегородка у двери длиннее
 CAP_SHARE = 0.8  # торцевая линия не короче такой доли толщины
 FRAME_INSET = 200  # рама окна внутри проёма отступает от откосов не больше
 HINGE_SNAP_MM = 150  # центр дуги двери от откоса со стороны петли не дальше
@@ -328,10 +329,18 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
             clusters.append([sp])
         for cl in clusters:
             n = len(set().union(*(x[2] for x in cl)))
-            if not WINDOW_LINES[0] <= n <= WINDOW_LINES[1]:
-                continue
             lo, hi = _edge(cl, 0, min), _edge(cl, 1, max)
+            # у остекления стекло уже проверено в walls._glazing, на растре это одна линия;
+            # короче проёма остекления бывает только грань поперечной стены
+            glass = line.glazing and hi - lo >= GLAZING_MIN / 2
+            if not (1 if glass else WINDOW_LINES[0]) <= n <= WINDOW_LINES[1]:
+                continue
             lo, hi = _gap_around(line, lo, hi, lines)
+            if line.glazing:  # проём остекления: весь промежуток между откосами
+                mid = (lo + hi) / 2
+                for (_, p_hi, _), (p_lo, _, _) in zip(line.pieces, line.pieces[1:], strict=False):
+                    if p_hi <= mid <= p_lo:
+                        lo, hi = p_hi, p_lo
             found.append((line, lo, hi, n))
     return found
 
@@ -412,7 +421,9 @@ def _corner_gaps(
     Торец не свободный (R1.2, vector-04), если:
     - сбоку от него заливка, и кусок не длиннее BOX_LEN: стенка короба шахты, торец в
       углу короба;
-    - в него упирается арка у угла поперечной перегородки: торец служит ей откосом."""
+    - в него упирается арка у угла поперечной перегородки: торец служит ей откосом. Из двух
+      торцов у одного угла проём остаётся у длинного куска: короткий это стенка короба
+      шахты, у которой на растре потерялась крышка (raster-04, D-109)."""
     found: list[tuple[_Line, float, int, _Line, float, float]] = []
     for line in lines:
         reach = line.thickness / 2 + SAME_MM
@@ -447,15 +458,30 @@ def _corner_gaps(
                 for d in (-side, side)
             ):
                 continue
-            found.append((line, e, sign, cross, lo, hi))
-    return [
-        (line, lo, hi)
-        for line, e, _, _, lo, hi in found
-        if not any(
-            cross is line and abs(other.axis - e) <= other.thickness / 2 + CAP_MM
-            for other, _, _, cross, _, _ in found
+            found.append((line, e, piece[1] - piece[0], cross, lo, hi))
+
+    def jamb(end: tuple[_Line, float, int, _Line, float, float]) -> bool:
+        """Торец `end` откос арки, которая подходит к нему от поперечной перегородки."""
+        return any(
+            o[3] is end[0]
+            and abs(o[0].axis - end[1]) <= o[0].thickness / 2 + CAP_MM
+            and not stub(o, end)
+            for o in found
         )
-    ]
+
+    def stub(end: tuple[_Line, float, int, _Line, float, float], other: tuple) -> bool:
+        """`end` короткая стенка короба, а у того же угла кончается кусок длиннее."""
+        return end[2] <= STUB_LEN and other[2] > end[2]
+
+    def beaten(end: tuple[_Line, float, int, _Line, float, float]) -> bool:
+        return any(
+            o[0] is end[3]
+            and abs(end[0].axis - o[1]) <= end[0].thickness / 2 + CAP_MM
+            and stub(end, o)
+            for o in found
+        )
+
+    return [(f[0], f[4], f[5]) for f in found if not jamb(f) and not beaten(f)]
 
 
 def _marked(

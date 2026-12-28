@@ -32,6 +32,9 @@ ROTATION: dict[Side, int] = {"N": 0, "E": 90, "S": 180, "W": 270}
 LEFT: dict[Side, Side] = {"N": "W", "E": "N", "S": "E", "W": "S"}  # слева от сидящего лицом к стене
 DIVERSE_MM = 300
 H2_RETRIES = 10
+# доли условного времени комнаты: первое полное решение самое трудное, остальные ищутся от него
+FIRST_SHARE = 0.26
+TOTAL_SHARE = 0.4
 
 
 @dataclass
@@ -452,11 +455,12 @@ def _cut(mod: _Model, solver: cp_model.CpSolver) -> None:
     mod.m.add_bool_or(lits)
 
 
-def _solver(limit_s: float, seed: int, wall_s: float) -> cp_model.CpSolver:
-    """Один поток и детерминированное время: результат не зависит от загрузки машины.
-    Срок по часам wall_s срабатывает, только если машина сильно медленнее обычной."""
+def _solver(budget: float, seed: int, wall_s: float) -> cp_model.CpSolver:
+    """Один поток и условное время решателя: результат не зависит от загрузки машины.
+    Срок по часам wall_s это страховка. Брать его впритык нельзя: CP-SAT прикидывает по прошлым
+    шагам, успеет ли сделать следующий, и сдаётся задолго до срока (D-110)."""
     solver = cp_model.CpSolver()
-    solver.parameters.max_deterministic_time = limit_s
+    solver.parameters.max_deterministic_time = budget
     solver.parameters.max_time_in_seconds = max(wall_s, 0.05)
     solver.parameters.num_workers = 1
     solver.parameters.random_seed = seed
@@ -509,7 +513,7 @@ def clear_passage(
 
 
 def _hint_core(
-    mod: _Model, plan: RoomPlan, items: list[ItemSpec], limit_s: float, seed: int
+    mod: _Model, plan: RoomPlan, items: list[ItemSpec], budget: float, seed: int, wall_s: float
 ) -> Variant | None:
     """Сначала расставляем только главное (кровати, гарнитур, сантехнику) и подсказываем это
     полной задаче: у неё сразу есть допустимое решение, дальше она только улучшает.
@@ -518,7 +522,7 @@ def _hint_core(
     if not core or len(core) == len(items):
         return None
     small = _Model(plan, core)
-    solver = _solver(limit_s, seed, limit_s * 4)
+    solver = _solver(budget, seed, wall_s)
     if solver.solve(small.m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return None
     fallback = _extract(small, solver)
@@ -544,24 +548,28 @@ def place_room(
     plan: RoomPlan, items: list[ItemSpec], passage: int, k: int, time_limit_s: float, seed: int
 ) -> list[Variant]:
     """До k различных вариантов расстановки, лучшие первыми. Пусто, только если ставить нечего:
-    иначе хотя бы один вариант, пусть с выпавшими предметами."""
+    иначе хотя бы один вариант, пусть с выпавшими предметами. time_limit_s в условных секундах
+    решателя: одинаковая задача даёт одинаковый ответ на любой машине."""
     if not items:
         return []
-    deadline = time.monotonic() + time_limit_s
+    # часы только на случай зависшей машины, работу ограничивает условное время решателя
+    deadline = time.monotonic() + float(rule("placement", "solver.room_wall_guard_s"))
     mod = _Model(plan, items)
-    fallback = _hint_core(mod, plan, items, time_limit_s * 0.15, seed)
+    fallback = _hint_core(mod, plan, items, time_limit_s * 0.15, seed, deadline - time.monotonic())
     out: list[Variant] = []
     failed: list[Variant] = []
-    first = time_limit_s * 0.4  # первое полное решение самое трудное, остальные ищутся от него
+    first = time_limit_s * FIRST_SHARE
     per_solve = max(time_limit_s * 0.2 / (k + 1), 0.05)
+    spent = 0.0
     tries = 0
     while len(out) < k and tries < k + H2_RETRIES:
         tries += 1
         left = deadline - time.monotonic()
-        if left <= 0 and tries > 1:
+        if tries > 1 and (left <= 0 or spent >= time_limit_s * TOTAL_SHARE):
             break
         solver = _solver(first if tries == 1 else per_solve, seed, max(left, 0.5))
         status = solver.solve(mod.m)
+        spent += solver.response_proto.deterministic_time
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             break
         v = _extract(mod, solver)

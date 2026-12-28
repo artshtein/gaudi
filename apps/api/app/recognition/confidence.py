@@ -44,6 +44,10 @@ SCALE_GUESS = _issue(
     "Масштаб на картинке не найден, задан примерно. Введите длину одной стены, план "
     "пересчитается целиком.",
 )
+SCALE_AREA = _issue(
+    "scale_area",
+    "Размеры рассчитали по площади квартиры. Знаете длину стены? Введите её, план станет точнее.",
+)
 SCALE_DISAGREE = _issue(
     "scale_disagree", "Размеры на плане не сходятся с подписью масштаба. Проверьте масштаб."
 )
@@ -61,6 +65,8 @@ def score(
         issues.append(dict(SCALE_UNKNOWN))
     if scale.source == "guess":
         issues.append(dict(SCALE_GUESS))
+    if scale.source == "area":
+        issues.append(dict(SCALE_AREA))
     if scale.disagree:
         issues.append(dict(SCALE_DISAGREE))
     if oblique_gaps:

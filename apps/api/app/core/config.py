@@ -16,6 +16,11 @@ def _default_packages() -> Path:
 LOCAL_STORAGE_ENVS = ("dev", "test", "e2e", "demo")
 
 
+# окружения разработчика: тут годятся значения по умолчанию, известные всем из репозитория
+DEV_ENVS = ("dev", "test", "e2e")
+DEV_JWT_SECRET = "dev-secret-change-me-dev-secret-change-me"  # noqa: S105
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -23,7 +28,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://gaudi:gaudi@localhost:5432/gaudi"
     redis_url: str | None = None
 
-    jwt_secret: str = Field(default="dev-secret-change-me-dev-secret-change-me", min_length=32)
+    jwt_secret: str = Field(default=DEV_JWT_SECRET, min_length=32)
     access_ttl_seconds: int = 15 * 60
     refresh_ttl_seconds: int = 30 * 24 * 3600
     cookie_secure: bool = False
@@ -87,6 +92,13 @@ class Settings(BaseSettings):
         # белый список: «prod», «staging» и любое новое окружение local не получат
         if self.storage_backend == "local" and self.env not in LOCAL_STORAGE_ENVS:
             raise ValueError("STORAGE_BACKEND=local только для dev, test и e2e")
+        return self
+
+    @model_validator(mode="after")
+    def _own_secrets_outside_dev(self) -> "Settings":
+        # секрет из репозитория знает каждый: с ним подделывается вход и ссылка на чужой файл
+        if self.env not in DEV_ENVS and self.jwt_secret == DEV_JWT_SECRET:
+            raise ValueError("Задайте свой JWT_SECRET: значение по умолчанию только для разработки")
         return self
 
 

@@ -6,9 +6,12 @@
 """
 
 import logging
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+
+from shapely.geometry import Polygon
 
 from app.core.config import get_settings
 from app.domain.apartment.model import ApartmentModel
@@ -30,16 +33,23 @@ from app.recognition.openings import detect_openings
 from app.recognition.parapet import detect_parapets, rooms_without
 from app.recognition.raster import NotAPlan, load, straighten, to_prims
 from app.recognition.rooms import declared_area, label_rooms
-from app.recognition.scale import Scale, find_scale, guess_scale
+from app.recognition.scale import Scale, area_scale, find_scale, guess_scale
 from app.recognition.types import Prims
-from app.recognition.walls import detect_walls, glazing_points, oblique_share, wall_polys
+from app.recognition.walls import (
+    detect_walls,
+    glazing_points,
+    oblique_share,
+    slanted_glazing,
+    wall_polys,
+)
 
 log = logging.getLogger(__name__)
-RASTER_BUDGET_S = 15.0  # срок на картинку: план набора около 3 с, запас на медленную машину
+RASTER_BUDGET_S = 45.0  # срок на картинку: план набора 8-14 с, запас на загруженную машину
 # растр всегда идёт к оператору (D-074 п. 3): уверенность ниже recog_operator_threshold (0,6)
 RASTER_MAX_CONF = 0.5
 # масштаб угадан, помещений нет, а стены разбросаны шире: это крошки на фото, а не квартира
 MAX_SPAN_MM = 40_000
+ALL_ROOMS = (0.93, 1.25)  # сумма помещений к площади из договора: все найдены
 OnStep = Callable[[str], None]  # имя законченного шага: сервис показывает этап клиенту
 
 
@@ -105,10 +115,11 @@ def recognize_image(
     mm_per_px: float | None = None,
     budget_s: float | None = None,
     on_step: OnStep | None = None,
+    area_m2: float | None = None,
 ) -> Result:
-    """Растр: `mm_per_px` известен (прогон набора, масштаб от оператора) или берётся
-    заглушка `guess_scale` с issue `scale_guess` и низкой уверенностью. `budget_s`
-    больше боевого только у прогона набора: качество не должно зависеть от скорости
+    """Растр: `mm_per_px` известен (прогон набора, масштаб от оператора), считается по площади
+    квартиры вместе с балконом `area_m2` от клиента (`area_scale`) или берётся заглушка
+    `guess_scale` с issue `scale_guess` и низкой уверенностью. `budget_s` больше боевого только у прогона набора: качество не должно зависеть от скорости
     машины CI."""
     clock = _Clock(on_step)
     try:
@@ -116,7 +127,7 @@ def recognize_image(
             # медленная машина (демо-стенд, D-077) задаёт свой срок настройкой
             budget_s = get_settings().recognition_raster_budget_s or RASTER_BUDGET_S
         with limit(budget_s):
-            return _image(data, mm_per_px, clock)
+            return _image(data, mm_per_px, clock, area_m2)
     except Overtime:
         log.warning("raster recognition over budget: %s", clock.timings)
         return Result(None, 0.0, [dict(TOO_COMPLEX)], clock.timings)
@@ -130,7 +141,21 @@ def _span_mm(m: ApartmentModel) -> int:
     return max(max(xs) - min(xs), max(ys) - min(ys)) if xs else 0
 
 
-def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
+def _refine(m: ApartmentModel | None, area_m2: float) -> float | None:
+    """Поправка масштаба по сумме помещений, если нашлись все: контур стен чуть врёт на углах
+    и окнах. Помещений не хватает, значит сумме верить нельзя."""
+    if m is None:
+        return None
+    total = sum(Polygon([(p.x, p.y) for p in r.polygon]).area for r in m.rooms) / 1e6
+    if not ALL_ROOMS[0] <= total / area_m2 <= ALL_ROOMS[1]:
+        return None
+    k = math.sqrt(area_m2 / total)
+    return k if abs(k - 1) > 0.005 else None
+
+
+def _image(
+    data: bytes, mm_per_px: float | None, clock: _Clock, area_m2: float | None = None
+) -> Result:
     img, k = load(data)
     img, deg = straighten(img)
     # масштаб задан для исходных пикселей, картинка могла уменьшиться в k раз
@@ -141,13 +166,21 @@ def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
         return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
     clock.tick("raster")
     # без масштаба зоны пола не отсеиваются (hatch_mask), заглушка видит их как стены
-    scale = Scale(given, "given", 1.0) if given else guess_scale(prims)
+    if given:
+        scale = Scale(given, "given", 1.0)
+    else:
+        scale = area_scale(prims, area_m2) if area_m2 else guess_scale(prims)
+        if scale.source == "area":  # с настоящим масштабом зоны пола и штриховка отсеиваются
+            prims = to_prims(img, scale.mm_per_pt)
     clock.tick("scale")
     if scale.source == "none":
         # ни одной стены: это не план, про масштаб спрашивать нечего
         issue = SCALE_UNKNOWN if prims.polys else NOT_A_PLAN
         return Result(None, 0.0, [dict(issue)], clock.timings)
-    r = _recognize(prims, scale, clock)
+    r = _recognize(prims, scale, clock, scale.mm_per_pt)
+    if area_m2 and scale.source == "area" and (k2 := _refine(r.model, area_m2)):
+        scale = Scale(scale.mm_per_pt * k2, "area", scale.confidence)
+        r = _recognize(prims, scale, clock, scale.mm_per_pt)
     if r.model and not r.model.walls:
         # пятна в маске есть, а стен из них не вышло: пустая квартира никому не нужна
         return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
@@ -163,20 +196,22 @@ def _image(data: bytes, mm_per_px: float | None, clock: _Clock) -> Result:
     return r
 
 
-def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:
+def _recognize(prims: Prims, scale: Scale, clock: _Clock, px_mm: float = 0.0) -> Result:
+    """`px_mm`: мм на пиксель у растра (край стен ступенчатый), 0 у вектора."""
     tick = clock.tick
     timings = clock.timings
     walls = detect_walls(prims, scale)
     tick("walls")
     fills = wall_polys(prims, scale)
-    slanted = oblique_walls(fills, walls)
+    slanted = oblique_walls(fills, walls, px_mm)
     walls = drop_staircase(walls, slanted, fills)
+    walls += slanted_glazing(prims, scale, walls, slanted)
     parapets = detect_parapets(prims, scale, walls)
     if parapets:  # внутри помещений так рисуют новые перегородки и обшивку
         inner = rooms_without(walls, detect_openings(prims, walls, scale), slanted)
         parapets = detect_parapets(prims, scale, walls, inner)
     walls += parapets
-    oblique = oblique_share(fills, walls + slanted, hatch_outline(prims, scale))
+    oblique = oblique_share(fills, walls + slanted, hatch_outline(prims, scale), px_mm)
     skipped = any(o.confidence == OBLIQUE_GAP_CONF for o in slanted)
     tick("oblique")
     openings = detect_openings(prims, walls, scale)

@@ -5,11 +5,13 @@
 Мебель ставится по габариту `generator.checks.footprint` с поворотом предмета. Оборудование
 (`apartment.fixed`) коробками с высотой по типу, над модулями кухни ниже столешницы верхние
 шкафы у стены за спинкой модуля (план docs/plans/2026-12-16-viewer3d-2.md). Отделка стен по
-ведомости `design.walls_finish` тонкими панелями перед гранью стены, пол с тоном по материалу
-покрытия (план docs/plans/2026-12-17-viewer3d-3.md)."""
+ведомости `design.walls_finish` тонкими панелями перед гранью стены (у комнат сложной формы по
+настоящему контуру, D-108), пол с тоном по материалу покрытия (план
+docs/plans/2026-12-17-viewer3d-3.md)."""
 
 import itertools
 import math
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from shapely.geometry import LineString, Polygon, box
@@ -20,9 +22,11 @@ from app.domain.apartment.model import ApartmentModel, Fixed, Opening
 from app.generator.analyze import RoomPlan, analyze
 from app.generator.checks import footprint, local
 from app.generator.design import DesignModel, Furniture
+from app.generator.faces import Face
 from app.generator.finish import COUNTER_MAX_H, WALL_ZONE_ORDER, openings_on, wall_height
-from app.generator.geom import Rect, local_to_world, side_length, to_side
+from app.generator.geom import Rect
 from app.generator.rules import rule
+from app.generator.workzone import WALL_TOL_MM
 from app.scene.model import Bounds, Box, Camera, FloorPoly, Point3, Scene
 
 EYE_MM = 1600  # высота глаз для камеры от входа
@@ -45,6 +49,7 @@ FIXED_SPAN: dict[str, tuple[int, int]] = {
 }
 OTHER_SPAN = (1200, 300)  # прочее (счётчик, вентотверстие, вывод кондиционера): верх на 1500
 FINISH_MM = 10  # панель отделки перед гранью стены
+SLACK_MM = 2  # зазор косой панели: центр в целых мм и угол в сотых градуса иначе топят её в стену
 # цвет зоны отделки, если в ведомости его нет (плитка, фартук): видно, где плитка
 ZONE_GREY = {"tile": "#d9dcdf", "backsplash": "#cfd3d6", "accent": "#e7e3dd", "main": "#e7e3dd"}
 # тон пола по словам в названии покрытия; цвета у покрытия в проекте нет. Сначала дерево
@@ -316,50 +321,149 @@ def _footprint(b: Box) -> Polygon:
     )
 
 
-def _behind(plan: RoomPlan, side: Any, items: list[Box]) -> Any:
-    """Места стороны (t, h), закрытые мебелью, верхними шкафами и оборудованием вплотную
-    к грани, и углы помещения у сторон E и W: панель туда не заходит. Иначе панель 10 мм проникала в коробку, и порядок граней аксонометрии
-    у такой пары ошибался (ревью задачи 1); за мебелью отделку и так не видно."""
-    L = side_length(plan.rect, side)
-    r = local_to_world(plan.rect, side, 0, L, 0, FINISH_MM)
-    strip = box(r.x0, r.y0, r.x1, r.y1)
-    out = []
-    if side in ("E", "W"):  # угол помещения у панелей N и S, иначе квадрат 10×10 общий
-        out += [box(0, -1e9, FINISH_MM, 1e9), box(L - FINISH_MM, -1e9, L, 1e9)]
-    for b in items:
-        cut = strip.intersection(_footprint(b))
-        if cut.area < 1:
+@dataclass(frozen=True)
+class _Part:
+    """Кусок грани [t0, t1], где поверхность стены лежит на d от линии грани."""
+
+    t0: int
+    t1: int
+    d: int = 0
+
+
+def _parts(apt: ApartmentModel, face: Face) -> list[_Part]:
+    """Где на самом деле поверхность стен вдоль грани. Грань у комнаты сложной формы одна и там,
+    где по одной линии сошлись стены разной толщины (`faces._Line`), а панель на такой линии
+    ушла бы внутрь толстой стены или повисла перед тонкой."""
+    spans = []
+    for w in apt.walls:
+        if w.id not in face.walls:
             continue
-        ts = [to_side(plan.rect, side, (x, z)) for x, z in cut.exterior.coords]
-        out.append(box(min(ts), b.y0, max(ts), b.y0 + b.h))
+        mid = ((w.start.x + w.end.x) / 2, (w.start.y + w.end.y) / 2)
+        d = round(face.d_of(mid) + w.thickness / 2)
+        t0, t1 = sorted((face.t_of((w.start.x, w.start.y)), face.t_of((w.end.x, w.end.y))))
+        if abs(d) <= WALL_TOL_MM and min(t1, face.length) > max(t0, 0):
+            # миллиметр это округление, а не ступенька
+            spans.append((t0, t1, d if abs(d) > 1 else 0))
+    cuts = sorted({0, face.length, *(t for s in spans for t in s[:2] if 0 < t < face.length)})
+    out: list[_Part] = []
+    for t0, t1 in itertools.pairwise(cuts):
+        over = [d for a, b, d in spans if a <= t0 and b >= t1]
+        # стык без стены вдоль грани (торец поперечной) продолжает соседний кусок
+        d = max(over) if over else out[-1].d if out else spans[0][2] if spans else 0
+        if out and out[-1].d == d:
+            out[-1] = _Part(out[-1].t0, t1, d)
+        else:
+            out.append(_Part(t0, t1, d))
+    return out
+
+
+def _oblique(face: Face) -> bool:
+    """Грань под углом: уход от оси на её длине больше миллиметра."""
+    return min(abs(face.u[0]), abs(face.u[1])) * face.length > 1
+
+
+def _strip(face: Face, part: _Part) -> Polygon:
+    """Место панели на плане; у косой стены с запасом на округление центра и угла коробки."""
+    d1 = part.d + FINISH_MM + (2 * SLACK_MM if _oblique(face) else 0)
+    u, n, (x, y) = face.u, face.n, face.origin
+    return Polygon(
+        [
+            (x + u[0] * t + n[0] * d, y + u[1] * t + n[1] * d)
+            for t, d in ((part.t0, part.d), (part.t1, part.d), (part.t1, d1), (part.t0, d1))
+        ]
+    )
+
+
+def _shadow(face: Face, strip: Polygon, shape: Polygon, slack: int) -> tuple[int, int] | None:
+    """Участок грани, где на место панели заходит чужое основание."""
+    cut = strip.intersection(shape)
+    if cut.area < 1:
+        return None
+    ts = [face.t_of((x, z)) for x, z in cut.convex_hull.exterior.coords]
+    return min(ts) - slack, max(ts) + slack
+
+
+def _behind(
+    face: Face, part: _Part, items: list[Box], corners: list[Polygon], slack: int = 0
+) -> Any:
+    """Места грани (t, h), закрытые мебелью, верхними шкафами и оборудованием вплотную к ней,
+    и углы помещения, отданные соседним панелям (`corners`): панель туда не заходит. Иначе
+    панель 10 мм проникала в коробку, и порядок граней аксонометрии у такой пары ошибался
+    (ревью задачи 1); за мебелью отделку и так не видно."""
+    strip = _strip(face, part)
+    out = []
+    for c in corners:
+        if t := _shadow(face, strip, c, slack):
+            out.append(box(t[0], -1e9, t[1], 1e9))
+    for b in items:
+        if t := _shadow(face, strip, _footprint(b), slack):
+            out.append(box(t[0], b.y0, t[1], b.y0 + b.h))
     return unary_union(out)
 
 
+def _panel(face: Face, part: _Part, t0: int, t1: int, v0: int, v1: int, **kw: Any) -> Box:
+    """Коробка панели. По осям плана она без поворота, у косой стены с углом стены."""
+    w, h = t1 - t0, v1 - v0
+    if _oblique(face):
+        x, z = face.point((t0 + t1) / 2, part.d + SLACK_MM + FINISH_MM / 2)
+        return Box(kind="finish", x=x, z=z, y0=v0, w=w, d=FINISH_MM, h=h, yaw=_yaw(*face.u), **kw)
+    x, z = face.point((t0 + t1) / 2, part.d + FINISH_MM / 2)
+    if abs(face.u[0]) < abs(face.u[1]):
+        return Box(kind="finish", x=x, z=z, y0=v0, w=FINISH_MM, d=w, h=h, **kw)
+    return Box(kind="finish", x=x, z=z, y0=v0, w=w, d=FINISH_MM, h=h, **kw)
+
+
+@dataclass
+class _FaceState:
+    """Что уже занято на грани: проёмы и зоны выше по порядку, места за мебелью по кускам."""
+
+    taken: Any
+    parts: list[tuple[_Part, Any]]
+
+
+def _face_state(
+    apt: ApartmentModel, plan: RoomPlan, face: Face, items: list[Box], walls: list[Box]
+) -> _FaceState:
+    taken = unary_union(openings_on(apt, plan, face))
+    if plan.is_rect:
+        # углы помещения у панелей N и S, иначе квадрат 10×10 общий
+        around = [f for f in plan.faces if f.side in ("N", "S") and face.side in ("E", "W")]
+        whole = _Part(0, face.length)
+        corners = [_strip(f, _Part(0, f.length)) for f in around]
+        return _FaceState(taken, [(whole, _behind(face, whole, items, corners))])
+    # угол отдан грани, которая раньше по обходу; стены поперёк (острый угол) панель не протыкает
+    before = plan.faces[: plan.faces.index(face)]
+    corners = [_strip(f, p) for f in before for p in _parts(apt, f)]
+    near = items + [b for b in walls if b.ref not in face.walls]
+    # у настоящего контура углы не в целых мм: отступаем на округление
+    slack = SLACK_MM if _oblique(face) else 1
+    parts = [(p, _behind(face, p, near, corners, slack)) for p in _parts(apt, face)]
+    return _FaceState(taken, parts)
+
+
 def _finish_boxes(
-    apt: ApartmentModel, design: DesignModel, ceiling: int, items: list[Box]
+    apt: ApartmentModel, design: DesignModel, ceiling: int, items: list[Box], walls: list[Box]
 ) -> list[Box]:
-    """Панели отделки по ведомости: участок минус проёмы стороны и минус зоны, которые его
-    перекрывают (WALL_ZONE_ORDER), как площадь в `finish.walls`. Панель FINISH_MM перед
-    гранью стены внутрь помещения, кроме мест за мебелью у стены (`_behind`); помещения
-    не прямоугольные ведомость пропускает."""
+    """Панели отделки по ведомости: участок минус проёмы стены и минус зоны, которые его
+    перекрывают (WALL_ZONE_ORDER), как площадь в `finish.walls`. Стены те же, что у ведомости
+    (`RoomPlan.faces`), в том числе косые и за пределами рабочей зоны. Панель FINISH_MM перед
+    гранью стены внутрь помещения, кроме мест за мебелью у стены (`_behind`)."""
     if not design.walls_finish:
         return []
     plans: dict[str, RoomPlan] = analyze(apt)
-    taken: dict[tuple[str, str], Any] = {}
+    states: dict[tuple[str, int], _FaceState] = {}
     tops: dict[str, int] = {}
-    hidden: dict[tuple[str, str], Any] = {}
     out: list[Box] = []
     order = {z: i for i, z in enumerate(WALL_ZONE_ORDER)}
     for wf in sorted(design.walls_finish, key=lambda w: order.get(w.zone, len(order))):
         plan = plans.get(wf.room_id)
-        if plan is None or not plan.is_rect:
+        face = plan.face_with(wf.wall_id, wf.a) if plan else None
+        if plan is None or face is None:
             continue
-        side = next((s for s, wid in plan.wall_ids.items() if wid == wf.wall_id), None)
-        if side is None:
-            continue
-        key = (wf.room_id, side)
-        if key not in taken:
-            taken[key] = unary_union(openings_on(apt, plan, side))
+        key = (wf.room_id, plan.faces.index(face))
+        if key not in states:
+            states[key] = _face_state(apt, plan, face, items, walls)
+        state = states[key]
         # отделка до потолка помещения (отметка от чистого пола) идёт до верха стены сцены,
         # иначе под потолком оставалась полоса голой стены (ревью задачи 1)
         h1 = (
@@ -369,31 +473,18 @@ def _finish_boxes(
         )
         if wf.b <= wf.a or h1 <= wf.h0:
             continue
-        zone = box(wf.a, wf.h0, wf.b, h1)
-        shape = zone.difference(taken[key])
-        taken[key] = taken[key].union(zone)
-        if key not in hidden:
-            hidden[key] = _behind(plan, side, items)
-        shape = shape.difference(hidden[key])
+        zone = box(wf.a - face.base, wf.h0, wf.b - face.base, h1)
+        shape = zone.difference(state.taken)
+        state.taken = state.taken.union(zone)
         color = wf.color.hex.lower() if wf.color is not None else ZONE_GREY[wf.zone]
-        for t0, t1, v0, v1 in _rects(shape):
-            t1 -= (t1 - t0) % 2  # чётная длина: центр коробки целый, без сдвига на 0,5 мм
-            if t1 <= t0:
-                continue
-            r = local_to_world(plan.rect, side, t0, t1, 0, FINISH_MM)
-            out.append(
-                Box(
-                    kind="finish",
-                    ref=wf.zone,
-                    x=(r.x0 + r.x1) // 2,
-                    z=(r.y0 + r.y1) // 2,
-                    y0=v0,
-                    w=r.x1 - r.x0,
-                    d=r.y1 - r.y0,
-                    h=v1 - v0,
-                    color=color,
-                )
-            )
+        for part, hidden in state.parts:
+            seen = shape.difference(hidden)
+            if len(state.parts) > 1:
+                seen = seen.intersection(box(part.t0, -1e9, part.t1, 1e9))
+            for t0, t1, v0, v1 in _rects(seen):
+                t1 -= (t1 - t0) % 2  # чётная длина: центр коробки целый, без сдвига на 0,5 мм
+                if t1 > t0:
+                    out.append(_panel(face, part, t0, t1, v0, v1, ref=wf.zone, color=color))
     return out
 
 
@@ -525,7 +616,8 @@ def build_scene(
     fixed = [b for f in apartment.fixed if (b := _fixed_box(f, ceiling)) is not None]
     if design is not None:
         items = [b for b in boxes if b.kind in ("furniture", "kitchen_upper")] + fixed
-        boxes += _finish_boxes(apartment, design, ceiling, items)
+        walls = [b for b in boxes if b.kind in ("wall", "partition")]
+        boxes += _finish_boxes(apartment, design, ceiling, items, walls)
     boxes += fixed
     bounds = _bounds(apartment)
     tones = _floor_colors(design)

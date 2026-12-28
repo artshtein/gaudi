@@ -18,7 +18,7 @@ from app.generator.drawing.primitives import Drawing, Item, Line, Poly, Text
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import fit_text, table
-from app.generator.finish import TILE, has_skirting, skirting_spans
+from app.generator.finish import TILE, door_sides, has_skirting, skirting_spans
 from app.generator.geom import side_point
 from app.generator.plan.draw import base_drawing, place_labels, room_labels
 from app.generator.plan.electric import INWARD, underlay
@@ -103,30 +103,12 @@ def _thresholds(ctx: Context, plans: dict[str, RoomPlan]) -> list[Item]:
     """Стык покрытий: жирная линия по проёму со стороны плитки."""
     main = {f.room_id: f for f in ctx.design.floors if f.zone != "kitchen_work"}
     out: list[Item] = []
-    seen: set[str] = set()
-    for rid, plan in plans.items():
-        if rid not in main:
+    for sides in door_sides(ctx.model, plans).values():
+        if len(sides) != 2 or not all(rid in main for rid, _, _ in sides):
             continue
-        for g in plan.gaps:
-            if g.kind not in ("door", "arch") or g.opening_id in seen:
-                continue
-            other = next(
-                (
-                    r
-                    for r, p in plans.items()
-                    if r != rid and r in main and any(x.opening_id == g.opening_id for x in p.gaps)
-                ),
-                None,
-            )
-            if other and main[other].material != main[rid].material:
-                seen.add(g.opening_id)
-                out.append(
-                    Line(
-                        side_point(plan.rect, g.side, g.t0),
-                        side_point(plan.rect, g.side, g.t1),
-                        "threshold",
-                    )
-                )
+        (a, face, gap), (b, _, _) = sides
+        if main[a].material != main[b].material:
+            out.append(Line(face.point(gap.t0), face.point(gap.t1), "threshold"))
     return out
 
 
@@ -207,27 +189,24 @@ def skirting_rows(ctx: Context) -> tuple[list[list[str]], int]:
     return rows, sum(t for _, t in by_room.values())
 
 
+def skirting_lines(ctx: Context, scale: int) -> list[Line]:
+    """Плинтус на плане: линия в 0,5 мм бумаги от грани стены."""
+    off = round(0.5 * scale)
+    return [
+        Line(face.point(a, off), face.point(b, off), "skirting")
+        for plan in analyze(ctx.model).values()
+        if has_skirting(plan)
+        for face, spans in skirting_spans(plan, ctx.design)
+        for a, b in spans
+    ]
+
+
 def render_skirting(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
     page, lay = new_sheet(doc, meta)
     scale = meta.scale or 50
-    plans = analyze(ctx.model)
     d = base_drawing(ctx.model, scale)
     d.add(*underlay(ctx.design.furniture))
-    off = round(0.5 * scale)
-    for plan in plans.values():
-        if not has_skirting(plan):
-            continue
-        for side, spans in skirting_spans(plan, ctx.design).items():
-            n = INWARD[side]
-            for a, b in spans:
-                pa, pb = side_point(plan.rect, side, a), side_point(plan.rect, side, b)
-                d.add(
-                    Line(
-                        (pa[0] + n[0] * off, pa[1] + n[1] * off),
-                        (pb[0] + n[0] * off, pb[1] + n[1] * off),
-                        "skirting",
-                    )
-                )
+    d.add(*skirting_lines(ctx, scale))
     items, texts = room_labels(renamed(ctx), scale, [])
     d.add(*items, *texts)
     place(page, d, lay.field, scale)

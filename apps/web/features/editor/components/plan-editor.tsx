@@ -41,6 +41,7 @@ export function PlanEditor({
   underlayUrl,
   readOnly,
   footer,
+  notes,
   operator = false,
   showZoom,
   scaleGuessed = false,
@@ -51,6 +52,8 @@ export function PlanEditor({
   underlayUrl?: string | null
   readOnly?: boolean
   footer?: React.ReactNode
+  /** Общие замечания распознавания: рядом с планом, а не над ним. */
+  notes?: React.ReactNode
   /** Распознавание не нашло масштаб (scale_guess): предложить задать его по стене. */
   scaleGuessed?: boolean
 }) {
@@ -210,9 +213,6 @@ export function PlanEditor({
           </AlertDescription>
         </Alert>
       )}
-      {scale.pending && !readOnly && status !== "confirmed" && (
-        <ScaleNotice onConfirm={scale.confirm} />
-      )}
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Инструменты">
           <div data-slot="editor-tools" className="flex items-center gap-1">
@@ -282,12 +282,6 @@ export function PlanEditor({
           </span>
         </div>
       )}
-      {!readOnly && status !== "confirmed" && (
-        <ReviewBar onShow={show} onWallFixed={() => void splitRooms()} />
-      )}
-      <p className="text-xs text-muted-foreground md:hidden">
-        На телефоне можно поправить размеры и типы помещений. Рисовать стены удобнее на компьютере.
-      </p>
       <div data-slot="editor-workspace" className="grid gap-3 lg:grid-cols-[1fr_280px]">
         <div
           data-slot="editor-paper"
@@ -301,6 +295,13 @@ export function PlanEditor({
           />
         </div>
         <aside className="space-y-4">
+          {!readOnly && status !== "confirmed" && (
+            <ReviewBar onShow={show} onWallFixed={() => void splitRooms()} />
+          )}
+          {scale.pending && !readOnly && status !== "confirmed" && (
+            <ScaleNotice onConfirm={scale.confirm} />
+          )}
+          {notes}
           <PropertiesPanel readOnly={readOnly} onScaleConfirmed={scale.confirm} />
           {(errors.length > 0 || warnings.length > 0) && (
             <div className="space-y-2">
@@ -324,6 +325,10 @@ export function PlanEditor({
               </ul>
             </div>
           )}
+          <p className="text-xs text-muted-foreground md:hidden">
+            На телефоне можно поправить размеры и типы помещений. Рисовать стены удобнее на
+            компьютере.
+          </p>
           {footer}
         </aside>
       </div>

@@ -1,14 +1,24 @@
 """Шаг 4 пайплайна: варианты кухонного гарнитура (план G2, задача 3)."""
 
 import itertools
+from dataclasses import replace
 from math import hypot
 
 import pytest
 
-from app.generator.analyze import analyze
-from app.generator.geom import side_length
+from app.core.config import Settings
+from app.domain.apartment.builder import build
+from app.domain.apartment.geometry import recompute
+from app.generator import furnish
+from app.generator.analyze import RoomPlan, analyze
+from app.generator.cases import case_of
+from app.generator.checks import hard
+from app.generator.context import make_context
+from app.generator.design import empty_design
+from app.generator.geom import Rect, side_length
 from app.generator.kitchen import appliances, free_segments, options, split_fill
 from app.generator.rules import rule
+from app.llm.client import LlmClient
 from tests.test_generator_plan import SLUGS, model
 
 PROFILE = {
@@ -139,3 +149,72 @@ def test_corner_layout_found_where_two_walls_meet_freely() -> None:
     assert corner
     o = corner[0]
     assert len(o.sides) == 2 and [p[0] for p in o.placed].count("corner") == 1
+
+
+# ------------------------------------------------------------------ H9: окно на соседней стене
+def narrow_flat():
+    """Узкая кухня-гостиная: окно в торце на N, дверь на длинной стене W. Гарнитур от двери
+    доходит до угла с окном."""
+    return recompute(
+        build(
+            {
+                "slug": "narrow",
+                "spine_y": 3000,
+                "rooms": [
+                    {"id": "r1", "type": "bedroom", "x0": 0, "y0": 0, "x1": 3200, "y1": 3000},
+                    {"id": "r2", "type": "hallway", "x0": 0, "y0": 3000, "x1": 3200, "y1": 5800},
+                    {"id": "r3", "type": "kitchen_living", "x0": 3200, "y0": 0, "x1": 5800,
+                     "y1": 5800},
+                ],
+                "openings": [
+                    {"type": "window", "room": "r1", "side": "N", "width": 1400},
+                    {"type": "window", "room": "r3", "side": "N", "width": 1500},
+                    {"type": "door", "between": ["r2", "r1"], "width": 800},
+                    {"type": "door", "between": ["r2", "r3"], "width": 900,
+                     "shift": -600},
+                    {"type": "door", "room": "r2", "side": "S", "width": 900},
+                ],
+                "fixed": [],
+            }
+        )
+    )  # fmt: skip
+
+
+def narrow_plan() -> RoomPlan:
+    plan = analyze(narrow_flat())["r3"]
+    # E без стены, как у комнаты сложной формы: гарнитуру остаётся только W
+    return replace(plan, open_spans={"E": [(0, plan.rect.h)]})
+
+
+def hob_by_window(o, plan: RoomPlan) -> bool:
+    edge = int(rule("placement", "kitchen.hob_edge_min"))
+    hob: Rect = o.body[[p[0] for p in o.placed].index("hob")]
+    return any(hob.inflate(edge).overlap(z) for z in plan.window_zones)
+
+
+def test_hob_keeps_away_from_window_on_adjacent_wall() -> None:
+    plan = narrow_plan()
+    opts = options(plan, PROFILE)
+    assert opts
+    assert not [o.placed for o in opts if hob_by_window(o, plan)]
+    # техника та же: модули переставлены, а не выброшены
+    assert all("dishwasher" in [p[0] for p in o.placed] for o in opts)
+
+
+def test_narrow_kitchen_passes_h9_end_to_end(monkeypatch) -> None:
+    monkeypatch.setattr(furnish, "analyze", lambda m: {**analyze(m), "r3": narrow_plan()})
+    pkg = case_of(narrow_flat(), "narrow", "couple_euro2")
+    ctx = make_context(pkg, empty_design("case", 1, 1, ""))
+    res = furnish.run(ctx, LlmClient(Settings(llm_provider="none")))
+    assert ctx.design.kitchen is not None
+    assert not [v.text for v in hard(ctx.design, res.plans, ctx) if v.code == "H9"]
+
+
+def test_kitchen_kept_with_note_when_window_cannot_be_avoided() -> None:
+    plan = narrow_plan()
+    # полоса окна вдоль всего ряда, сразу за холодильником: плите некуда отойти
+    plan.window_zones = [Rect(plan.rect.x0 + 650, plan.rect.y0, plan.rect.x1, plan.rect.y1)]
+    opts = options(plan, PROFILE)
+    assert opts
+    assert all("плиту не удалось отодвинуть от окна" in o.notes for o in opts)
+    assert all("dishwasher" in [p[0] for p in o.placed] for o in opts)

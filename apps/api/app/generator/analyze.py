@@ -2,17 +2,19 @@
 
 Помещение сводится к прямоугольнику внутренних граней, а у сложной формы к рабочей зоне внутри
 неё (`workzone.py`, D-102). Для каждой стороны известны стена и проёмы,
-для помещения: зоны дверей (распашка или подход), полосы перед окнами, препятствия (оборудование)
-и ближайший стояк канализации.
+для помещения: зоны дверей (распашка или подход), полосы перед окнами, препятствия (оборудование,
+стенки внутри помещения) и ближайший стояк канализации.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from shapely.geometry import Point as SPoint
 from shapely.geometry import Polygon
 
 from app.domain.apartment.model import ApartmentModel, Opening, Room, Wall
+from app.generator.faces import Face, FaceGap, contour_faces, rect_face
 from app.generator.geom import SIDES, Rect, Side, fixed_rect, local_to_world, side_length, to_side
+from app.generator.inside import WALL_KIND, bodies, taken_by_walls
 from app.generator.plan.measure import along, room_inner, wall_dir, wall_normal
 from app.generator.rules import rule
 from app.generator.workzone import WALL_TOL_MM, inscribed, open_spans, outline, way_in
@@ -47,12 +49,27 @@ class RoomPlan:
     obstacles: list[Rect] = field(default_factory=list)
     obstacle_kinds: list[str] = field(
         default_factory=list
-    )  # тип оборудования, параллельно obstacles
+    )  # тип оборудования или WALL_KIND, параллельно obstacles
     sewer: tuple[int, int] | None = None
     entry: bool = False
     # участки сторон без стены: у комнаты сложной формы там продолжается пол
     open_spans: dict[Side, list[tuple[int, int]]] = field(default_factory=dict)
     has_zone: bool = True  # rect описывает место под мебель; False: форму разберёт дизайнер
+    faces: list[Face] = field(default_factory=list)  # все стены изнутри, для отделки и развёрток
+
+    def face_at(self, side: Side, t0: int, t1: int) -> Face | None:
+        """Стена на стороне рабочей зоны, перед которой лежит участок [t0, t1] этой стороны."""
+
+        def common(f: Face) -> int:
+            return min(t1, f.shift + f.length) - max(t0, f.shift)
+
+        mine = [f for f in self.faces if f.on_zone and f.side == side and common(f) >= 0]
+        return max(mine, key=common, default=None)
+
+    def face_with(self, wall_id: str, a: int) -> Face | None:
+        """Стена, к которой относится участок отделки с началом a (WallFinish.wall_id и a)."""
+        mine = [f for f in self.faces if f.wall_id == wall_id and f.base <= a]
+        return max(mine, key=lambda f: f.base, default=None)
 
 
 def _is_rect(poly: Polygon) -> bool:
@@ -136,12 +153,31 @@ def _door_aside(p: RoomPlan, inner: Polygon, w: Wall, o: Opening, passage: int) 
         p.door_zones.append(z)
 
 
+def _faces(m: ApartmentModel, p: RoomPlan, inner: Polygon) -> list[Face]:
+    if not p.is_rect:
+        return contour_faces(m, inner, p.rect if p.has_zone else None, p.wall_ids)
+    order = {o.id: i for i, o in enumerate(m.openings)}
+    return [
+        replace(
+            rect_face(p.rect, s, p.wall_ids[s]),
+            gaps=tuple(
+                FaceGap(g.t0, g.t1, g.kind, g.opening_id, order[g.opening_id])
+                for g in p.gaps
+                if g.side == s
+            ),
+        )
+        for s in SIDES
+        if s in p.wall_ids
+    ]
+
+
 def analyze(m: ApartmentModel) -> dict[str, RoomPlan]:
     passage = int(rule("placement", "passage.min"))
     margin = int(rule("placement", "passage.door_margin"))
     window_depth = int(rule("placement", "window.front_clear"))
     entry = entry_doors(m)
     walls = {w.id: w for w in m.walls}
+    solid = bodies(m)
     fixed = [(f, fixed_rect(f)) for f in m.fixed]
     plans: dict[str, RoomPlan] = {}
     for room in m.rooms:
@@ -199,6 +235,10 @@ def analyze(m: ApartmentModel) -> dict[str, RoomPlan]:
                 dist = fr.distance(rect)
                 if dist <= SEWER_REACH_MM and (best_sewer is None or dist < best_sewer[0]):
                     best_sewer = (dist, fr.center)
+        taken = taken_by_walls(m, inner, rect, solid)
+        p.obstacles += taken
+        p.obstacle_kinds += [WALL_KIND] * len(taken)
         p.sewer = best_sewer[1] if best_sewer else None
+        p.faces = _faces(m, p, inner)
         plans[room.id] = p
     return plans

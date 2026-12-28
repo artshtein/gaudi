@@ -10,6 +10,7 @@ import { StepNavigation } from "@/components/step-navigation"
 import step from "@/components/project-step.module.css"
 import { ErrorState, LoadingState } from "@/components/screen-states"
 import { ConflictCard } from "@/features/tz/components/conflict-card"
+import { SectionItems } from "@/features/tz/components/section-items"
 import { Notes } from "@/features/tz/components/notes"
 import { useConfirmTz, useResolve, useTz } from "@/features/tz/model/hooks"
 import styles from "@/features/tz/components/tz.module.css"
@@ -116,11 +117,7 @@ export default function TzPage({ params }: { params: Promise<{ id: string }> }) 
                 onEditing={setEditing}
               />
             ) : (
-              <ul className={styles.details}>
-                {s.items.map((i) => (
-                  <li key={i}>{i}</li>
-                ))}
-              </ul>
+              <SectionItems items={s.items} />
             )}
           </section>
         ))}

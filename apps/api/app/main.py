@@ -1,4 +1,5 @@
 import logging
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -44,6 +45,10 @@ def _operation_id(route: APIRoute) -> str:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     s = get_settings()
+    if s.generation_inline:
+        # проект считается в этом же процессе (dev, e2e): отрисовка делает тысячи коротких вызовов
+        # и на каждом ждёт соседний поток, со стандартными 5 мс 10 с превращались в минуту
+        sys.setswitchinterval(0.0002)
     backend = RedisBackend(s.redis_url) if s.redis_url else MemoryBackend()
     app.state.limiter = LoginLimiter(
         backend, s.login_ip_limit_per_minute, s.login_email_max_failures, s.login_email_lock_seconds

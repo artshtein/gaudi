@@ -237,6 +237,9 @@
   border-left: 2px solid #ffd2b7;
   color: #fff4ea;
 }
+.form .fieldError {
+  margin: 10px 0 0;
+}
 .submit {
   min-height: 54px;
   padding: 15px 28px;

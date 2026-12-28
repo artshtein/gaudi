@@ -176,6 +176,12 @@ class UploadUrlOut(BaseModel):
 class CommitIn(BaseModel):
     file_key: str
     page: int | None = Field(default=None, ge=0)
+    area_m2: float | None = Field(
+        default=None, ge=10, le=500, description="площадь квартиры по документам, без балконов"
+    )
+    balcony_m2: float | None = Field(
+        default=None, ge=0, le=100, description="площадь балконов и лоджий"
+    )
 
 
 class PlanPage(BaseModel):
@@ -401,7 +407,7 @@ class SheetOut(BaseModel):
     number: str
     title: str
     scale: str | None
-    stage: Literal["base", "tech"]
+    stage: Literal["base", "tech", "final"]
 
 
 class Highlight(BaseModel):

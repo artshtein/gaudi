@@ -100,7 +100,8 @@
 | `placement.window.front_clear` | 500 мм | полоса перед окном, куда не ставим мебель выше furniture_max_h | нужно подтверждение Влада | |
 | `placement.window.furniture_max_h` | 900 мм | мебель не мешает открыванию окна | [ссылка](https://t-j.ru/design-checklist/) | |
 | `placement.solver.variants` | 8 шт |  | docs/GENERATOR.md 3.1 | |
-| `placement.solver.room_time_limit_s` | 5 с |  | docs/GENERATOR.md 3.1 | |
+| `placement.solver.room_time_limit_s` | 5 с | условные секунды решателя (deterministic time), не часы: результат не зависит от скорости машины | docs/GENERATOR.md 3.1 | |
+| `placement.solver.room_wall_guard_s` | 60 с | страховка по часам для зависшей машины; обычно комната считается не дольше 5-8 с | docs/DECISIONS.md D-110 | |
 | `placement.weights.required` | 1000 балл | обязательный предмет выпадает только если не помещается | docs/plans/2026-12-11-generator-g2.md | |
 | `placement.weights.required_core` | 5000 балл | спальные места, гарнитур, унитаз, раковина, ванна или душ: важнее любой суммы остального в комнате | docs/plans/2026-12-11-generator-g2.md | |
 | `placement.weights.required_work` | 700 балл | рабочее место уступает шкафу, если оба не помещаются | docs/plans/2026-12-11-generator-g2.md | |

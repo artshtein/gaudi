@@ -32,7 +32,11 @@ const BACK: Record<string, string> = {
   brief_not_done: "brief",
   plan_not_confirmed: "plan",
 }
-const STAGE = { base: "Планировка и концепция", tech: "Рабочие чертежи" } as const
+const STAGE = {
+  base: "Планировка и концепция",
+  tech: "Рабочие чертежи",
+  final: "Общий вид и смета",
+} as const
 
 export default function FinishPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -288,7 +292,7 @@ export default function FinishPage({ params }: { params: Promise<{ id: string }>
                 </Gallery>
               )}
               {preview === "sheets" &&
-                (["base", "tech"] as const).map((stage) => {
+                (["base", "tech", "final"] as const).map((stage) => {
                   const sheets = f.sheets.filter((sheet) => sheet.stage === stage)
                   return (
                     sheets.length > 0 && (

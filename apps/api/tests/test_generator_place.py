@@ -1,6 +1,5 @@
 """Шаг 5 пайплайна: расстановка на CP-SAT (план G2, задача 4)."""
 
-import time
 from dataclasses import replace
 from math import hypot
 
@@ -118,6 +117,17 @@ def test_same_seed_same_result() -> None:
     assert [_signature(v) for v in a] == [_signature(v) for v in b]
 
 
+def test_slow_machine_gives_the_same_variants(monkeypatch: pytest.MonkeyPatch) -> None:
+    """D-110: перебор вариантов останавливает условное время решателя, а не часы."""
+    _, plan, items = bedroom()
+    usual = place_room(plan, items, 600, 8, LIMIT_S, 42)
+    clock = iter(range(0, 10_000, 2))  # между двумя взглядами на часы проходит 2 с
+    monkeypatch.setattr("app.generator.place.time.monotonic", lambda: float(next(clock)))
+    slow = place_room(plan, items, 600, 8, LIMIT_S, 42)
+    assert len(usual) > 3
+    assert [_signature(v) for v in slow] == [_signature(v) for v in usual]
+
+
 def test_reachable_detects_blocked_zone() -> None:
     _, plan, _ = bedroom()
     r = plan.rect
@@ -144,7 +154,7 @@ def test_reachable_detects_blocked_zone() -> None:
 
 
 @pytest.mark.parametrize("slug", SLUGS)
-def test_whole_flat_respects_rules_and_time(slug: str) -> None:
+def test_whole_flat_respects_rules(slug: str) -> None:
     ctx, plans = setup(slug, "family_2kids_cat")
     o = options(ctx, plans)[0]
     items = items_for(ctx, plans, o)
@@ -152,9 +162,7 @@ def test_whole_flat_respects_rules_and_time(slug: str) -> None:
         plan = plans[rid]
         if "kitchen" in o.rooms[rid]:
             its = [kitchen_item(plan, kitchen_options(plan, ctx.profile)), *its]
-        t0 = time.monotonic()
         vs = place_room(plan, its, room_passage(plan, ctx.profile), 8, LIMIT_S, 42)
-        assert time.monotonic() - t0 < LIMIT_S + 1, plan.room.name
         if not its:
             continue
         assert vs, plan.room.name

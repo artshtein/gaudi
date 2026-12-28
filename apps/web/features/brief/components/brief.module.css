@@ -7,6 +7,14 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.skip {
+  margin-top: 16px;
+  max-width: 34em;
+  color: var(--muted);
+  font-size: clamp(12px, 0.94vw, 16px);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
 .meter {
   display: flex;
   gap: 5px;

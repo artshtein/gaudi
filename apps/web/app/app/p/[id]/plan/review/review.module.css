@@ -37,10 +37,10 @@ main:has(.layout) {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: clamp(14px, 2svh, 28px);
+  margin-bottom: clamp(8px, 1.2svh, 18px);
 }
 .intro h2 {
-  font-size: clamp(32px, 3.45vw, 72px);
+  font-size: clamp(28px, 2.4vw, 52px);
   line-height: 1.15;
   letter-spacing: -0.05em;
   font-weight: 355;
@@ -61,7 +61,6 @@ main:has(.layout) {
   padding-inline-start: 16px;
   font-size: 13px;
   line-height: 1.6;
-  margin-bottom: 20px;
 }
 .review [role="toolbar"] {
   gap: 5px;

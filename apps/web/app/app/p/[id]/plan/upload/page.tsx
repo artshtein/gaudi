@@ -15,6 +15,13 @@ import s from "./upload.module.css"
 
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*"
 
+const AREA_MIN = 10
+const AREA_MAX = 500
+const BALCONY_MAX = 100
+
+/** «54,3» и «54.3» это число, пустое поле null, остальное NaN. */
+const number = (v: string) => (v.trim() ? Number(v.trim().replace(",", ".")) : null)
+
 function PlanDrawing() {
   return (
     <svg
@@ -51,14 +58,30 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
   const [drag, setDrag] = useState(false)
   const [replace, setReplace] = useState(false)
   const [selection, setSelection] = useState<{ source: string | null; index: number } | null>(null)
+  const [area, setArea] = useState("")
+  const [balcony, setBalcony] = useState("")
+  const [areaError, setAreaError] = useState<"plan-area" | "plan-balcony" | null>(null)
   const plan = existing.data
   const processing = () => router.push(`/app/p/${id}/plan/processing`)
 
   const start = (file: File | undefined) => {
     if (!file || upload.isPending) return
+    const m2 = number(area)
+    const out = number(balcony)
+    const wrong =
+      (m2 !== null && !(m2 >= AREA_MIN && m2 <= AREA_MAX)) || (m2 === null && out !== null)
+        ? "plan-area"
+        : out !== null && !(out >= 0 && out <= BALCONY_MAX)
+          ? "plan-balcony"
+          : null
+    if (wrong) {
+      setAreaError(wrong)
+      document.getElementById(wrong)?.focus()
+      return
+    }
     setPct(0)
     upload.mutate(
-      { file, onProgress: setPct },
+      { file, area: m2, balcony: out, onProgress: setPct },
       {
         onSuccess: (p) => {
           if (p.pages.length > 1 && p.chosen_page === null) setReplace(false)
@@ -156,6 +179,49 @@ export default function UploadPage({ params }: { params: Promise<{ id: string }>
           Поищите план в договоре долевого участия, на сайте застройщика или на Циане. Подойдёт и
           фото плана БТИ.
         </p>
+        <div className={s.area}>
+          <div>
+            <label htmlFor="plan-area">Площадь, м²</label>
+            <input
+              id="plan-area"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="54,3"
+              value={area}
+              disabled={busy}
+              aria-invalid={areaError === "plan-area"}
+              aria-describedby="plan-area-hint"
+              onChange={(e) => {
+                setArea(e.target.value)
+                setAreaError(null)
+              }}
+            />
+          </div>
+          <div>
+            <label htmlFor="plan-balcony">Балкон, лоджия, м²</label>
+            <input
+              id="plan-balcony"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="нет"
+              value={balcony}
+              disabled={busy}
+              aria-invalid={areaError === "plan-balcony"}
+              aria-describedby="plan-area-hint"
+              onChange={(e) => {
+                setBalcony(e.target.value)
+                setAreaError(null)
+              }}
+            />
+          </div>
+          <p id="plan-area-hint" role={areaError ? "alert" : undefined}>
+            {areaError === "plan-area"
+              ? `Введите площадь от ${AREA_MIN} до ${AREA_MAX} м²`
+              : areaError
+                ? "Введите площадь балкона числом или оставьте поле пустым"
+                : "Из договора. По площади рассчитаем размеры, если на плане их нет. Можно не заполнять."}
+          </p>
+        </div>
       </div>
       <div
         className={s.picker}

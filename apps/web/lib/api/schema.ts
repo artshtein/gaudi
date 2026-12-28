@@ -1919,6 +1919,16 @@ export interface components {
             file_key: string;
             /** Page */
             page?: number | null;
+            /**
+             * Area M2
+             * @description площадь квартиры по документам, без балконов
+             */
+            area_m2?: number | null;
+            /**
+             * Balcony M2
+             * @description площадь балконов и лоджий
+             */
+            balcony_m2?: number | null;
         };
         /** ConceptMaterials */
         ConceptMaterials: {
@@ -2799,7 +2809,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "base" | "tech";
+            stage: "base" | "tech" | "final";
         };
         /** Size */
         Size: {

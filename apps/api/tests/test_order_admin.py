@@ -202,6 +202,7 @@ def test_dev_staff_emails_only_outside_production(make_client, monkeypatch):
         c = make_client()
         assert register(c, email="op@example.com", name="Оператор")["role"] == "operator"
         monkeypatch.setenv("ENV", "production")
+        monkeypatch.setenv("JWT_SECRET", "x" * 40)
         get_settings.cache_clear()
         assert register(make_client(), email="prod@example.com", name="Прод")["role"] == "client"
     finally:

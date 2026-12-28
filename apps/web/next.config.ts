@@ -22,6 +22,9 @@ const nextConfig: NextConfig = {
   },
   turbopack: { root: path.resolve(__dirname, "../..") },
   // Один origin для фронта и API: cookie сессии первого лица, без CORS.
+  // без очереди (dev, e2e) проект создаётся прямо в запросе заказа: на занятой машине это дольше
+  // стандартных 30 с, и прокси рвал запрос
+  experimental: { proxyTimeout: 120_000 },
   async rewrites() {
     return [{ source: "/api/v1/:path*", destination: `${API}/api/v1/:path*` }]
   },

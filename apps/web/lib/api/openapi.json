@@ -8234,6 +8234,34 @@
               }
             ],
             "title": "Page"
+          },
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 500.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2",
+            "description": "площадь квартиры по документам, без балконов"
+          },
+          "balcony_m2": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balcony M2",
+            "description": "площадь балконов и лоджий"
           }
         },
         "type": "object",
@@ -10656,7 +10684,8 @@
             "type": "string",
             "enum": [
               "base",
-              "tech"
+              "tech",
+              "final"
             ],
             "title": "Stage"
           }
