@@ -12,6 +12,7 @@ R3 своя модель (D-076, D-094, D-100): круг 3 закончен, в�
 P1 без GPU (ветка `feat/mvp-p1` от `feat/mvp-merge`, 25.12): D-080..D-088 собраны в одной ветке, PR #24 черновиком в develop (после PR #22), CI на 58bfc06 зелёный целиком.
 
 ## Сделано
+- Плита не вплотную к окну (D-106, `feat/kitchen-window`, влита в сборочную `feat/plan-improvements`): `generator/kitchen.py`. Правило `kitchen.sink_fridge_min` есть в yaml, но в коде не используется: из-за этого розетка холодильника у двери может не встать
 - Смета без пробелов (D-107, ветка `feat/estimate-prices` от `feat/explication`): цены на кухню, встраиваемую технику, душ, подвесы и ленту в `prices.yaml`, составные и открытые вилки в `generator/estimate.py`. Без цены двухъярусная кровать, детская кроватка, трек
 - PR #35 слит в develop (672c72e), стенд на нём, миграция 0009 (28.12). Откат: образы `gaudi-demo-*:prev-1e324e5`, `~/gaudi-demo/src.prev-1e324e5`, копия `backup/2026-12-28-1228-1e324e5*`
 - Типы комнат из таблицы экспликации (D-103, ветка `feat/explication` от `fix/rehearsal`): `recognition/explication.py`, `test_explication.py`
