@@ -198,13 +198,24 @@ def _fills(order: list[str], widths: dict[str, int], L: int) -> list[list[tuple[
 
     if not names:
         emit([])
-    else:
-        rec([], free)
+        return out
+    rec([], free)
+    rest = free % STEP
+    if not out and rest:
+        # остаток меньше шага достался последнему участку и не разбился на модули:
+        # отдаём его другому, иначе из-за 50 мм выпадает посудомойка
+        for t in names[:-1]:
+            mins[t] += rest
+            rec([], free - rest)
+            mins[t] -= rest
     return out
 
 
 def _build(
-    plan: RoomPlan, legs: list[tuple[Side, int, list[tuple[str, int]]]], layout: str
+    plan: RoomPlan,
+    legs: list[tuple[Side, int, list[tuple[str, int]]]],
+    layout: str,
+    off_window: bool,
 ) -> KitchenOption | None:
     placed: list[tuple[str, Side, int, int]] = []
     for side, start, seq in legs:
@@ -224,11 +235,16 @@ def _build(
     )
     aisle = int(rule("placement", "kitchen.aisle_one_cook"))
     depth = int(rule("placement", "kitchen.counter_d"))
+    edge = int(rule("placement", "kitchen.hob_edge_min"))
     for i, (name, side, t0, t1) in enumerate(placed):
         r = opt.module_rect(i, plan)
         if any(r.overlap(z) for z in plan.door_zones + plan.obstacles):
             return None
         if name == "fridge" and any(r.overlap(z) for z in plan.window_zones):
+            return None
+        # окно бывает и на соседней стене: смотрим на плане, а не вдоль ряда (H9)
+        near = r.inflate(edge)
+        if off_window and name == "hob" and any(near.overlap(z) for z in plan.window_zones):
             return None
         if r.overlap(plan.rect) != r.area:
             return None
@@ -302,11 +318,18 @@ DROP_ORDER = (
 
 
 def options(plan: RoomPlan, profile: dict[str, Any]) -> list[KitchenOption]:
-    """Варианты с полным набором техники; если их нет, без посудомойки, затем без стиральной."""
+    """Варианты с полным набором техники; если их нет, без посудомойки, затем без стиральной.
+    Плита у окна (H9) остаётся, только когда иначе гарнитур не встаёт ни с каким набором."""
+    return _with_drops(plan, profile, off_window=True) or _with_drops(
+        plan, profile, off_window=False
+    )
+
+
+def _with_drops(plan: RoomPlan, profile: dict[str, Any], off_window: bool) -> list[KitchenOption]:
     app = appliances(profile)
-    notes: list[str] = []
+    notes = [] if off_window else ["плиту не удалось отодвинуть от окна"]
     while True:
-        out = _options(plan, app)
+        out = _options(plan, app, off_window)
         if out:
             for o in out:
                 o.notes = notes + o.notes
@@ -318,7 +341,7 @@ def options(plan: RoomPlan, profile: dict[str, Any]) -> list[KitchenOption]:
         notes.append(drop[1])
 
 
-def _options(plan: RoomPlan, app: dict[str, int]) -> list[KitchenOption]:
+def _options(plan: RoomPlan, app: dict[str, int], off_window: bool) -> list[KitchenOption]:
     cap = int(rule("placement", "kitchen.run_max"))
     depth = int(rule("placement", "kitchen.counter_d"))
     found: list[KitchenOption] = []
@@ -331,7 +354,7 @@ def _options(plan: RoomPlan, app: dict[str, int]) -> list[KitchenOption]:
                 for order in _orders(app):
                     for ordr in (order, order[::-1]):
                         for seq in _fills(ordr, app, L):
-                            opt = _build(plan, [(side, start, seq)], "linear")
+                            opt = _build(plan, [(side, start, seq)], "linear", off_window)
                             if opt and _score(opt, plan):
                                 found.append(opt)
 
@@ -358,7 +381,10 @@ def _options(plan: RoomPlan, app: dict[str, int]) -> list[KitchenOption]:
                     for seq_a in seqs_a:
                         for seq_b in seqs_b:
                             opt = _build(
-                                plan, [(sa, la - len_a, seq_a), (sb, depth, seq_b)], "corner"
+                                plan,
+                                [(sa, la - len_a, seq_a), (sb, depth, seq_b)],
+                                "corner",
+                                off_window,
                             )
                             if opt and _score(opt, plan):
                                 found.append(opt)
