@@ -294,7 +294,7 @@ def hard(design: DesignModel, plans: dict[str, RoomPlan], ctx: Any) -> list[Viol
         plan = plans.get(rid)
         if plan is None:
             continue
-        if not plan.is_rect:
+        if not plan.has_zone:
             out.append(
                 Violation(
                     "H1",

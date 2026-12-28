@@ -406,7 +406,7 @@ def place(
     notes: list[str] = []
     rooms: dict[str, _Room] = {}
     for rid, plan in plans.items():
-        if not plan.is_rect or plan.room.type in ("balcony", "loggia"):
+        if not plan.has_zone or plan.room.type in ("balcony", "loggia"):
             continue
         if not any(s in plan.wall_ids for s in SIDES):
             continue

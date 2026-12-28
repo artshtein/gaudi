@@ -1286,6 +1286,96 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/plan/draft": {
+      "post": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Open Draft",
+        "description": "Клиент не ждёт инженера и правит черновик распознавания сам (D-101).\n\nЗадача остаётся в очереди. Версия новая: инженер, который уже открыл черновик,\nпри сохранении получит конфликт, а не затрёт правки клиента.",
+        "operationId": "open_draft",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/measurer-request": {
       "post": {
         "tags": [
@@ -10041,6 +10131,11 @@
           "has_apartment": {
             "type": "boolean",
             "title": "Has Apartment"
+          },
+          "draft_ready": {
+            "type": "boolean",
+            "title": "Draft Ready",
+            "default": false
           },
           "measurer_request": {
             "type": "boolean",

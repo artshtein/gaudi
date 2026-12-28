@@ -121,7 +121,7 @@ def place(
     for f in design.furniture:
         fixture = FIXTURE.get(f.type)
         plan = plans.get(f.room_id)
-        if fixture is None or plan is None or not plan.is_rect:
+        if fixture is None or plan is None or not plan.has_zone:
             continue
         side, t0, t1 = _wall_of(plan, f)
         c = (t0 + t1) // 2
@@ -154,7 +154,7 @@ def _towel_rails(
     """Водяной полотенцесушитель на свободной стене у ванны или душа."""
     h = _r("outlet.towel_rail.water_h")
     for rid, plan in plans.items():
-        if not plan.is_rect:
+        if not plan.has_zone:
             continue
         wet = [
             f

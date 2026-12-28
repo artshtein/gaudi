@@ -17,6 +17,7 @@ import {
   type Room,
   type Wall,
 } from "../geometry"
+import { convertOpening } from "../geometry/fixes"
 import { useEditor } from "../model/store"
 import ui from "./editor-ui.module.css"
 import { NumField, SelectField, TextField } from "./fields"
@@ -129,7 +130,7 @@ export function PropertiesPanel({
           value={o.type}
           options={OPENING_LABELS}
           disabled={disabled}
-          onChange={(type) => upd("openings", o.id, { type })}
+          onChange={(type) => upd("openings", o.id, convertOpening(o, type))}
         />
         <NumField
           label="Ширина"

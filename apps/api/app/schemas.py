@@ -208,6 +208,8 @@ class PlanOut(BaseModel):
     job_message: str | None
     underlay_url: str | None
     has_apartment: bool
+    # черновик распознавания у инженера, но клиент может открыть его и поправить сам
+    draft_ready: bool = False
     measurer_request: bool
     issues: list[PlanIssue] = []
     # почему снимок лучше переснять; пусто, если к качеству вопросов нет

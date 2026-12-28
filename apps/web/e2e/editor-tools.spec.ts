@@ -362,3 +362,65 @@ test("колесо над планом меняет масштаб и не пр�
   expect(await prevented).toBe(true)
   await expect(canvas).not.toHaveAttribute("viewBox", before!)
 })
+
+test("обход замечаний: место на плане, исправление одной кнопкой, подтверждение", async ({
+  page,
+}, info) => {
+  const projectId = await templatePlan(page)
+  const a = await load(page, projectId)
+  const m = a.model as unknown as {
+    walls: Wall[]
+    rooms: { id: string; type: string; name: string }[]
+    openings: { id: string; type: string; confidence: number | null }[]
+  }
+  // изъяны, которые оставляет распознавание: обрывок стены, сомнительная дверь, комната без типа
+  const w = m.walls[0]
+  const mid = {
+    x: Math.round((w.start.x + w.end.x) / 2),
+    y: Math.round((w.start.y + w.end.y) / 2),
+  }
+  m.walls.push({ ...w, id: "w900", start: mid, end: { x: mid.x + 60, y: mid.y + 60 } })
+  const door = m.openings.find((o) => o.type === "door")!
+  door.confidence = 0.3
+  const room = m.rooms.find((r) => r.type === "bedroom")!
+  Object.assign(room, { type: "other", name: "Помещение" })
+  // распознавание пропустило комнату: она найдётся сама, когда стену исправят
+  const total = m.rooms.length
+  m.rooms = m.rooms.filter((r) => r.type !== "bathroom" && r.type !== "bathroom_combined")
+  expect(m.rooms.length).toBeLessThan(total)
+  const put = await page.request.put(`/api/v1/projects/${projectId}/apartment`, {
+    headers: H,
+    data: { model: m, base_version: a.version },
+  })
+  expect(put.status()).toBe(200)
+
+  await page.goto(`/app/p/${projectId}/plan/review`)
+  const bar = page.getByRole("group", { name: "Проверка плана" })
+  await expect(bar).toContainText("Мест, которые нужно проверить")
+  await bar.getByRole("button", { name: "Проверить по одному" }).click()
+  await shot(page, "editor-review-bar", info.project.name)
+
+  const next = bar.getByRole("button", { name: "Следующее место" })
+  const goTo = async (text: string) => {
+    for (let i = 0; i < 12 && !(await bar.innerText()).includes(text); i++) await next.click()
+    await expect(bar).toContainText(text)
+  }
+  await goTo("Стена короче 10 см")
+  await bar.getByRole("button", { name: "Убрать стену" }).click()
+  await expect(bar).not.toContainText("Стена короче 10 см")
+  await expect(page.getByText(`Помещений стало больше: ${total}`)).toBeVisible()
+  await goTo("Что здесь на самом деле?")
+  await bar.getByRole("button", { name: "Проём без двери" }).click()
+  await expect(bar).not.toContainText("Что здесь на самом деле?")
+  await goTo("Укажите тип помещения")
+  await bar.getByRole("combobox", { name: "Тип помещения" }).click()
+  await page.getByRole("option", { name: "Спальня", exact: true }).click()
+  await saved(page)
+
+  const after = (await load(page, projectId)).model as unknown as typeof m
+  expect(after.walls.some((x) => x.id === "w900")).toBe(false)
+  expect(after.openings.find((o) => o.id === door.id)!.type).toBe("arch")
+  // без типа были две: пропущенная и найденная заново, одной тип указали
+  expect(after.rooms.length).toBe(total)
+  expect(after.rooms.filter((r) => r.type === "other").length).toBe(1)
+})

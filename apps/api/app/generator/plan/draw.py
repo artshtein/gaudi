@@ -23,6 +23,7 @@ from app.generator.plan.measure import (
     wall_normal,
     wall_shapes,
 )
+from app.generator.workzone import outline
 
 # мм на бумаге
 DIM_ROW1 = 4.0
@@ -287,7 +288,7 @@ def _room_label(m: ApartmentModel, room: Room, board: Board) -> tuple[list, list
     потом только номер (полностью помещение есть в экспликации). Место ближе к центру комнаты,
     но не на знаках, подписях и распашке двери."""
     scale = board.scale
-    inner = Polygon(room_inner(m, room))
+    inner = outline(room_inner(m, room))
     if not inner.is_valid or inner.area <= 0:
         return [], []
     c = polylabel(inner, tolerance=10)

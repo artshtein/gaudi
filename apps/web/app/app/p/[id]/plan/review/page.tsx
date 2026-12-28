@@ -17,6 +17,8 @@ import { ApiError, errorMessage } from "@/lib/http"
 import { DownloadPlan } from "./download-plan"
 import s from "./review.module.css"
 
+const IN_EDITOR = new Set(["scale_guess", "validation", "area_mismatch"])
+
 export default function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const router = useRouter()
@@ -24,8 +26,9 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const confirm = useConfirmPlan(id)
   const plan = usePlan(id)
   const planIssues = plan.data?.issues ?? []
-  // про масштаб говорит сам редактор: там же, где его задают
-  const recognized = planIssues.filter((i) => i.code !== "scale_guess")
+  // Места на плане, масштаб и площадь показывает сам редактор. Здесь только общие замечания.
+  const general = planIssues.filter((i) => !i.element_id && !IN_EDITOR.has(i.code))
+  const scaleGuessed = planIssues.some((i) => i.code === "scale_guess")
   const { save } = useEditorSync(id)
   const issues = useEditor((s) => s.issues)
   const status = useEditor((s) => s.status)
@@ -101,24 +104,18 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
             </p>
           )}
         </div>
-        {!confirmed && recognized.length > 0 && (
+        {!confirmed && general.length > 0 && (
           <div className={s.recognition}>
-            <p className="font-medium">Мы распознали план сами. Посмотрите внимательнее:</p>
-            <ul className="mt-1 list-disc pl-5">
-              {recognized.map((i, k) => (
-                <li key={`${i.code}-${i.element_id ?? k}`}>{i.text}</li>
-              ))}
-            </ul>
+            {general.map((i) => (
+              <p key={i.code}>{i.text}</p>
+            ))}
           </div>
         )}
         <PlanEditor
           showZoom
-          scaleGuessed={!confirmed && planIssues.length > recognized.length}
+          scaleGuessed={!confirmed && scaleGuessed}
           projectId={id}
           underlayUrl={q.data.underlay_url}
-          recognitionMarks={
-            confirmed ? [] : recognized.flatMap((i) => (i.element_id ? [i.element_id] : []))
-          }
           footer={
             <div id="plan-check" className={s.footer}>
               {confirmed ? (

@@ -1,6 +1,7 @@
 """Шаг 1 пайплайна: разбор помещений для расстановки (docs/GENERATOR.md 3, шаг 1).
 
-Помещение сводится к прямоугольнику внутренних граней. Для каждой стороны известны стена и проёмы,
+Помещение сводится к прямоугольнику внутренних граней, а у сложной формы к рабочей зоне внутри
+неё (`workzone.py`, D-102). Для каждой стороны известны стена и проёмы,
 для помещения: зоны дверей (распашка или подход), полосы перед окнами, препятствия (оборудование)
 и ближайший стояк канализации.
 """
@@ -14,6 +15,7 @@ from app.domain.apartment.model import ApartmentModel, Opening, Room, Wall
 from app.generator.geom import SIDES, Rect, Side, fixed_rect, local_to_world, side_length, to_side
 from app.generator.plan.measure import along, room_inner, wall_dir, wall_normal
 from app.generator.rules import rule
+from app.generator.workzone import WALL_TOL_MM, inscribed, open_spans, outline, way_in
 
 DOOR_KINDS = ("door", "balcony_door", "arch")
 LOW_OBSTACLES = ("radiator", "convector")  # мебель на них нельзя, проходить мимо можно
@@ -48,14 +50,18 @@ class RoomPlan:
     )  # тип оборудования, параллельно obstacles
     sewer: tuple[int, int] | None = None
     entry: bool = False
+    # участки сторон без стены: у комнаты сложной формы там продолжается пол
+    open_spans: dict[Side, list[tuple[int, int]]] = field(default_factory=dict)
+    has_zone: bool = True  # rect описывает место под мебель; False: форму разберёт дизайнер
 
 
 def _is_rect(poly: Polygon) -> bool:
-    s = poly.simplify(1)
-    return len(s.exterior.coords) == 5 and s.area >= 0.999 * s.envelope.area
+    """Прямоугольник с точностью до ступенек там, где сошлись стены разной толщины."""
+    frame = poly.envelope.exterior
+    return poly.is_valid and bool(poly.exterior.hausdorff_distance(frame) <= WALL_TOL_MM)
 
 
-def side_of(rect: Rect, w: Wall, tol: int = 30) -> Side | None:
+def side_of(rect: Rect, w: Wall, tol: int = WALL_TOL_MM) -> Side | None:
     """Сторона помещения, к которой стена прилегает своей гранью."""
     ux, uy = wall_dir(w)
     h = w.thickness / 2
@@ -108,6 +114,28 @@ def entry_doors(m: ApartmentModel) -> set[str]:
     return out
 
 
+def _leads_to(inner: Polygon, w: Wall, o: Opening) -> bool:
+    """Проём открывается в это помещение."""
+    mx, my = along(w, o.offset + o.width / 2)
+    nx, ny = wall_normal(w)
+    k = w.thickness / 2 + 100
+    return any(inner.contains(SPoint(mx + nx * k * s, my + ny * k * s)) for s in (1, -1))
+
+
+def _door_aside(p: RoomPlan, inner: Polygon, w: Wall, o: Opening, passage: int) -> None:
+    """Дверь за пределами рабочей зоны: вход в зону оставляем свободным."""
+    if not _leads_to(inner, w, o):
+        return
+    got = way_in(p.rect, p.open_spans, along(w, o.offset + o.width / 2), max(o.width, passage))
+    if got is None:
+        return
+    side, t0, t1 = got
+    z = local_to_world(p.rect, side, t0, t1, 0, passage)
+    z = z.intersect(p.rect) or z
+    if z not in p.door_zones:  # несколько дверей в остатке комнаты: вход в зону один
+        p.door_zones.append(z)
+
+
 def analyze(m: ApartmentModel) -> dict[str, RoomPlan]:
     passage = int(rule("placement", "passage.min"))
     margin = int(rule("placement", "passage.door_margin"))
@@ -117,9 +145,14 @@ def analyze(m: ApartmentModel) -> dict[str, RoomPlan]:
     fixed = [(f, fixed_rect(f)) for f in m.fixed]
     plans: dict[str, RoomPlan] = {}
     for room in m.rooms:
-        inner = Polygon(room_inner(m, room))
+        inner = outline(room_inner(m, room))
         rect = Rect.bounds(list(inner.exterior.coords))
-        p = RoomPlan(room=room, rect=rect, is_rect=_is_rect(inner))
+        whole = _is_rect(inner)
+        zone = inscribed(inner) or (rect if whole else None)
+        rect = zone or rect
+        p = RoomPlan(room=room, rect=rect, is_rect=whole, has_zone=zone is not None)
+        if zone is not None and not whole:
+            p.open_spans = open_spans(inner, rect)
 
         best: dict[Side, tuple[int, str]] = {}
         for w in m.walls:
@@ -134,12 +167,15 @@ def analyze(m: ApartmentModel) -> dict[str, RoomPlan]:
         for o in m.openings:
             ow = walls.get(o.wall_id)
             side = side_of(rect, ow) if ow else None
-            if ow is None or side is None:
+            t0 = t1 = 0
+            if ow is not None and side is not None:
+                t0, t1 = _span(rect, side, along(ow, o.offset), along(ow, o.offset + o.width))
+            if ow is None or side is None or t1 - t0 <= 0:
+                if ow is not None and p.open_spans and o.type in DOOR_KINDS:
+                    _door_aside(p, inner, ow, o, passage)
+                    p.entry = p.entry or (o.id in entry and _leads_to(inner, ow, o))
                 continue
             w = ow
-            t0, t1 = _span(rect, side, along(w, o.offset), along(w, o.offset + o.width))
-            if t1 - t0 <= 0:
-                continue
             kind = "door" if o.type in DOOR_KINDS else "window"
             swing_in = _swing_in(o, w, rect) if kind == "door" else None
             p.gaps.append(Gap(side, t0, t1, o.type, o.id, swing_in, o.sill_height))

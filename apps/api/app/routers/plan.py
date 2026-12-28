@@ -259,6 +259,7 @@ def _plan_out(db: DB, p: Project) -> PlanOut:
         # пока план у инженера, клиенту его не показываем: он увидит готовый после «Готово».
         # Черновик распознавания с низкой уверенностью тоже у инженера
         has_apartment=show_apartment,
+        draft_ready=not show_apartment and recognition.open_draft(job, apt) is not None,
         issues=[PlanIssue(**i) for i in recognition.job_issues(job, apt)] if show_apartment else [],
         measurer_request=measurer is not None,
         # план уже у клиента: пересъёмка не нужна, он правит найденное
@@ -303,6 +304,29 @@ def manual(project_id: uuid.UUID, body: ManualIn, user: CurrentUser, db: DB) -> 
     recognition.supersede_open_jobs(db, p.id)
     _new_apartment(db, p, ApartmentModel(meta=meta), author="client")
     db.commit()
+    return _plan_out(db, p)
+
+
+@router.post("/projects/{project_id}/plan/draft", response_model=PlanOut, responses=ERR)
+def open_draft(project_id: uuid.UUID, user: CurrentUser, db: DB) -> PlanOut:
+    """Клиент не ждёт инженера и правит черновик распознавания сам (D-101).
+
+    Задача остаётся в очереди. Версия новая: инженер, который уже открыл черновик,
+    при сохранении получит конфликт, а не затрёт правки клиента."""
+    p = owned_project(db, user, project_id, lock=True)
+    ensure_not_ordered(p)
+    if p.status == S.plan_recognizing:
+        src = latest_source(db, p.id)
+        job = recognition.latest_job(db, src.id) if src else None
+        draft = recognition.open_draft(job, latest_apartment(db, p.id))
+        if draft is None:
+            raise ApiError(409, "no_draft", "Черновика пока нет. План проверит инженер")
+        model = ApartmentModel.model_validate(draft.model)
+        _new_apartment(db, p, model, recognition.AUTHOR, draft.source_job_id)
+        db.add(Event(user_id=user.id, project_id=p.id, name="plan_draft_opened", props={}))
+        db.commit()
+    elif latest_apartment(db, p.id) is None:
+        raise ApiError(409, "no_draft", "Черновика пока нет. Сначала загрузите план")
     return _plan_out(db, p)
 
 

@@ -84,7 +84,7 @@ def run(ctx: Any, furnished: Furnished) -> list[str]:
     m: ApartmentModel = ctx.model
     plans = furnished.plans
     for p in plans.values():
-        if not p.is_rect and p.room.type in (*HABITABLE, "kitchen", "kitchen_living"):
+        if not p.has_zone and p.room.type in (*HABITABLE, "kitchen", "kitchen_living"):
             design.designer_todo.append(
                 f"«{p.room.name}» сложной формы: электрику расставит дизайнер"
             )
@@ -110,7 +110,7 @@ def _h7(m: ApartmentModel, plans: dict[str, RoomPlan], design: DesignModel) -> l
     above = _r("socket.above_furniture_min")
     for s in design.electric.sockets:
         plan = plans.get(s.room_id)
-        if plan is None or not plan.is_rect:
+        if plan is None or not plan.has_zone:
             continue
         name = plan.room.name
 
@@ -175,7 +175,7 @@ def _h8(m: ApartmentModel, plans: dict[str, RoomPlan], design: DesignModel) -> l
         if bed.type not in DOUBLE_BEDS:
             continue
         plan = plans.get(bed.room_id)
-        if plan is None or not plan.is_rect:
+        if plan is None or not plan.has_zone:
             continue
         general = {x.id for x in el.lights if x.room_id == bed.room_id and x.scenario == "general"}
         r = footprint(bed).inflate(800)
@@ -194,7 +194,7 @@ def _h10(plans: dict[str, RoomPlan], design: DesignModel) -> list[Violation]:
     out: list[Violation] = []
     el = design.electric
     for rid, plan in plans.items():
-        if not plan.is_rect:
+        if not plan.has_zone:
             continue
         name = plan.room.name
         need, have = norm(plan), counted(el.sockets, rid)

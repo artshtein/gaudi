@@ -256,7 +256,7 @@ def test_h11_partitions_need_permission() -> None:
 def test_non_rect_room_goes_to_todo() -> None:
     ctx, plans = flat()
     p = bedroom(plans)
-    p.is_rect = False
+    p.has_zone = False
     bed = bed_on_west(p)
     bed = bed.model_copy(update={"position": Point(x=bed.position.x - 100, y=bed.position.y)})
     vs = run(ctx, plans, [bed])

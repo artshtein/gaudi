@@ -8,7 +8,7 @@ from collections.abc import Callable, Collection, Sequence
 from math import hypot
 
 import pymupdf
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -44,6 +44,7 @@ from app.generator.rules import rule
 from app.generator.sheets.furniture import side_text
 from app.generator.sheets.furniture_dims import _dim
 from app.generator.sheets.zones import renamed
+from app.generator.workzone import outline
 
 # ряды размерных линий от стены, мм на бумаге
 DIM_ROWS = (3.0, 6.5, 10.0, 13.5, 17.0, 20.5, 24.0, 27.5)
@@ -110,7 +111,7 @@ def electric_board(ctx: Context, scale: int) -> Board:
 
 def put_labels(board: Board, cands: list[list[Text]], ctx: Context) -> None:
     """Подписи знаков внутри помещений: сначала те, у кого меньше свободных мест."""
-    inner = unary_union([Polygon(room_inner(ctx.model, r)).buffer(0) for r in ctx.model.rooms])
+    inner = unary_union([outline(room_inner(ctx.model, r)) for r in ctx.model.rooms])
 
     def tight(cs: list[Text]) -> int:
         return sum(board.cost(c, inner) < COVERED for c in cs)
@@ -367,7 +368,7 @@ def corner_dims(
     scale = board.scale
     out: list[Item] = []
     busy: list[LineString] = []
-    inner = unary_union([Polygon(room_inner(m, r)).buffer(0) for r in m.rooms])
+    inner = unary_union([outline(room_inner(m, r)) for r in m.rooms])
     seen: set[tuple[tuple[int, int], int, int]] = set()
     order = sorted(dims, key=lambda d: (hypot(d[0].at[0] - d[1][0], d[0].at[1] - d[1][1]), d[0].at))
     for mt, corner in order:

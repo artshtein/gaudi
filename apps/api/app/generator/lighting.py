@@ -157,7 +157,7 @@ def lights(
     style = list(light.get("ceiling") or [])
     reading = profile.get("bedroom", {}).get("reading_light", "sometimes")
     for rid, plan in plans.items():
-        if not plan.is_rect or plan.room.type not in LIT_ROOMS:
+        if not plan.has_zone or plan.room.type not in LIT_ROOMS:
             continue
         rect = plan.rect
         L = _Lights(plan, profile, out)
@@ -308,7 +308,7 @@ class _Switches:
     ) -> Switch | None:
         """Выключатель снаружи помещения, у той же двери в соседнем."""
         for other in self.plans.values():
-            if other is plan or not other.is_rect:
+            if other is plan or not other.has_zone:
                 continue
             og = next((x for x in other.gaps if x.opening_id == g.opening_id), None)
             if og:
@@ -442,7 +442,7 @@ def switches(
             _bed_switch(S, plan, room_lights, design)
     if "master_off" in switching:
         hall = next(
-            (p for p in plans.values() if p.entry and p.room.type in HALL_ROOMS and p.is_rect),
+            (p for p in plans.values() if p.entry and p.room.type in HALL_ROOMS and p.has_zone),
             None,
         )
         front = entry_doors(m)

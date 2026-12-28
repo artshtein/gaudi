@@ -109,3 +109,79 @@
 .scale button {
   justify-self: start;
 }
+/* Обход замечаний: одна строка между инструментами и планом. */
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  min-height: 48px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.barNav {
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.barNav button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.barNav button:first-child {
+  margin-inline-start: -13px;
+}
+.barActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.barActions button {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid currentColor;
+  border-radius: 30px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.barActions .pick {
+  width: auto;
+  min-width: 190px;
+  justify-content: space-between;
+  gap: 12px;
+  color: inherit;
+  background: transparent;
+}
+.bar button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.barActions button[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .bar button:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bar button {
+    transition:
+      background-color 0.2s,
+      transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .bar button:active {
+    transform: scale(0.97);
+  }
+}
+@media (max-width: 767px) {
+  .barActions button {
+    min-height: 44px;
+  }
+}

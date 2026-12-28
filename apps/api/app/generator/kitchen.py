@@ -111,6 +111,7 @@ def free_segments(plan: RoomPlan, side: Side) -> list[tuple[int, int]]:
     for z in plan.door_zones + plan.obstacles:
         if z.overlap(band):
             blocked.append(_project(plan, side, z.intersect(band) or z))
+    blocked += plan.open_spans.get(side, [])
     for g in plan.gaps:
         if g.side != side:
             continue

@@ -24,6 +24,7 @@ import { useScaleHint } from "../model/scale-hint"
 import { useEditor, type Tool } from "../model/store"
 import { EditorCanvas } from "./editor-canvas"
 import { PropertiesPanel } from "./properties-panel"
+import { ReviewBar } from "./review-bar"
 import { ScaleNotice } from "./scale"
 
 const TOOLS: { id: Tool; label: string; key: string; desktopOnly?: boolean }[] = [
@@ -38,7 +39,6 @@ const TOOLS: { id: Tool; label: string; key: string; desktopOnly?: boolean }[] =
 export function PlanEditor({
   projectId,
   underlayUrl,
-  recognitionMarks,
   readOnly,
   footer,
   operator = false,
@@ -49,7 +49,6 @@ export function PlanEditor({
   operator?: boolean
   showZoom?: boolean
   underlayUrl?: string | null
-  recognitionMarks?: string[]
   readOnly?: boolean
   footer?: React.ReactNode
   /** Распознавание не нашло масштаб (scale_guess): предложить задать его по стене. */
@@ -168,6 +167,34 @@ export function PlanEditor({
     }
   }
 
+  /** Стену соединили, и одно помещение стало двумя: прихожая больше не часть спальни. */
+  const splitRooms = async () => {
+    const m = useEditor.getState().model
+    if (!m) return
+    try {
+      const found = mergeDetected(m, await detectRooms(projectId, m, operator))
+      // пока сервер искал, план поправили ещё раз: пересчитает следующая правка
+      if (useEditor.getState().model !== m || found.rooms.length <= m.rooms.length) return
+      st.apply(recompute({ ...m, rooms: found.rooms }))
+      toast.success(`Помещений стало больше: ${found.rooms.length}. Укажите тип у новых`)
+    } catch {
+      // исправление стены уже сохранено, помещения можно найти кнопкой на панели
+    }
+  }
+
+  const show = (id: string) => {
+    const m = useEditor.getState().model
+    const kind = m?.walls.some((w) => w.id === id)
+      ? "wall"
+      : m?.openings.some((o) => o.id === id)
+        ? "opening"
+        : m?.rooms.some((r) => r.id === id)
+          ? "room"
+          : "fixed"
+    st.select({ kind, id })
+    setFocus({ id, at: Date.now() })
+  }
+
   const errors = issues.filter((i) => i.level === "error")
   const warnings = issues.filter((i) => i.level === "warning")
 
@@ -255,6 +282,9 @@ export function PlanEditor({
           </span>
         </div>
       )}
+      {!readOnly && status !== "confirmed" && (
+        <ReviewBar onShow={show} onWallFixed={() => void splitRooms()} />
+      )}
       <p className="text-xs text-muted-foreground md:hidden">
         На телефоне можно поправить размеры и типы помещений. Рисовать стены удобнее на компьютере.
       </p>
@@ -268,7 +298,6 @@ export function PlanEditor({
             underlayUrl={underlayUrl}
             readOnly={readOnly}
             focus={focus}
-            recognitionMarks={recognitionMarks}
           />
         </div>
         <aside className="space-y-4">
@@ -285,19 +314,7 @@ export function PlanEditor({
                         "text-left hover:underline",
                         i.level === "error" ? "text-destructive" : "text-amber-700",
                       )}
-                      onClick={() => {
-                        if (!i.element_id) return
-                        const m = useEditor.getState().model
-                        const kind = m?.walls.some((w) => w.id === i.element_id)
-                          ? "wall"
-                          : m?.openings.some((o) => o.id === i.element_id)
-                            ? "opening"
-                            : m?.rooms.some((r) => r.id === i.element_id)
-                              ? "room"
-                              : "fixed"
-                        st.select({ kind, id: i.element_id })
-                        setFocus({ id: i.element_id, at: Date.now() })
-                      }}
+                      onClick={() => i.element_id && show(i.element_id)}
                     >
                       {i.level === "error" ? "Ошибка: " : "Проверьте: "}
                       {i.message}

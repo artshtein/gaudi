@@ -203,7 +203,7 @@ def _area(p: RoomPlan) -> int:
 def pick_rooms(plans: dict[str, RoomPlan], design: DesignModel) -> list[str]:
     """Три помещения для коллажей: кухня или кухня-гостиная, спальня (двуспальная кровать),
     санузел; чего нет, добираем гостиной, детской, кабинетом, прихожей."""
-    ok = [rid for rid, p in plans.items() if p.is_rect and p.room.type not in NO_FLOOR]
+    ok = [rid for rid, p in plans.items() if p.has_zone and p.room.type not in NO_FLOOR]
     by_area = sorted(ok, key=lambda r: -_area(plans[r]))
 
     def typed(*types: str) -> list[str]:

@@ -52,6 +52,22 @@ test("плохой снимок: причина и загрузка другог
   await expect(page.getByLabel("Файл плана")).toBeEnabled()
 })
 
+test("сложный план: клиент сам открывает черновик", async ({ page }, info) => {
+  const { projectId } = await signUpWithProject(page)
+  await fakePlan(page, projectId, () => ({
+    job_status: "needs_operator",
+    job_message: "План сложный, его проверит инженер.",
+    draft_ready: true,
+  }))
+  await page.goto(`/app/p/${projectId}/plan/processing`)
+  await expect(page.getByRole("heading", { name: "Черновик плана готов" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Пока заполнить анкету" })).toBeVisible()
+  await shot(page, "plan-draft", info.project.name)
+  // черновика на сервере нет: клиент видит, что делать дальше
+  await page.getByRole("button", { name: "Открыть черновик" }).click()
+  await expect(page.getByText("Черновика пока нет")).toBeVisible()
+})
+
 test("в многостраничном PDF сразу выбран лист с планом", async ({ page }, info) => {
   const { projectId } = await signUpWithProject(page)
   await fakePlan(page, projectId, () => ({

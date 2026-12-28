@@ -6,7 +6,7 @@
 from collections.abc import Callable
 
 import pymupdf
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString
 from shapely.ops import polylabel
 
 from app.generator.analyze import RoomPlan, analyze
@@ -27,6 +27,7 @@ from app.generator.rules import rule
 from app.generator.sheets.electric import _legend, _side, light_marks
 from app.generator.sheets.furniture import side_text
 from app.generator.sheets.zones import renamed
+from app.generator.workzone import outline
 
 FLOORS = "План полов: покрытия и раскладка"
 SKIRTING = "План плинтусов"
@@ -147,7 +148,7 @@ def render_floors(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[
     for f in floors:
         if f.zone != "room" or f.material == TILE or f.room_id not in plans:
             continue
-        inner = Polygon(room_inner(ctx.model, rooms[f.room_id]))
+        inner = outline(room_inner(ctx.model, rooms[f.room_id]))
         c = inner.centroid
         k = scale
         for dx, dy in (
@@ -305,7 +306,7 @@ def render_ceilings(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
     cands: list[list[Text]] = []
     for c in ceilings:
         room = next(r for r in ctx.model.rooms if r.id == c.room_id)
-        poly = Polygon(room_inner(ctx.model, room))
+        poly = outline(room_inner(ctx.model, room))
         p = polylabel(poly, tolerance=10)
         k = scale
         cands.append(
