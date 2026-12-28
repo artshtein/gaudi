@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 from app.domain.apartment.model import OpeningType
 from app.recognition.scale import Scale
 from app.recognition.types import Mark, Prims
-from app.recognition.walls import AXIS_MM, BOX_LEN, WallCand, _inside, wall_polys
+from app.recognition.walls import AXIS_MM, BOX_LEN, GLAZING_MIN, WallCand, _inside, wall_polys
 
 DOOR_R = (500, 1300)  # входные и балконные двери шире межкомнатных
 GAP = (500, 2500)
@@ -329,10 +329,12 @@ def _windows(prims: Prims, lines: list[_Line], k: float) -> list[tuple[_Line, fl
             clusters.append([sp])
         for cl in clusters:
             n = len(set().union(*(x[2] for x in cl)))
-            # у остекления стекло уже проверено в walls._glazing, на растре это одна линия
-            if not (1 if line.glazing else WINDOW_LINES[0]) <= n <= WINDOW_LINES[1]:
-                continue
             lo, hi = _edge(cl, 0, min), _edge(cl, 1, max)
+            # у остекления стекло уже проверено в walls._glazing, на растре это одна линия;
+            # короче проёма остекления бывает только грань поперечной стены
+            glass = line.glazing and hi - lo >= GLAZING_MIN / 2
+            if not (1 if glass else WINDOW_LINES[0]) <= n <= WINDOW_LINES[1]:
+                continue
             lo, hi = _gap_around(line, lo, hi, lines)
             if line.glazing:  # проём остекления: весь промежуток между откосами
                 mid = (lo + hi) / 2
