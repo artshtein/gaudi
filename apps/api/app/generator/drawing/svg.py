@@ -53,6 +53,12 @@ def to_svg(d: Drawing, scale: int) -> str:
                 f"{_attrs(it.style)}/>"
             )
         elif isinstance(it, Text):
+            if it.halo:
+                from app.generator.drawing.layout import text_box
+
+                ring = text_box(it, scale).buffer(0.25 * scale, join_style="mitre").exterior.coords
+                pts = " ".join(f"{x(round(a))},{y(round(b))}" for a, b in ring)
+                out.append(f'<polygon points="{pts}" stroke="none" fill="#ffffff"/>')
             weight = ' font-weight="bold"' if it.bold else ""
             tx, ty = x(it.at[0]), y(it.at[1])
             rot = f' transform="rotate({-it.angle} {tx} {ty})"' if it.angle else ""

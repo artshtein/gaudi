@@ -32,6 +32,9 @@ ROTATION: dict[Side, int] = {"N": 0, "E": 90, "S": 180, "W": 270}
 LEFT: dict[Side, Side] = {"N": "W", "E": "N", "S": "E", "W": "S"}  # слева от сидящего лицом к стене
 DIVERSE_MM = 300
 H2_RETRIES = 10
+# доли условного времени комнаты: первое полное решение самое трудное, остальные ищутся от него
+FIRST_SHARE = 0.26
+TOTAL_SHARE = 0.4
 
 
 @dataclass
@@ -195,6 +198,10 @@ class _Model:
             self.m.add_at_most_one(lits)
             self._term(_weight_name(its[0]), sum(lits))
             for it in its:
+                if step := it.prefer.get("step"):  # меньше обычного: только если иначе не встаёт
+                    lits_ = sum(a.lit for a in self.alts[it.id])
+                    name = "compact_step" if it.required else "compact_step_optional"
+                    self._term(name, step * lits_)
                 if it.prefer.get("rank") == 0:
                     self._term("alt_rank", sum(a.lit for a in self.alts[it.id]))
             del g
@@ -232,6 +239,12 @@ class _Model:
         self._no2d(bodies)
         for g in self._consts(plan.obstacles + plan.door_zones, "fixed"):
             self._no2d(bodies + g)
+        for side, spans in plan.open_spans.items():
+            # спиной к пустоте не ставим; боком к ней предмет стоять может
+            backs = [b for al in self.alts.values() for a in al if a.side == side for b in a.bodies]
+            strips = [local_to_world(plan.rect, side, a, b, 0, 1) for a, b in spans]
+            for g in self._consts(strips, f"open{side}"):
+                self._no2d(backs + g)
         tall = [b for alts in self.alts.values() for a in alts if a.item.tall for b in a.bodies]
         if tall:
             for g in self._consts(plan.window_zones, "win"):
@@ -294,9 +307,10 @@ class _Model:
             self.terms.setdefault(name, []).append((w, expr))
 
     def _soft(self) -> None:
-        sofa_alts: dict[str, list[_Alt]] = {
-            it.id: self.alts[it.id] for it in self.items if it.type.startswith("sofa")
-        }
+        sofa_alts: dict[str, list[_Alt]] = {}
+        for it in self.items:
+            if it.type.startswith("sofa"):
+                sofa_alts.setdefault(it.alt_group or it.id, []).extend(self.alts[it.id])
         for it in self.items:
             alts = self.alts[it.id]
             pref = it.prefer
@@ -441,19 +455,65 @@ def _cut(mod: _Model, solver: cp_model.CpSolver) -> None:
     mod.m.add_bool_or(lits)
 
 
-def _solver(limit_s: float, seed: int, wall_s: float) -> cp_model.CpSolver:
-    """Один поток и детерминированное время: результат не зависит от загрузки машины.
-    Срок по часам wall_s срабатывает, только если машина сильно медленнее обычной."""
+def _solver(budget: float, seed: int, wall_s: float) -> cp_model.CpSolver:
+    """Один поток и условное время решателя: результат не зависит от загрузки машины.
+    Срок по часам wall_s это страховка. Брать его впритык нельзя: CP-SAT прикидывает по прошлым
+    шагам, успеет ли сделать следующий, и сдаётся задолго до срока (D-110)."""
     solver = cp_model.CpSolver()
-    solver.parameters.max_deterministic_time = limit_s
+    solver.parameters.max_deterministic_time = budget
     solver.parameters.max_time_in_seconds = max(wall_s, 0.05)
     solver.parameters.num_workers = 1
     solver.parameters.random_seed = seed
     return solver
 
 
+def clear_passage(
+    plan: RoomPlan, items: list[ItemSpec], v: Variant, passage: int
+) -> Variant | None:
+    """Убрать из расстановки то, из-за чего нет прохода (H2), начиная с самого неважного.
+
+    Главное (кровати, гарнитур, сантехника) не трогаем: не вышло без него, вернём None.
+    """
+    spec = {it.id: it for it in items}
+
+    def cost(p: Placement) -> int:
+        return W(_weight_name(spec[p.item_id]))
+
+    def without(ps: list[Placement]) -> int:
+        return len(reachable(plan, Variant(ps, 0), passage))
+
+    kept, removed = list(v.placements), []
+    while without(kept):
+        tries = [
+            (without([q for q in kept if q is not p]), cost(p), k, p)
+            for k, p in enumerate(kept)
+            if _weight_name(spec[p.item_id]) != "required_core"
+        ]
+        if not tries:
+            return None
+        worst = min(tries, key=lambda t: t[:3])[3]
+        kept.remove(worst)
+        removed.append(worst)
+    # проход мог открыть последний убранный предмет: остальные возвращаем, важные первыми
+    for p in sorted(removed, key=cost, reverse=True):
+        if not without([*kept, p]):
+            kept.append(p)
+    out = [p for p in v.placements if p in kept]
+    terms = {k: w for k, w in v.terms.items() if k != "h2_unreachable"}
+    gone = [p for p in v.placements if p not in kept]
+    for p in gone:
+        name = _weight_name(spec[p.item_id])
+        terms[name] = terms.get(name, 0) - cost(p) / SCALE
+    return Variant(
+        out,
+        round(v.score - sum(cost(p) for p in gone) / SCALE, 1),
+        terms,
+        v.dropped + [spec[p.item_id].alt_group or p.item_id for p in gone],
+    )
+
+
 def _hint_core(
-    mod: _Model, plan: RoomPlan, items: list[ItemSpec], limit_s: float, seed: int
+    mod: _Model, plan: RoomPlan, items: list[ItemSpec], budget: float, seed: int, wall_s: float
 ) -> Variant | None:
     """Сначала расставляем только главное (кровати, гарнитур, сантехнику) и подсказываем это
     полной задаче: у неё сразу есть допустимое решение, дальше она только улучшает.
@@ -462,7 +522,7 @@ def _hint_core(
     if not core or len(core) == len(items):
         return None
     small = _Model(plan, core)
-    solver = _solver(limit_s, seed, limit_s * 4)
+    solver = _solver(budget, seed, wall_s)
     if solver.solve(small.m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return None
     fallback = _extract(small, solver)
@@ -488,24 +548,28 @@ def place_room(
     plan: RoomPlan, items: list[ItemSpec], passage: int, k: int, time_limit_s: float, seed: int
 ) -> list[Variant]:
     """До k различных вариантов расстановки, лучшие первыми. Пусто, только если ставить нечего:
-    иначе хотя бы один вариант, пусть с выпавшими предметами."""
+    иначе хотя бы один вариант, пусть с выпавшими предметами. time_limit_s в условных секундах
+    решателя: одинаковая задача даёт одинаковый ответ на любой машине."""
     if not items:
         return []
-    deadline = time.monotonic() + time_limit_s
+    # часы только на случай зависшей машины, работу ограничивает условное время решателя
+    deadline = time.monotonic() + float(rule("placement", "solver.room_wall_guard_s"))
     mod = _Model(plan, items)
-    fallback = _hint_core(mod, plan, items, time_limit_s * 0.15, seed)
+    fallback = _hint_core(mod, plan, items, time_limit_s * 0.15, seed, deadline - time.monotonic())
     out: list[Variant] = []
     failed: list[Variant] = []
-    first = time_limit_s * 0.4  # первое полное решение самое трудное, остальные ищутся от него
+    first = time_limit_s * FIRST_SHARE
     per_solve = max(time_limit_s * 0.2 / (k + 1), 0.05)
+    spent = 0.0
     tries = 0
     while len(out) < k and tries < k + H2_RETRIES:
         tries += 1
         left = deadline - time.monotonic()
-        if left <= 0 and tries > 1:
+        if tries > 1 and (left <= 0 or spent >= time_limit_s * TOTAL_SHARE):
             break
         solver = _solver(first if tries == 1 else per_solve, seed, max(left, 0.5))
         status = solver.solve(mod.m)
+        spent += solver.response_proto.deterministic_time
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             break
         v = _extract(mod, solver)
@@ -520,9 +584,13 @@ def place_room(
     out.sort(key=lambda v: -v.score)
     if out:
         return out
-    # полная задача не решилась в срок (медленная машина): отдаём расстановку главного
+    # прохода нет ни в одной полной расстановке: убираем из них то, что его перекрывает
+    eased = [e for v in failed if (e := clear_passage(plan, items, v, passage)) is not None]
+    # или полная задача не решилась в срок (медленная машина): есть расстановка главного
     if fallback is not None and not reachable(plan, fallback, passage):
-        return [fallback]
+        eased.append(fallback)
+    if eased:
+        return sorted(eased, key=lambda v: -v.score)[:1]
     if failed:
         # без прохода ни одного: отдаём лучший, нарушение H2 покажет проверка
         return sorted(failed, key=lambda v: -v.score)[:1]

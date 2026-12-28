@@ -16,6 +16,7 @@ from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import fit_text, table
 from app.generator.sheets.furniture import side_text
+from app.generator.sheets.zones import renamed
 from app.generator.sockets import BATH_ROOMS
 
 TITLE = "Ведомость розеток и выключателей"
@@ -67,21 +68,31 @@ def _socket_kind(s: Socket) -> str:
 
 def rows(ctx: Context) -> list[Row]:
     el = ctx.design.electric
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     types = {r.id: r.type for r in ctx.model.rooms}
     groups = {g.id: g.title for g in el.groups}
     out = [
         Row(names.get(s.room_id, s.room_id), _socket_kind(s), PURPOSE.get(s.purpose, s.purpose),
             s.h, s.ip, s.count, groups.get(s.group or "", "")) for s in el.sockets
     ]  # fmt: skip
-    out += [_switch_row(k, names, types) for k in el.switches]
+    lit = {x.id: x.room_id for x in el.lights}
+    out += [_switch_row(k, names, types, lit) for k in el.switches]
     return out
 
 
-def _switch_row(k: Switch, names: Mapping[str, str], types: Mapping[str, str]) -> Row:
+def _switch_row(
+    k: Switch, names: Mapping[str, str], types: Mapping[str, str], lit: Mapping[str, str]
+) -> Row:
     ip = "IP44" if types.get(k.room_id) in BATH_ROOMS else "IP20"
     kind = f"{SWITCH_KIND.get(k.kind, k.kind)}, {k.keys} кл."
-    return Row(names.get(k.room_id, k.room_id), kind, "свет", k.h, ip, 1, "")
+    where = list(dict.fromkeys(lit[c] for c in k.controls if c in lit))
+    if k.kind == "master":
+        purpose = "весь свет"
+    elif where in ([], [k.room_id]):
+        purpose = "свет"
+    else:  # выключатель стоит не там, где свет: санузел снаружи, кухня из прихожей
+        purpose = "свет: " + ", ".join(names.get(r, r) for r in where)
+    return Row(names.get(k.room_id, k.room_id), kind, purpose, k.h, ip, 1, "")
 
 
 def summary(rs: list[Row]) -> list[list[str]]:

@@ -611,6 +611,16 @@
             },
             "description": "Not Found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -796,7 +806,7 @@
           "plan"
         ],
         "summary": "Commit Upload",
-        "description": "Файл загружен в S3: готовим подложку и ставим план в очередь.\n\nВекторный PDF распознаётся автоматически (R1, SPEC 6.3). Растр, фото и PDF без векторов\nуходят инженеру, как на этапе R0.",
+        "description": "Файл загружен в S3: готовим подложку и ставим план в очередь.\n\nВекторный PDF распознаётся автоматически (R1, SPEC 6.3). Растр, фото и PDF без векторов\nраспознаются черновиком (R2.0) и уходят инженеру.",
         "operationId": "commit_upload",
         "parameters": [
           {
@@ -1222,6 +1232,96 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/plan/draft": {
+      "post": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Open Draft",
+        "description": "Клиент не ждёт инженера и правит черновик распознавания сам (D-101).\n\nЗадача остаётся в очереди. Версия новая: инженер, который уже открыл черновик,\nпри сохранении получит конфликт, а не затрёт правки клиента.",
+        "operationId": "open_draft",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1763,6 +1863,249 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/apartment/measure.pdf": {
+      "get": {
+        "tags": [
+          "apartment"
+        ],
+        "summary": "Measure Pdf",
+        "description": "Обмерный план на A3 по последней версии квартиры, до анкеты и заказа.",
+        "operationId": "measure_pdf",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Обмерный план, PDF A3",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/apartment/measure.png": {
+      "get": {
+        "tags": [
+          "apartment"
+        ],
+        "summary": "Measure Png",
+        "description": "Тот же лист картинкой.",
+        "operationId": "measure_png",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Обмерный план, PNG",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/apartment/measure.svg": {
+      "get": {
+        "tags": [
+          "apartment"
+        ],
+        "summary": "Measure Svg",
+        "description": "Тот же лист вектором: открыть в редакторе или вставить в свой чертёж.",
+        "operationId": "measure_svg",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Обмерный план, SVG",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/apartment/validate": {
       "post": {
         "tags": [
@@ -2099,6 +2442,16 @@
               }
             }
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -2187,6 +2540,16 @@
               }
             }
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -2266,6 +2629,442 @@
               }
             }
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/brief/photos/{question_id}/upload-url": {
+      "post": {
+        "tags": [
+          "brief"
+        ],
+        "summary": "Photo Upload Url",
+        "operationId": "photo_upload_url",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Question Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadUrlIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadUrlOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/brief/photos/{question_id}/commit": {
+      "post": {
+        "tags": [
+          "brief"
+        ],
+        "summary": "Photo Commit",
+        "operationId": "photo_commit",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Question Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoCommitIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefPhotosOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/brief/photos/{question_id}/{name}": {
+      "get": {
+        "tags": [
+          "brief"
+        ],
+        "summary": "Photo",
+        "operationId": "photo",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Question Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "brief"
+        ],
+        "summary": "Photo Delete",
+        "operationId": "photo_delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Question Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefPhotosOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -2334,6 +3133,176 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TzOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/tz/notes/parse": {
+      "post": {
+        "tags": [
+          "tz"
+        ],
+        "summary": "Parse Notes",
+        "description": "Разбирает «Что мы упустили» в пункты. Экран ТЗ зовёт отдельно и показывает ТЗ, не дожидаясь\nответа. Повторный вызов с тем же текстом модель не трогает.",
+        "operationId": "parse_notes",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TzOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/tz/notes": {
+      "put": {
+        "tags": [
+          "tz"
+        ],
+        "summary": "Save Notes",
+        "description": "Правка пунктов клиентом. Сбрасывает подтверждение ТЗ, как любая правка анкеты.",
+        "operationId": "save_notes",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TzNotesIn"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3107,6 +4076,76 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/scene": {
+      "get": {
+        "tags": [
+          "scene"
+        ],
+        "summary": "Project Scene",
+        "description": "После выдачи сцена строится по квартире из пакета заказа, чтобы мебель совпала со\nстенами проекта; до выдачи по последней версии квартиры, без мебели.",
+        "operationId": "project_scene",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scene"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/plan-jobs": {
       "get": {
         "tags": [
@@ -3217,7 +4256,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApartmentOut"
+                  "$ref": "#/components/schemas/PlanJobTaken"
                 }
               }
             }
@@ -4626,6 +5665,105 @@
         }
       }
     },
+    "/api/v1/admin/orders/{order_id}/design/{version}/scene": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Design Scene",
+        "description": "3D-сцена версии проекта по квартире из пакета заказа (D-061).",
+        "operationId": "design_scene",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scene"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/admin/orders/{order_id}/design/{version}": {
       "patch": {
         "tags": [
@@ -4840,7 +5978,7 @@
           "admin"
         ],
         "summary": "Regenerate",
-        "description": "Новая генерация: старые версии остаются, появится следующая.",
+        "description": "Новая генерация: старые версии остаются, появится следующая. Расстановку комнат можно\nзакрепить вариантом из отчёта последней версии.",
         "operationId": "regenerate",
         "parameters": [
           {
@@ -4870,6 +6008,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RegenerateIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -5340,6 +6495,112 @@
         }
       }
     },
+    "/api/v1/admin/projects/{project_id}/photos/{question_id}/{name}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Project Photo",
+        "description": "Картинка из анкеты клиента.",
+        "operationId": "project_photo",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Question Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "gaudi_at",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Gaudi At"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/admin/funnel": {
       "get": {
         "tags": [
@@ -5385,6 +6646,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FunnelOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/upload": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Local Upload",
+        "description": "Загрузка плана без S3. Тип файла проверяет commit по содержимому, как и с S3.",
+        "operationId": "local_upload",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_local_upload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -5533,12 +6859,20 @@
           "answer": {
             "type": "string",
             "title": "Answer"
+          },
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPhotoOut"
+            },
+            "type": "array",
+            "title": "Photos"
           }
         },
         "type": "object",
         "required": [
           "question",
-          "answer"
+          "answer",
+          "photos"
         ],
         "title": "AdminBriefItem"
       },
@@ -5771,6 +7105,27 @@
           "name"
         ],
         "title": "AdminOwnerOut"
+      },
+      "AdminPhotoOut": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "tags"
+        ],
+        "title": "AdminPhotoOut"
       },
       "AdminPlanJobOut": {
         "properties": {
@@ -6486,6 +7841,155 @@
         ],
         "title": "ApartmentSave"
       },
+      "Body_local_upload": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          },
+          "max_bytes": {
+            "type": "integer",
+            "title": "Max Bytes"
+          },
+          "exp": {
+            "type": "integer",
+            "title": "Exp"
+          },
+          "sig": {
+            "type": "string",
+            "title": "Sig"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "content_type",
+          "max_bytes",
+          "exp",
+          "sig",
+          "file"
+        ],
+        "title": "Body_local_upload"
+      },
+      "Bounds": {
+        "properties": {
+          "x0": {
+            "type": "integer",
+            "title": "X0"
+          },
+          "z0": {
+            "type": "integer",
+            "title": "Z0"
+          },
+          "x1": {
+            "type": "integer",
+            "title": "X1"
+          },
+          "z1": {
+            "type": "integer",
+            "title": "Z1"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x0",
+          "z0",
+          "x1",
+          "z1"
+        ],
+        "title": "Bounds"
+      },
+      "Box": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "wall",
+              "partition",
+              "furniture",
+              "fixed",
+              "kitchen_upper",
+              "finish"
+            ],
+            "title": "Kind"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref",
+            "description": "id стены или перегородки, тип предмета для мебели и оборудования, тип нижнего модуля для верхнего шкафа, зона отделки (main, accent, backsplash, tile)"
+          },
+          "x": {
+            "type": "integer",
+            "title": "X"
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z"
+          },
+          "y0": {
+            "type": "integer",
+            "title": "Y0",
+            "default": 0
+          },
+          "w": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "W"
+          },
+          "d": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "D"
+          },
+          "h": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "H"
+          },
+          "yaw": {
+            "type": "integer",
+            "title": "Yaw",
+            "default": 0
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "цвет из проекта; нет: по виду коробки"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "ref",
+          "x",
+          "z",
+          "w",
+          "d",
+          "h"
+        ],
+        "title": "Box",
+        "description": "Прямоугольная коробка: центр основания (x, z), низ y0, длина w вдоль оси, толщина\nили глубина d, высота h, угол оси от +x к +z в сотых градуса. У мебели ось это w\n«вдоль стены» генератора (yaw = rotation·100), фасад смотрит по оси, повёрнутой на +90°:\nпри rotation 0 в +z (+y плана), при 90 в −x."
+      },
       "BriefCompleteOut": {
         "properties": {
           "status": {
@@ -6518,6 +8022,43 @@
           "answers"
         ],
         "title": "BriefPatch"
+      },
+      "BriefPhoto": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "tags"
+        ],
+        "title": "BriefPhoto"
+      },
+      "BriefPhotosOut": {
+        "properties": {
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/BriefPhoto"
+            },
+            "type": "array",
+            "title": "Photos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "photos"
+        ],
+        "title": "BriefPhotosOut"
       },
       "BriefStateOut": {
         "properties": {
@@ -6612,6 +8153,32 @@
         ],
         "title": "Callout"
       },
+      "Camera": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "top",
+              "entrance"
+            ],
+            "title": "Name"
+          },
+          "pos": {
+            "$ref": "#/components/schemas/Point3"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Point3"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "pos",
+          "target"
+        ],
+        "title": "Camera"
+      },
       "Collage": {
         "properties": {
           "room": {
@@ -6667,6 +8234,34 @@
               }
             ],
             "title": "Page"
+          },
+          "area_m2": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 500.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area M2",
+            "description": "площадь квартиры по документам, без балконов"
+          },
+          "balcony_m2": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balcony M2",
+            "description": "площадь балконов и лоджий"
           }
         },
         "type": "object",
@@ -7089,6 +8684,13 @@
             "type": "array",
             "title": "Designer Todo"
           },
+          "layouts": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutRoomOut"
+            },
+            "type": "array",
+            "title": "Layouts"
+          },
           "note": {
             "type": "string",
             "title": "Note"
@@ -7112,6 +8714,7 @@
           "hard",
           "soft",
           "designer_todo",
+          "layouts",
           "note",
           "created_at"
         ],
@@ -7379,6 +8982,65 @@
           "size"
         ],
         "title": "Fixed"
+      },
+      "FloorPoly": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "hallway",
+              "corridor",
+              "kitchen",
+              "kitchen_living",
+              "living",
+              "bedroom",
+              "kids",
+              "office",
+              "wardrobe",
+              "storage",
+              "bathroom",
+              "toilet",
+              "bathroom_combined",
+              "laundry",
+              "balcony",
+              "loggia",
+              "other"
+            ],
+            "title": "Type"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Points"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9a-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "тон покрытия пола; нет: по типу помещения"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "room_id",
+          "type",
+          "points"
+        ],
+        "title": "FloorPoly"
       },
       "FromTemplateIn": {
         "properties": {
@@ -7700,6 +9362,161 @@
           "message"
         ],
         "title": "IssueOut"
+      },
+      "LayoutGapOut": {
+        "properties": {
+          "side": {
+            "type": "string",
+            "enum": [
+              "N",
+              "E",
+              "S",
+              "W"
+            ],
+            "title": "Side"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "window",
+              "door"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "side",
+          "start",
+          "end",
+          "kind"
+        ],
+        "title": "LayoutGapOut"
+      },
+      "LayoutItemOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "x": {
+            "type": "integer",
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "title": "Y"
+          },
+          "w": {
+            "type": "integer",
+            "title": "W"
+          },
+          "h": {
+            "type": "integer",
+            "title": "H"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "LayoutItemOut",
+        "description": "Предмет на рисунке варианта, мм от левого верхнего угла комнаты."
+      },
+      "LayoutOptionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "dropped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dropped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "items",
+          "dropped"
+        ],
+        "title": "LayoutOptionOut"
+      },
+      "LayoutRoomOut": {
+        "properties": {
+          "room_id": {
+            "type": "string",
+            "title": "Room Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "w": {
+            "type": "integer",
+            "title": "W"
+          },
+          "h": {
+            "type": "integer",
+            "title": "H"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutGapOut"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "chosen": {
+            "type": "string",
+            "title": "Chosen"
+          },
+          "picked": {
+            "type": "boolean",
+            "title": "Picked"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutOptionOut"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_id",
+          "name",
+          "w",
+          "h",
+          "gaps",
+          "chosen",
+          "picked",
+          "options"
+        ],
+        "title": "LayoutRoomOut"
       },
       "LoginIn": {
         "properties": {
@@ -8127,6 +9944,20 @@
         ],
         "title": "PaletteColor"
       },
+      "PhotoCommitIn": {
+        "properties": {
+          "file_key": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "File Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_key"
+        ],
+        "title": "PhotoCommitIn"
+      },
       "PlanIssue": {
         "properties": {
           "code": {
@@ -8156,6 +9987,70 @@
         ],
         "title": "PlanIssue",
         "description": "Место на плане, которое распознавание просит проверить."
+      },
+      "PlanJobTaken": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "confirmed"
+            ],
+            "title": "Status"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ApartmentModel"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueOut"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "total_area_m2": {
+            "type": "number",
+            "title": "Total Area M2"
+          },
+          "underlay_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Underlay Url"
+          },
+          "recognition_issues": {
+            "items": {
+              "$ref": "#/components/schemas/PlanIssue"
+            },
+            "type": "array",
+            "title": "Recognition Issues",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "status",
+          "author",
+          "model",
+          "issues",
+          "total_area_m2"
+        ],
+        "title": "PlanJobTaken",
+        "description": "План в работе у инженера вместе с замечаниями распознавания."
       },
       "PlanOut": {
         "properties": {
@@ -8200,6 +10095,17 @@
             ],
             "title": "Chosen Page"
           },
+          "suggested_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Page"
+          },
           "job_status": {
             "anyOf": [
               {
@@ -8210,6 +10116,23 @@
               }
             ],
             "title": "Job Status"
+          },
+          "job_stage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "scale",
+                  "walls",
+                  "openings",
+                  "rooms"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Stage"
           },
           "job_message": {
             "anyOf": [
@@ -8237,6 +10160,11 @@
             "type": "boolean",
             "title": "Has Apartment"
           },
+          "draft_ready": {
+            "type": "boolean",
+            "title": "Draft Ready",
+            "default": false
+          },
           "measurer_request": {
             "type": "boolean",
             "title": "Measurer Request"
@@ -8247,6 +10175,14 @@
             },
             "type": "array",
             "title": "Issues",
+            "default": []
+          },
+          "retake": {
+            "items": {
+              "$ref": "#/components/schemas/PlanIssue"
+            },
+            "type": "array",
+            "title": "Retake",
             "default": []
           }
         },
@@ -8300,6 +10236,30 @@
           "y"
         ],
         "title": "Point"
+      },
+      "Point3": {
+        "properties": {
+          "x": {
+            "type": "integer",
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "title": "Y"
+          },
+          "z": {
+            "type": "integer",
+            "title": "Z"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "Point3"
       },
       "ProjectCreate": {
         "properties": {
@@ -8470,6 +10430,21 @@
         ],
         "title": "ProjectStatus"
       },
+      "RegenerateIn": {
+        "properties": {
+          "layout_picks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "maxProperties": 50,
+            "title": "Layout Picks"
+          }
+        },
+        "type": "object",
+        "title": "RegenerateIn",
+        "description": "Расстановки, выбранные дизайнером: комната и подпись варианта из отчёта версии (D-092)."
+      },
       "RegisterIn": {
         "properties": {
           "name": {
@@ -8617,6 +10592,59 @@
         ],
         "title": "Room"
       },
+      "Scene": {
+        "properties": {
+          "boxes": {
+            "items": {
+              "$ref": "#/components/schemas/Box"
+            },
+            "type": "array",
+            "title": "Boxes",
+            "default": []
+          },
+          "floors": {
+            "items": {
+              "$ref": "#/components/schemas/FloorPoly"
+            },
+            "type": "array",
+            "title": "Floors",
+            "default": []
+          },
+          "cameras": {
+            "items": {
+              "$ref": "#/components/schemas/Camera"
+            },
+            "type": "array",
+            "title": "Cameras",
+            "default": []
+          },
+          "bounds": {
+            "$ref": "#/components/schemas/Bounds"
+          },
+          "ceiling_height": {
+            "type": "integer",
+            "title": "Ceiling Height"
+          },
+          "design_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bounds",
+          "ceiling_height"
+        ],
+        "title": "Scene"
+      },
       "SelectConceptIn": {
         "properties": {
           "slug": {
@@ -8656,7 +10684,8 @@
             "type": "string",
             "enum": [
               "base",
-              "tech"
+              "tech",
+              "final"
             ],
             "title": "Stage"
           }
@@ -8830,6 +10859,58 @@
         ],
         "title": "TemplateWorkspaceOut"
       },
+      "TzNotes": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "pending",
+              "running",
+              "parsed",
+              "source"
+            ],
+            "title": "Status"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "text",
+          "items"
+        ],
+        "title": "TzNotes",
+        "description": "Как мы поняли «Что мы упустили». pending: разбор можно запросить, running: он уже идёт,\nparsed: пункты готовы, source: показываем слова клиента, none: клиент ничего не написал."
+      },
+      "TzNotesIn": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "TzNotesIn"
+      },
       "TzOut": {
         "properties": {
           "profile_version": {
@@ -8854,6 +10935,9 @@
             "type": "string",
             "title": "Tz Text"
           },
+          "notes": {
+            "$ref": "#/components/schemas/TzNotes"
+          },
           "confirmed": {
             "type": "boolean",
             "title": "Confirmed"
@@ -8872,6 +10956,7 @@
           "conflicts",
           "sections",
           "tz_text",
+          "notes",
           "confirmed",
           "unresolved"
         ],

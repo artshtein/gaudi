@@ -22,9 +22,12 @@ def _confirmed_project(c) -> str:
 
 def test_config_public_shape(client):
     cfg = client.get(f"{API}/brief/config").json()
-    assert cfg["version"] == 1 and len(cfg["palette"]) == 24
-    q = next(q for b in cfg["blocks"] for q in b["questions"] if q["id"] == "q_style_like")
-    assert len(q["options"]) == 10
+    assert cfg["version"] == 2 and len(cfg["palette"]) == 24
+    images = {s["id"]: s["image"] for s in cfg["styles"]}
+    assert len(images) == 10 and all(images.values())
+    questions = {q["id"]: q for b in cfg["blocks"] for q in b["questions"]}
+    for key in ("q_style_like", "q_style_dislike"):
+        assert {o["id"]: o["image"] for o in questions[key]["options"]} == images
 
 
 def test_brief_flow_statuses_and_profile(client):
@@ -82,7 +85,6 @@ def test_invalid_answers(client):
         {"q_finish_state": "auto"},  # обязательный
         {"q_style_like": ["scandi", "loft", "eco", "boho"]},  # больше 3
         {"q_privacy": 7},
-        {"q_people": [{"role": "child"}]},  # без возраста
         {"q_rooms": {"bedroom_parents": "castle"}},
         {"q_missed": "x" * 2001},
     ]
@@ -91,6 +93,23 @@ def test_invalid_answers(client):
         assert r.status_code == 422, answers
     ok = client.patch(f"{API}/projects/{pid}/brief", json={"answers": {"q_floor": "auto"}})
     assert ok.status_code == 200
+
+
+def test_child_without_age_is_draft(client):
+    """Только что добавленный ребёнок без возраста не мешает сохранить остальные ответы, но
+    завершить анкету с ним нельзя."""
+    register(client)
+    pid = new_project(client)
+    url = f"{API}/projects/{pid}/brief"
+    people = [{"role": "adult"}, {"role": "child", "age": None}]
+    r = client.patch(url, json={"answers": {**REQUIRED, "q_people": people, "q_guests": "rare"}})
+    assert r.status_code == 200 and r.json()["answers"]["q_guests"] == "rare"
+    assert r.json()["required_missing"] == ["q_people"]
+    r = client.post(f"{url}/complete")
+    assert r.status_code == 422 and r.json()["error"]["details"]["required_missing"] == ["q_people"]
+    people[1]["age"] = 0
+    client.patch(url, json={"answers": {"q_people": people}})
+    assert client.post(f"{url}/complete").status_code == 200
 
 
 def test_stranger_gets_404(client, make_client):

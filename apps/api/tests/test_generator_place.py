@@ -1,16 +1,25 @@
 """Шаг 5 пайплайна: расстановка на CP-SAT (план G2, задача 4)."""
 
-import time
+from dataclasses import replace
 from math import hypot
 
 import pytest
 
 from app.generator.analyze import LOW_OBSTACLES, RoomPlan
+from app.generator.furnish import compact_notes
 from app.generator.geom import Rect
 from app.generator.kitchen import kitchen_item
 from app.generator.kitchen import options as kitchen_options
-from app.generator.needs import ItemSpec, _Ids, double_bed, items_for, room_passage, wardrobes
-from app.generator.place import Placement, Variant, place_room, reachable
+from app.generator.needs import (
+    ItemSpec,
+    _Ids,
+    double_bed,
+    items_for,
+    room_passage,
+    sofas,
+    wardrobes,
+)
+from app.generator.place import Placement, Variant, clear_passage, place_room, reachable
 from app.generator.rules import rule
 from app.generator.zoning import options
 from tests.test_generator_needs import setup
@@ -108,6 +117,17 @@ def test_same_seed_same_result() -> None:
     assert [_signature(v) for v in a] == [_signature(v) for v in b]
 
 
+def test_slow_machine_gives_the_same_variants(monkeypatch: pytest.MonkeyPatch) -> None:
+    """D-110: перебор вариантов останавливает условное время решателя, а не часы."""
+    _, plan, items = bedroom()
+    usual = place_room(plan, items, 600, 8, LIMIT_S, 42)
+    clock = iter(range(0, 10_000, 2))  # между двумя взглядами на часы проходит 2 с
+    monkeypatch.setattr("app.generator.place.time.monotonic", lambda: float(next(clock)))
+    slow = place_room(plan, items, 600, 8, LIMIT_S, 42)
+    assert len(usual) > 3
+    assert [_signature(v) for v in slow] == [_signature(v) for v in usual]
+
+
 def test_reachable_detects_blocked_zone() -> None:
     _, plan, _ = bedroom()
     r = plan.rect
@@ -134,7 +154,7 @@ def test_reachable_detects_blocked_zone() -> None:
 
 
 @pytest.mark.parametrize("slug", SLUGS)
-def test_whole_flat_respects_rules_and_time(slug: str) -> None:
+def test_whole_flat_respects_rules(slug: str) -> None:
     ctx, plans = setup(slug, "family_2kids_cat")
     o = options(ctx, plans)[0]
     items = items_for(ctx, plans, o)
@@ -142,9 +162,7 @@ def test_whole_flat_respects_rules_and_time(slug: str) -> None:
         plan = plans[rid]
         if "kitchen" in o.rooms[rid]:
             its = [kitchen_item(plan, kitchen_options(plan, ctx.profile)), *its]
-        t0 = time.monotonic()
         vs = place_room(plan, its, room_passage(plan, ctx.profile), 8, LIMIT_S, 42)
-        assert time.monotonic() - t0 < LIMIT_S + 1, plan.room.name
         if not its:
             continue
         assert vs, plan.room.name
@@ -169,3 +187,57 @@ def test_always_returns_variant_even_without_time() -> None:
     groups = {it.alt_group or it.id for it in its if it.id in placed}
     assert groups | set(vs[0].dropped) >= {it.alt_group or it.id for it in its}
     check(plan, its, vs[0])
+
+
+def _empty_room(w: int, h: int) -> RoomPlan:
+    _, plan, _ = bedroom()
+    return replace(
+        plan,
+        rect=Rect(0, 0, w, h),
+        gaps=[],
+        door_zones=[],
+        window_zones=[],
+        obstacles=[],
+        obstacle_kinds=[],
+    )
+
+
+@pytest.mark.parametrize(("side", "width", "noted"), [(3000, 2200, False), (2000, 1700, True)])
+def test_sofa_shrinks_only_when_the_usual_one_does_not_fit(side, width, noted) -> None:
+    plan = _empty_room(side, side)
+    items = sofas(_Ids(plan.room.id), plan.room.id, 3, bed=False)
+    v = place_room(plan, items, 600, 1, LIMIT_S, 42)[0]
+    assert not v.dropped
+    [(_, r)] = v.placements[0].parts
+    assert max(r.w, r.h) == width
+    notes = compact_notes(plan, items, v, {"sofa_2": "диван"})
+    assert bool(notes) == noted
+    if noted:
+        assert "диван" in notes[0] and "1700×900 мм вместо 2200×950" in notes[0]
+
+
+def test_blocked_room_keeps_everything_except_the_blocker() -> None:
+    """Раньше комната без прохода получала одни кровати, остальное выпадало."""
+    _, plan, _ = bedroom()
+    plan = replace(_empty_room(4000, 3000), door_zones=[Rect(0, 2100, 900, 3000)], room=plan.room)
+    ids = _Ids("r")
+    bed = double_bed(ids, "r", 1600)
+    [near, far] = [wardrobes(ids, "r", 900)[0] for _ in range(2)]
+    v = Variant(
+        [
+            Placement(bed.id, bed.type, "N", 1500, 0, 0, [("bed_double", Rect(1500, 0, 3100, 2000))],
+                      [Rect(3100, 400, 3800, 2000)]),
+            Placement(near.id, near.type, None, 1000, 2100, 0,
+                      [("wardrobe", Rect(1000, 2100, 1600, 3000))], [Rect(900, 2100, 1000, 3000)]),
+            Placement(far.id, far.type, None, 0, 0, 0, [("wardrobe", Rect(0, 0, 900, 600))],
+                      [Rect(0, 600, 900, 1300)]),
+        ],
+        7000.0,
+        {"required": 2000.0},
+    )  # fmt: skip
+    assert reachable(plan, v, 600), "шкаф у двери перекрывает проход к кровати"
+    eased = clear_passage(plan, [bed, near, far], v, 600)
+    assert eased is not None and not reachable(plan, eased, 600)
+    assert {p.item_id for p in eased.placements} == {bed.id, far.id}
+    assert eased.dropped == [near.alt_group]
+    assert eased.score == 6000.0 and eased.terms["required"] == 1000.0

@@ -1,4 +1,8 @@
+import io
+
 import pymupdf
+import pytest
+from PIL import Image
 
 from app.core import storage
 from tests.conftest import API, new_project, register, template_id
@@ -173,3 +177,49 @@ def test_stranger_cannot_touch_plan(make_client):
         assert r.status_code in (404, 422), (path, r.status_code)
         if r.status_code == 422:  # тело не прошло схему раньше проверки владельца
             assert method == "put"
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "HEIC"])
+def test_phone_photo_is_turned_and_loses_geotag(client, s3, fmt):
+    """Фото плана с телефона: подложка повёрнута, в хранилище не остаётся EXIF с координатами."""
+    from tests.test_brief_photos import picture
+
+    register(client)
+    pid = new_project(client)
+    data = picture(fmt, size=(640, 400))
+    assert b"SecretCamera" in data
+    up = client.post(
+        f"{API}/projects/{pid}/plan/upload-url",
+        json={"filename": "IMG_1.HEIC", "content_type": f"image/{fmt.lower()}", "size": len(data)},
+    ).json()
+    storage.put_bytes(up["file_key"], data, "image/heic")
+    r = client.post(f"{API}/projects/{pid}/plan/commit", json={"file_key": up["file_key"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["underlay_url"]
+    stored = {k: storage.get_bytes(k) for k, _ in storage.list_files(f"plans/{pid}/")}
+    assert set(stored) == {up["file_key"], f"{up['file_key']}-underlay.png"}
+    for body in stored.values():
+        img = Image.open(io.BytesIO(body))
+        assert img.size == (400, 640) and not img.getexif()
+        assert b"Secret" not in body and b"Exif" not in body
+    # повтор запроса не ломается о заменённый исходник
+    r = client.post(f"{API}/projects/{pid}/plan/commit", json={"file_key": up["file_key"]})
+    assert r.status_code == 200
+
+
+def test_heic_pixel_limit():
+    """Полный кадр айфона 48 Мп проходит, кадр больше предела отклоняется до распаковки."""
+    import pillow_heif
+
+    from app.domain import files
+
+    def heic(size) -> bytes:
+        buf = io.BytesIO()
+        pillow_heif.from_pillow(Image.new("RGB", size, "white")).save(buf, quality=10)
+        return buf.getvalue()
+
+    iphone = heic((8064, 6048))
+    small = files.photo_to_jpeg(files.open_heic(iphone))
+    assert Image.open(io.BytesIO(small)).size == (2000, 1500)
+    with pytest.raises(ValueError):
+        files.open_heic(heic((8064, 6400)))

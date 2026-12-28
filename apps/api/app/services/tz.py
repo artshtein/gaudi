@@ -12,6 +12,7 @@ from app.domain.apartment.model import ApartmentModel
 from app.domain.brief import realism, tz
 from app.domain.brief.profile_patch import apply_patch
 from app.domain.brief.state import plan_vars
+from app.services import notes
 from app.services.projects import brief_answers, confirmed_apartment, latest_profile
 
 
@@ -46,7 +47,7 @@ def evaluate(db: Session, p: Project) -> TzState:
     plan = plan_vars(model)
     conflicts = realism.check(prof.profile, model, plan)
     choices: dict[str, str] = dict(prof.resolutions or {})
-    effective = prof.profile
+    effective = notes.with_items(prof)
     decided: list[dict[str, str]] = []
     for c in conflicts:
         opt = next((o for o in c["options"] if o["id"] == choices.get(c["id"])), None)

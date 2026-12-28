@@ -31,6 +31,8 @@ from app.domain.apartment.validate import has_errors, validate
 from app.domain.brief.state import plan_vars
 from app.domain.project_status import ProjectStatus as S
 from app.routers.apartment import apartment_out, save_model
+from app.scene.build import stored_scene
+from app.scene.model import Scene
 from app.schemas import (
     AdminMeasurerOut,
     AdminOrderOut,
@@ -49,7 +51,11 @@ from app.schemas import (
     GenerationJobOut,
     HardViolationOut,
     IssueOut,
+    LayoutRoomOut,
     OrderDesignOut,
+    PlanIssue,
+    PlanJobTaken,
+    RegenerateIn,
     StatusIn,
     TemplateWorkspaceIn,
     TemplateWorkspaceOut,
@@ -118,7 +124,7 @@ def plan_jobs(
 
 
 @router.post("/plan-jobs/{job_id}/take", responses=ERR)
-def take_job(job_id: uuid.UUID, staff: Staff, db: DB) -> ApartmentOut:
+def take_job(job_id: uuid.UUID, staff: Staff, db: DB) -> PlanJobTaken:
     """Взять план в работу: если модели ещё нет, создаём пустую с подложкой клиента."""
     del staff
     job = db.get(RecognitionJob, job_id)
@@ -148,7 +154,8 @@ def take_job(job_id: uuid.UUID, staff: Staff, db: DB) -> ApartmentOut:
         )
         db.add(a)
         db.commit()
-    return apartment_out(a)
+    issues = [PlanIssue(**i) for i in recognition.staff_issues(job, a)]
+    return PlanJobTaken(**dict(apartment_out(a)), recognition_issues=issues)
 
 
 @router.post("/plan-jobs/{job_id}/done", responses=ERR)
@@ -461,6 +468,7 @@ def _version_out(d: Design) -> DesignVersionOut:
         hard=hard_list(d),
         soft=[str(x) for x in d.report.get("soft") or []],
         designer_todo=[str(x) for x in d.report.get("designer_todo") or []],
+        layouts=[LayoutRoomOut.model_validate(x) for x in d.report.get("layouts") or []],
         note=d.note or "",
         created_at=d.created_at,
     )
@@ -557,6 +565,18 @@ def design_preview(order_id: uuid.UUID, version: int, n: int, staff: Staff, db: 
     return _redirect(d.previews[n - 1])
 
 
+@router.get("/orders/{order_id}/design/{version}/scene", responses=ERR)
+def design_scene(order_id: uuid.UUID, version: int, staff: Staff, db: DB) -> Scene:
+    """3D-сцена версии проекта по квартире из пакета заказа (D-061)."""
+    del staff
+    o = _order(db, order_id)
+    d = _version(db, o, version)
+    s = stored_scene(o.package["apartment"]["model"], d.model, d.version)
+    if s is None:
+        raise not_found("В квартире заказа нет стен")
+    return s
+
+
 @router.patch("/orders/{order_id}/design/{version}", responses=ERR)
 def patch_design(
     order_id: uuid.UUID, version: int, body: DesignPatchIn, staff: Staff, db: DB
@@ -616,14 +636,26 @@ def approve_design(order_id: uuid.UUID, version: int, staff: Staff, db: DB) -> O
 
 
 @router.post("/orders/{order_id}/regenerate", responses=ERR)
-def regenerate(order_id: uuid.UUID, staff: Staff, db: DB) -> OrderDesignOut:
-    """Новая генерация: старые версии остаются, появится следующая."""
+def regenerate(
+    order_id: uuid.UUID, staff: Staff, db: DB, body: RegenerateIn | None = None
+) -> OrderDesignOut:
+    """Новая генерация: старые версии остаются, появится следующая. Расстановку комнат можно
+    закрепить вариантом из отчёта последней версии."""
     del staff
     o = _order(db, order_id, lock=True)
     if _running(db, o) is not None:
         raise ApiError(409, "generation_running", "Генерация уже идёт")
+    picks = body.layout_picks if body else {}
+    if picks:
+        last = db.scalar(
+            select(Design).where(Design.order_id == o.id).order_by(Design.version.desc()).limit(1)
+        )
+        rooms = (last.report.get("layouts") or []) if last else []
+        known = {r["room_id"]: {x["id"] for x in r["options"]} for r in rooms}
+        if any(sig not in known.get(room, set()) for room, sig in picks.items()):
+            raise ApiError(422, "unknown_layout", "Такого варианта расстановки в проекте нет")
     order_status.move(o, order_status.S.generating)
-    generation.enqueue(db, o)
+    generation.enqueue(db, o, picks)
     return _order_design(db, o)
 
 

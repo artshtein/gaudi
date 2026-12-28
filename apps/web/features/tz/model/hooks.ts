@@ -11,6 +11,34 @@ export function useTz(projectId: string) {
     queryKey: ["tz", projectId],
     queryFn: () => call(() => api.GET("/api/v1/projects/{project_id}/tz", p(projectId))),
     retry: false,
+    // разбор пожеланий уже идёт в другой вкладке: ждём его результат
+    refetchInterval: (q) => (q.state.data?.notes.status === "running" ? 3000 : false),
+  })
+}
+
+/** «Что мы упустили» в пункты ТЗ. Экран ТЗ открыт и работает, пока сервер думает. */
+export function useParseNotes(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      call(() => api.POST("/api/v1/projects/{project_id}/tz/notes/parse", p(projectId))),
+    // ТЗ за это время могли поправить: берём свежее, а не ответ этого запроса
+    onSettled: () => qc.invalidateQueries({ queryKey: ["tz", projectId] }),
+  })
+}
+
+export function useSaveNotes(projectId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (items: string[]) =>
+      call(() =>
+        api.PUT("/api/v1/projects/{project_id}/tz/notes", { ...p(projectId), body: { items } }),
+      ),
+    onSuccess: (t) => {
+      qc.setQueryData(["tz", projectId], t)
+      qc.invalidateQueries({ queryKey: ["project", projectId] })
+      qc.invalidateQueries({ queryKey: ["projects"] })
+    },
   })
 }
 

@@ -1,0 +1,83 @@
+.list {
+  display: grid;
+  gap: 18px 14px;
+  margin-bottom: 18px;
+}
+@container (min-width: 420px) {
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #483021;
+}
+.frame img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+.frame .remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: #22160d99;
+  backdrop-filter: blur(10px);
+}
+@media (hover: hover) {
+  .frame .remove:enabled:hover {
+    background-color: #22160de0;
+  }
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.tag {
+  gap: 6px;
+  padding: 8px 13px;
+  font-size: 0.93em;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.add {
+  cursor: pointer;
+}
+.add[data-disabled="true"] {
+  cursor: default;
+  opacity: 0.48;
+}
+@media (hover: hover) {
+  .add[data-disabled="false"]:hover {
+    background-color: var(--answer-hover);
+  }
+}
+.add:has(:focus-visible),
+.tag:focus-visible,
+.frame .remove:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.frame .remove:focus-visible {
+  outline-offset: -4px;
+}
+.count {
+  font-size: 0.92em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

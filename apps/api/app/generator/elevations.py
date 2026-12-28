@@ -11,9 +11,10 @@ from app.domain.apartment.model import ApartmentModel
 from app.generator.analyze import RoomPlan
 from app.generator.checks import footprint
 from app.generator.design import DesignModel, Elevation
+from app.generator.faces import Face, FaceGap
 from app.generator.finish import NO_FLOOR, counter_spans, openings_on, wall_height
-from app.generator.geom import SIDES, Rect, Side, side_length, to_side, world_to_local
-from app.generator.lighting import _handle_end
+from app.generator.geom import Rect, Side, side_length
+from app.generator.plan.measure import along
 from app.generator.rules import rule
 from app.generator.sockets import BATH_ROOMS
 from app.generator.walls import NEAR_WALL, from_wall
@@ -21,6 +22,15 @@ from app.generator.walls import NEAR_WALL, from_wall
 ALL_WALLS = (*BATH_ROOMS, "kitchen", "kitchen_living")
 SHOWN = ("wardrobe", "wardrobe_sliding", "tv_unit", "bed_double", "desk", "kids_desk", "shelving")
 FIRST_SHEET = 23
+# как на листах 19-20: вывод кабеля и слаботочка не розетки 220 В
+SOCKET_MARK = {
+    "ac": "output",
+    "hood": "output",
+    "mirror": "output",
+    "thermostat": "output",
+    "lan": "low",
+    "tv_antenna": "low",
+}
 # поля вокруг развёртки на листе, мм бумаги: слева и справа размеры и подписи, сверху заголовок
 PAD_X, PAD_TOP, PAD_BOTTOM, GAP = 6.0, 10.0, 12.0, 6.0
 
@@ -41,7 +51,7 @@ class Box:
 class Mark:
     x: int
     h: int
-    kind: str  # socket, switch, cold, hot, sewer, light
+    kind: str  # socket, output, low, switch, cold, hot, sewer, light
     label: str = ""
     anchor: int | None = None  # x привязки в цепочке, если знак нарисован со сдвигом от неё
 
@@ -61,65 +71,109 @@ class View:
     openings: list[Box] = field(default_factory=list)  # kind: door, window, …
     furniture: list[Box] = field(default_factory=list)
     marks: list[Mark] = field(default_factory=list)
+    face: Face | None = None
 
 
 def _r(path: str) -> int:
     return int(rule("finish", path))
 
 
-def side_order(plan: RoomPlan) -> list[Side]:
+def developed(plan: RoomPlan, face: Face) -> bool:
+    """Стену можно развернуть. Нельзя узкий выступ, размер которого на листе не поместится, и
+    вторую грань той же стены модели с той же стороны: её не отличить в Elevation."""
+    if plan.is_rect:
+        return True
+    twin = next(f for f in plan.faces if (f.wall_id, f.side) == (face.wall_id, face.side))
+    return face.length >= CHAIN_GAP * _r("elevations.min_scale") and twin is face
+
+
+def wall_order(plan: RoomPlan) -> list[Face]:
     """Стены по часовой стрелке, начиная со стены с дверью (как дизайнер входит в комнату)."""
-    sides = [s for s in SIDES if s in plan.wall_ids]
-    doors = [g.side for g in plan.gaps if g.kind in ("door", "arch")]
-    if doors and doors[0] in sides:
-        i = sides.index(doors[0])
-        sides = sides[i:] + sides[:i]
-    return sides
+    faces = [f for f in plan.faces if developed(plan, f)]
+    doors = [
+        (g.order, i) for i, f in enumerate(faces) for g in f.gaps if g.kind in ("door", "arch")
+    ]
+    i = min(doors)[1] if doors else 0
+    return faces[i:] + faces[:i]
 
 
-def view(m: ApartmentModel, plan: RoomPlan, side: Side, design: DesignModel) -> View:
+def wall_number(plan: RoomPlan, face: Face) -> int:
+    """Номер стены в помещении по часовой от двери, начиная с 1."""
+    return wall_order(plan).index(face) + 1
+
+
+def face_of(plan: RoomPlan, e: Elevation) -> Face:
+    """Стена, которую показывает развёртка."""
+    return next(f for f in plan.faces if (f.wall_id, f.side) == (e.wall_id, e.side))
+
+
+def spot(m: ApartmentModel, plan: RoomPlan, wall_id: str, offset: int) -> tuple[Face, int] | None:
+    """Стена помещения и место на ней для точки, которая в модели задана стеной и отступом."""
+    if got := from_wall(m, plan, wall_id, offset):
+        side, t = got
+        for f in plan.faces:
+            if f.on_zone and f.side == side and 0 <= t - f.shift <= f.length:
+                return f, t - f.shift
+    w = next((x for x in m.walls if x.id == wall_id), None)
+    for f in plan.faces if w else []:
+        t = f.t_of(along(w, offset)) if w else 0
+        if wall_id in f.walls and 0 <= t <= f.length:
+            return f, t
+    return None
+
+
+def _hinge(m: ApartmentModel, face: Face, g: FaceGap) -> int | None:
+    """Край проёма с петлями; None у раздвижных и проёмов без полотна."""
+    o = next(x for x in m.openings if x.id == g.opening_id)
+    if g.kind not in ("door", "balcony_door") or o.swing in ("sliding", "none"):
+        return None
+    w = next(x for x in m.walls if x.id == o.wall_id)
+    t = face.t_of(along(w, o.offset if o.swing.startswith("left") else o.offset + o.width))
+    return g.t0 if abs(t - g.t0) <= abs(t - g.t1) else g.t1
+
+
+def view(m: ApartmentModel, plan: RoomPlan, where: Side | Face, design: DesignModel) -> View:
+    """Вид стены; для стороны комнаты: самая длинная стена на ней."""
     rid = plan.room.id
-    L = side_length(plan.rect, side)
+    face = (
+        where if isinstance(where, Face) else plan.face_at(where, 0, side_length(plan.rect, where))
+    )
+    if face is None:
+        raise ValueError(f"у стороны {where} помещения {rid} нет стены")
+    L = face.length
     H = wall_height(m, design, rid)
-    wall_id = plan.wall_ids[side]
-    v = View(rid, side, wall_id, L, H)
+    v = View(rid, face.side, face.wall_id, L, H, face=face)
     for w in design.walls_finish:
-        if w.room_id == rid and w.wall_id == wall_id:
-            v.zones.append(Box(w.a, w.h0, w.b, w.h1, w.code, w.zone, w.area_m2))
-    ops = {o.id: o for o in m.openings}
+        if w.room_id == rid and plan.face_with(w.wall_id, w.a) == face:
+            a, b = w.a - face.base, w.b - face.base
+            v.zones.append(Box(a, w.h0, b, w.h1, w.code, w.zone, w.area_m2))
+    ops = {o.id for o in m.openings}
     for g, shape in zip(
-        [g for g in plan.gaps if g.side == side and g.opening_id in ops],
-        openings_on(m, plan, side),
-        strict=True,
+        [g for g in face.gaps if g.opening_id in ops], openings_on(m, plan, face), strict=True
     ):
         x0, y0, x1, y1 = (round(c) for c in shape.bounds)
-        handle = _handle_end(m, plan, g) if g.kind in ("door", "balcony_door") else None
-        hinge = None if handle is None else (x0 if handle == g.t1 else x1)
-        v.openings.append(Box(x0, y0, x1, y1, kind=g.kind, hinge=hinge))
+        v.openings.append(Box(x0, y0, x1, y1, kind=g.kind, hinge=_hinge(m, face, g)))
     for f in design.furniture:
-        if f.room_id != rid:
-            continue
-        t0, t1, d0, _ = world_to_local(plan.rect, side, footprint(f))
-        if d0 > NEAR_WALL or t1 <= 0 or t0 >= L:
-            continue
-        v.furniture.append(Box(max(t0, 0), 0, min(t1, L), f.size.h, kind=f.type))
+        if f.room_id == rid and (near := face.near(footprint(f), NEAR_WALL)):
+            v.furniture.append(Box(near[0], 0, near[1], f.size.h, kind=f.type))
     if design.kitchen:  # верхние шкафы над фартуком, только вдоль этой стены
         k = design.kitchen
         y0 = k.counter_h + _r("walls.backsplash_h")
-        for a, b in counter_spans(plan, side, design):
+        for a, b in counter_spans(plan, face, design):
             v.furniture.append(Box(a, y0, b, min(y0 + k.upper_h, H), kind="kitchen_upper"))
     el = design.electric
     for s in el.sockets:
-        got = from_wall(m, plan, s.wall_id, s.offset) if s.room_id == rid else None
-        if got and got[0] == side:
-            v.marks.append(Mark(got[1], s.h, "socket", f"{s.count}×" if s.count > 1 else ""))
+        got = spot(m, plan, s.wall_id, s.offset) if s.room_id == rid else None
+        if got and got[0] == face:
+            kind = SOCKET_MARK.get(s.purpose, "socket")
+            v.marks.append(Mark(got[1], s.h, kind, f"{s.count}×" if s.count > 1 else ""))
     for sw in el.switches:
-        got = from_wall(m, plan, sw.wall_id, sw.offset) if sw.room_id == rid else None
-        if got and got[0] == side:
+        got = spot(m, plan, sw.wall_id, sw.offset) if sw.room_id == rid else None
+        if got and got[0] == face:
             v.marks.append(Mark(got[1], sw.h, "switch"))
     for p in design.plumbing:
-        got = from_wall(m, plan, p.wall_id, p.offset) if p.room_id == rid and p.wall_id else None
-        if not got or got[0] != side:
+        got = spot(m, plan, p.wall_id, p.offset) if p.room_id == rid and p.wall_id else None
+        if not got or got[0] != face:
             continue
         # в модели у прибора одна точка: холодную и горячую рисуем рядом, чтобы обе были
         # видны, а привязку в цепочке даём к центру прибора, как на листе 12
@@ -132,35 +186,40 @@ def view(m: ApartmentModel, plan: RoomPlan, side: Side, design: DesignModel) -> 
         if x.room_id != rid or x.kind != "wall" or x.h is None:
             continue
         q = (x.position.x, x.position.y)
-        _, _, d0, _ = world_to_local(plan.rect, side, Rect(q[0], q[1], q[0] + 1, q[1] + 1))
-        if d0 <= _r("elevations.wall_light_near"):
-            v.marks.append(Mark(to_side(plan.rect, side, q), x.h, "light"))
+        if face.near(Rect(q[0], q[1], q[0] + 1, q[1] + 1), _r("elevations.wall_light_near")):
+            t = min(max(face.t_of(q), 0), L)
+            # свет зеркала и его вывод в одной точке: показываем вывод, его и делает электрик
+            if not any(
+                k.kind == "output" and k.h == x.h and abs(k.x - t) <= SAME_X for k in v.marks
+            ):
+                v.marks.append(Mark(t, x.h, "light"))
     return v
 
 
 def pick(
     plans: dict[str, RoomPlan], design: DesignModel, m: ApartmentModel
-) -> list[tuple[str, Side, int]]:
+) -> list[tuple[str, Face, int]]:
     """Кандидаты в развёртки с приоритетом: 0 кухня и санузлы целиком, 1 стены с акцентом,
-    фартуком, ТВ, шкафами, 2 с сантехникой или несколькими розетками, 3 с одной розеткой."""
-    out: list[tuple[str, Side, int]] = []
+    фартуком, ТВ, шкафами, 2 с сантехникой или несколькими розетками, 3 с одной розеткой.
+    Комнату сложной формы разворачиваем целиком: пустые стены у неё тоже 3."""
+    out: list[tuple[str, Face, int]] = []
     for rid, plan in plans.items():
-        if not plan.is_rect or plan.room.type in NO_FLOOR:
+        if plan.room.type in NO_FLOOR:
             continue
-        for side in side_order(plan):
+        for face in wall_order(plan):
             if plan.room.type in ALL_WALLS:
-                out.append((rid, side, 0))
+                out.append((rid, face, 0))
                 continue
-            v = view(m, plan, side, design)
-            sockets = sum(1 for mk in v.marks if mk.kind == "socket")
+            v = view(m, plan, face, design)
+            sockets = sum(1 for mk in v.marks if mk.kind in ("socket", "output", "low"))
             if any(z.kind in ("accent", "backsplash") for z in v.zones) or any(
                 f.kind in SHOWN for f in v.furniture
             ):
-                out.append((rid, side, 1))
+                out.append((rid, face, 1))
             elif sockets >= 2 or any(mk.kind in ("cold", "hot", "sewer") for mk in v.marks):
-                out.append((rid, side, 2))
-            elif sockets:
-                out.append((rid, side, 3))
+                out.append((rid, face, 2))
+            elif sockets or not plan.is_rect:
+                out.append((rid, face, 3))
     return out
 
 
@@ -239,6 +298,37 @@ def pack(
     return [s for s in sheets if s]
 
 
+def pack_dense(
+    views: list[View], scale: int, w: float, h: float
+) -> list[list[tuple[View, float, float]]]:
+    """То же плотнее: развёртка встаёт на первую полку, где ещё есть место, в том числе на
+    прежних листах. Порядок помещений при этом сбивается, поэтому только если иначе не влезает.
+    Виды листа идут полка за полкой: pack() по ним на листе повторяет ту же укладку."""
+    sheets: list[list[list[View]]] = []
+
+    def fits(shelves: list[list[View]]) -> bool:
+        sizes = [[size_mm(v, scale) for v in s] for s in shelves]
+        wide = all(sum(vw for vw, _ in s) + GAP * (len(s) - 1) <= w for s in sizes)
+        high = sum(max(vh for _, vh in s) for s in sizes) + GAP * (len(sizes) - 1)
+        return wide and high <= h
+
+    for v in views:
+        for sheet in sheets:
+            shelf = next(
+                (i for i, s in enumerate(sheet) if fits([*sheet[:i], [*s, v], *sheet[i + 1 :]])),
+                None,
+            )
+            if shelf is not None:
+                sheet[shelf].append(v)
+                break
+            if fits([*sheet, [v]]):
+                sheet.append([v])
+                break
+        else:
+            sheets.append([[v]])
+    return [pack([v for shelf in sheet for v in shelf], scale, w, h)[0] for sheet in sheets]
+
+
 def run(
     m: ApartmentModel,
     plans: dict[str, RoomPlan],
@@ -249,39 +339,56 @@ def run(
     потом берёт крупный масштаб, если всё влезает и в нём. Порядок на листах по помещениям."""
     order = {r.id: i for i, r in enumerate(m.rooms)}
     cands = pick(plans, design, m)
-    views = {(rid, side): view(m, plans[rid], side, design) for rid, side, _ in cands}
+    views = {(rid, i): view(m, plans[rid], face, design) for i, (rid, face, _) in enumerate(cands)}
     limit = _r("elevations.sheets")
     big, small = _r("elevations.scale"), _r("elevations.min_scale")
     w, h = field_mm
-    names = {r.id: r.name for r in m.rooms}
+    names = {rid: p.room.name for rid, p in plans.items()}
 
-    def ordered(keys: list[tuple[str, Side]]) -> list[View]:
-        pos = {k: i for i, (rid, side, _) in enumerate(cands) for k in [(rid, side)]}
-        return [views[k] for k in sorted(keys, key=lambda k: (order.get(k[0], 99), pos[k]))]
+    def ordered(keys: list[tuple[str, int]]) -> list[View]:
+        return [views[k] for k in sorted(keys, key=lambda k: (order.get(k[0], 99), k[1]))]
 
-    chosen: list[tuple[str, Side]] = []
-    missed: list[str] = []
+    def fit(vs: list[View], scale: int) -> list[list[tuple[View, float, float]]] | None:
+        """Укладка не больше limit листов: по порядку помещений, а не вышло, то плотная."""
+        for how in (pack, pack_dense):
+            sheets = how(vs, scale, w, h)
+            if len(sheets) <= limit:
+                return sheets
+        return None
+
+    chosen: list[tuple[str, int]] = []
+    missed: list[tuple[str, int]] = []
     for prio in range(4):
-        for rid, side, p in cands:
+        for i, (rid, _, p) in enumerate(cands):
             if p != prio:
                 continue
-            trial = [*chosen, (rid, side)]
-            if len(pack(ordered(trial), small, w, h)) <= limit:
+            trial = [*chosen, (rid, i)]
+            if fit(ordered(trial), small) is not None:
                 chosen = trial
-            elif prio <= 1 or (
-                prio == 2
-                and any(mk.kind in ("cold", "hot", "sewer") for mk in views[(rid, side)].marks)
-            ):  # кухня, санузлы, акцент и выводы воды без развёртки уходят дизайнеру
-                missed.append(names.get(rid, rid))
-    todo = (
-        ["Развёртки не поместились на листы 23-28: " + ", ".join(dict.fromkeys(missed))]
-        if missed
-        else []
-    )
+            elif (
+                prio <= 1
+                or not plans[rid].is_rect
+                or (
+                    prio == 2
+                    and any(mk.kind in ("cold", "hot", "sewer") for mk in views[(rid, i)].marks)
+                )
+            ):  # кухня, санузлы, акцент, выводы воды и сложные комнаты без развёртки: дизайнеру
+                missed.append((rid, i))
+    todo = _missed(plans, cands, missed)
+    for rid, plan in plans.items():
+        narrow = [f for f in plan.faces if not developed(plan, f)]
+        if narrow and plan.room.type not in NO_FLOOR:
+            sizes = ", ".join(str(f.length) for f in narrow)
+            todo.append(
+                f"«{names[rid]}»: развёртки нет у выступов стен шириной {sizes} мм, отделка "
+                "посчитана, раскладку на них показать отдельно"
+            )
     vs = ordered(chosen)
-    scale = big if len(pack(vs, big, w, h)) <= limit else small
+    scale, sheets = big, fit(vs, big)
+    if sheets is None:
+        scale, sheets = small, fit(vs, small)
     out: list[Elevation] = []
-    for i, sheet in enumerate(pack(vs, scale, w, h)):
+    for i, sheet in enumerate(sheets or []):
         for v, _, _ in sheet:
             out.append(
                 Elevation(
@@ -295,7 +402,7 @@ def run(
                 )
             )
     for e in out:
-        _, lost = chain(views[(e.room_id, e.side)], scale)
+        _, lost = chain(view(m, plans[e.room_id], face_of(plans[e.room_id], e), design), scale)
         if lost:
             todo.append(
                 f"Развёртка {e.number} ({names.get(e.room_id, e.room_id)}): привязка знаков "
@@ -305,6 +412,19 @@ def run(
     return out, todo
 
 
-def wall_number(plan: RoomPlan, side: Side) -> int:
-    """Номер стены в помещении по часовой от двери, начиная с 1."""
-    return side_order(plan).index(side) + 1
+def _missed(
+    plans: dict[str, RoomPlan], cands: list[tuple[str, Face, int]], missed: list[tuple[str, int]]
+) -> list[str]:
+    """Задача дизайнеру про стены без развёртки; у комнаты сложной формы с их номерами."""
+    if not missed:
+        return []
+    parts = []
+    for rid in dict.fromkeys(rid for rid, _ in missed):
+        plan = plans[rid]
+        if plan.is_rect:
+            parts.append(plan.room.name)
+            continue
+        nums = sorted(wall_number(plan, cands[i][1]) for r, i in missed if r == rid)
+        word = "стена" if len(nums) == 1 else "стены"
+        parts.append(f"{plan.room.name} ({word} {', '.join(map(str, nums))})")
+    return ["Развёртки не поместились на листы 23-28: " + ", ".join(dict.fromkeys(parts))]

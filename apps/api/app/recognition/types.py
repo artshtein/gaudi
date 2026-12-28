@@ -28,6 +28,7 @@ class Arc:
     radius: float
     start_deg: float  # углы в видимых координатах, ось y вниз
     end_deg: float
+    fitted: bool = False  # окружность подобрана по пикселям растра: центр гуляет на px
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,15 @@ class Text:
     text: str
     bbox: tuple[float, float, float, float]
     angle: int  # 0 горизонтально, 90/270 вертикально
+
+
+@dataclass(frozen=True)
+class Mark:
+    """Пятно проёма от модели сегментации (растр). `kind`: "window", "door" (с полотном),
+    "arch" (без полотна) или "hole": модель до круга 3 дверь и арку не различала."""
+
+    kind: str
+    box: tuple[float, float, float, float]  # x0, y0, x1, y1
 
 
 @dataclass
@@ -45,3 +55,4 @@ class Prims:
     texts: list[Text] = field(default_factory=list)
     page_w: float = 0
     page_h: float = 0
+    marks: list[Mark] = field(default_factory=list)

@@ -1,0 +1,76 @@
+.trigger:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.icon {
+  flex: none;
+  opacity: 0.85;
+}
+.trigger[aria-expanded="true"] .icon {
+  rotate: 180deg;
+}
+.positioner {
+  z-index: 100;
+  width: max(var(--anchor-width), 16.5rem);
+  max-width: var(--available-width);
+}
+.popup {
+  color: #fff9f0;
+  background: linear-gradient(130deg, #735643a8, #311f16af), #39291fe0;
+  border-radius: 18px;
+  box-shadow:
+    inset 0 0 0 1px #fff2df24,
+    0 14px 40px #190e072b;
+  backdrop-filter: blur(26px) saturate(115%);
+  transform-origin: var(--transform-origin);
+  font:
+    355 13px/1.5 "Gaudi Unbounded",
+    Arial,
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+.list {
+  padding: 6px;
+  border-radius: inherit;
+  max-height: min(22rem, var(--available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #fff7ec57 transparent;
+}
+.option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+  overflow-wrap: anywhere;
+}
+.option[data-selected] {
+  background: #ffefd817;
+}
+.option[data-highlighted] {
+  background: #fff3e42b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .icon {
+    transition: rotate 250ms ease;
+  }
+  .popup {
+    transition:
+      opacity 180ms ease,
+      transform 260ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  .popup:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    transform: scale(0.98) translateY(-3px);
+  }
+  .option {
+    transition: background-color 140ms ease;
+  }
+}

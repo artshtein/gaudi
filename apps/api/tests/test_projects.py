@@ -2,6 +2,8 @@ import uuid
 
 import pytest
 
+from app.db.base import session_scope
+from app.db.models import Order
 from tests.conftest import API, register
 
 
@@ -62,3 +64,28 @@ def test_stranger_gets_404(make_client, method, path, body):
 def test_unknown_project_404(client):
     register(client)
     assert client.get(f"{API}/projects/{uuid.uuid4()}").status_code == 404
+
+
+def test_blank_title_rejected(client):
+    register(client)
+    pid = client.post(f"{API}/projects", json={"city": "spb"}).json()["id"]
+    assert client.patch(f"{API}/projects/{pid}", json={"title": "   "}).status_code == 422
+    assert client.get(f"{API}/projects/{pid}").json()["title"] == "Моя квартира"
+
+
+@pytest.mark.parametrize(
+    "status,code",
+    [("queued", 409), ("review", 409), ("failed", 409), ("delivered", 204), ("cancelled", 204)],
+)
+def test_project_in_work_cannot_be_deleted(client, status, code):
+    """Команда уже делает проект: удаление спрятало бы от клиента его заказ."""
+    register(client)
+    pid = client.post(f"{API}/projects", json={"city": "spb"}).json()["id"]
+    with session_scope() as db:
+        db.add(Order(project_id=uuid.UUID(pid), status=status, package={}))
+        db.commit()
+    r = client.delete(f"{API}/projects/{pid}")
+    assert r.status_code == code
+    if code == 409:
+        assert r.json()["error"]["code"] == "order_in_work"
+        assert client.get(f"{API}/projects/{pid}").status_code == 200

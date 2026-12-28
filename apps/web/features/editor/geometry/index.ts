@@ -219,13 +219,28 @@ export function totalArea(m: Model): number {
   return Math.round(s * 100) / 100
 }
 
-/** Двигает узел: все концы стен и вершины помещений в этой точке. */
+/**
+ * Двигает узел: все концы стен и вершины помещений в этой точке. Граница зон упирается в стену
+ * не в узле: такая вершина едет вместе со стеной, на том же расстоянии от её неподвижного конца.
+ */
 export function moveNode(m: Model, from: Pt, to: Pt): Model {
   const mv = (p: Pt) => (same(p, from) ? { x: to.x, y: to.y } : p)
+  const nodes = m.walls.flatMap((w) => [w.start, w.end])
+  const moved = m.walls
+    .filter((w) => same(w.start, from) !== same(w.end, from))
+    .map((w) => ({ w, fixed: same(w.start, from) ? w.end : w.start }))
+  const mvVertex = (p: Pt) => {
+    if (same(p, from)) return { x: to.x, y: to.y }
+    const host = moved.find(({ w }) => distToSegment(p, w.start, w.end) <= 1)
+    if (!host || nodes.some((n) => same(n, p))) return p
+    const axis = { start: host.fixed, end: to }
+    const q = along(axis, Math.min(dist(host.fixed, p), dist(host.fixed, to)))
+    return { x: Math.round(q.x), y: Math.round(q.y) }
+  }
   return recompute({
     ...m,
     walls: m.walls.map((w) => ({ ...w, start: mv(w.start), end: mv(w.end) })),
-    rooms: m.rooms.map((r) => ({ ...r, polygon: r.polygon.map(mv) })),
+    rooms: m.rooms.map((r) => ({ ...r, polygon: r.polygon.map(mvVertex) })),
   })
 }
 
@@ -237,26 +252,114 @@ export function setWallLength(m: Model, wallId: string, length: number): Model {
   return moveNode(m, w.end, end)
 }
 
-/** Масштаб всей модели по известной длине одной стены (толщины не трогаем). */
-export function scaleModel(m: Model, k: number): Model {
-  const s = (p: Pt) => ({ x: Math.round(p.x * k), y: Math.round(p.y * k) })
+/** Отступ проёма от угла, меньше которого сервер считает модель ошибочной. */
+const OPENING_MARGIN = 50
+export const WALL_THICKNESS = { min: 50, max: 800 }
+
+/** Проём после масштаба: края округляются вместе со стеной и не выходят за неё. */
+function scaleOpening(o: Opening, k: number, before: number, after: number): Opening {
+  const right = before - o.offset - o.width
+  const start = Math.round(o.offset * k)
+  let width = Math.max(1, Math.round((o.offset + o.width) * k) - start)
+  if (right >= 0) width = Math.min(width, after)
+  // проём стоял не вплотную к углу, значит и после пересчёта не должен
+  const min = Math.min(o.offset, OPENING_MARGIN)
+  const max = after - width - Math.min(right, OPENING_MARGIN)
+  const offset = max >= min ? Math.max(min, Math.min(max, start)) : Math.min(start, after - width)
+  return { ...o, offset: Math.max(0, offset), width }
+}
+
+/**
+ * Масштаб всей модели относительно точки `origin`. Меняется всё, что снято с картинки: стены,
+ * проёмы, контуры, подложка и толщина распознанных стен (у них есть confidence). Не меняются
+ * высоты (их на плане нет), толщина нарисованных стен и размеры стояков: это типовые величины.
+ */
+export function scaleModel(m: Model, k: number, origin: Pt = { x: 0, y: 0 }): Model {
+  const s = (p: Pt) => ({
+    x: Math.round(origin.x + (p.x - origin.x) * k),
+    y: Math.round(origin.y + (p.y - origin.y) * k),
+  })
+  const walls = m.walls.map((w) => ({
+    ...w,
+    start: s(w.start),
+    end: s(w.end),
+    thickness:
+      w.confidence == null
+        ? w.thickness
+        : Math.max(WALL_THICKNESS.min, Math.min(WALL_THICKNESS.max, Math.round(w.thickness * k))),
+  }))
+  const lengths = new Map(m.walls.map((w, i) => [w.id, [wallLength(w), wallLength(walls[i])]]))
   return recompute({
     ...m,
-    walls: m.walls.map((w) => ({ ...w, start: s(w.start), end: s(w.end) })),
-    openings: m.openings.map((o) => ({
-      ...o,
-      offset: Math.round(o.offset * k),
-      width: Math.round(o.width * k),
-    })),
+    walls,
+    openings: m.openings.map((o) => {
+      const [before, after] = lengths.get(o.wall_id) ?? [Infinity, Infinity]
+      return scaleOpening(o, k, before, after)
+    }),
     rooms: m.rooms.map((r) => ({ ...r, polygon: r.polygon.map(s) })),
     fixed: m.fixed.map((f) => ({ ...f, position: s(f.position) })),
+    dimensions: m.dimensions.map((d) => ({
+      ...d,
+      from: s(d.from),
+      to: s(d.to),
+      value: d.source === "computed" ? Math.round(d.value * k) : d.value,
+    })),
     meta: m.meta.underlay
       ? {
           ...m.meta,
-          underlay: { ...m.meta.underlay, width_mm: Math.round(m.meta.underlay.width_mm * k) },
+          underlay: {
+            ...m.meta.underlay,
+            width_mm: Math.round(m.meta.underlay.width_mm * k),
+            offset: s(m.meta.underlay.offset),
+          },
         }
       : m.meta,
   })
+}
+
+/** Масштаб по известной длине стены. Начало стены остаётся на месте, длина выходит точной. */
+export function scaleByWall(m: Model, wallId: string, length: number): Model {
+  const w = m.walls.find((x) => x.id === wallId)
+  if (!w || length <= 0) return m
+  return scaleModel(m, length / dist(w.start, w.end), w.start)
+}
+
+export const MIN_WALL = 100
+export const MAX_SPAN = 50_000
+
+/** Точка по длине и углу: 0° вправо, 90° вверх (на чертеже ось Y вниз). */
+export function polarPoint(from: Pt, length: number, angleDeg: number): Pt {
+  const a = (angleDeg * Math.PI) / 180
+  return {
+    x: Math.round(from.x + Math.cos(a) * length),
+    y: Math.round(from.y - Math.sin(a) * length),
+  }
+}
+
+/** Угол от точки к курсору в целых градусах, 0-359, в той же системе. */
+export function cursorAngle(from: Pt, to: Pt): number {
+  const a = Math.round((Math.atan2(from.y - to.y, to.x - from.x) * 180) / Math.PI)
+  return (a + 360) % 360
+}
+
+/** Новая стена от точки до точки: общая для клика и ввода с клавиатуры. null: слишком короткая. */
+export function addWall(m: Model, start: Pt, to: Pt, kind: Wall["kind"]): Model | null {
+  // почти попали в узел: встаём точно в него, иначе контур не замкнётся
+  const node = m.walls.flatMap((w) => [w.start, w.end]).find((n) => same(n, to))
+  const end = node ? { ...node } : to
+  if (dist(start, end) < MIN_WALL) return null
+  const wall: Wall = {
+    id: nextId("w", m.walls),
+    start,
+    end,
+    thickness: kind === "exterior" ? 300 : kind === "interior" ? 200 : 100,
+    height: null,
+    kind,
+    load_bearing: kind === "partition" ? "no" : "unknown",
+    material: "unknown",
+    confidence: null,
+  }
+  return recompute({ ...m, walls: [...m.walls, wall] })
 }
 
 export const snapGrid = (v: number, g = GRID) => Math.round(v / g) * g

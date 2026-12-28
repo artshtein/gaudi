@@ -25,6 +25,7 @@ ALLOWED_EVENTS = frozenset(
 # шаги воронки строятся на них (app/domain/funnel.py): клиент не должен их подделывать
 SERVER_ONLY_EVENTS = frozenset(
     {
+        "recognition_done",
         "signup",
         "project_created",
         "plan_confirmed",

@@ -14,10 +14,10 @@ FAMILIES = yaml.safe_load(
 FAM = {f["id"]: f for f in FAMILIES}
 
 
-def test_config_has_91_questions_with_maps_to():
+def test_config_has_92_questions_with_maps_to():
     qs = [q for _, q in questions()]
-    assert len(qs) == 91
-    assert len({q["id"] for q in qs}) == 91
+    assert len(qs) == 92
+    assert len({q["id"] for q in qs}) == 92
     assert all(q.get("maps_to") for q in qs)
     # стиль идёт сразу после помещений (BRIEF.md, «Порядок и экраны»)
     order = [b["id"] for b in load_config()["blocks"]]
@@ -33,9 +33,9 @@ def test_single_options_have_defaults_or_required():
 
 @pytest.mark.parametrize("fam", FAMILIES, ids=lambda f: f["id"])
 def test_brief_length(fam):
-    # BRIEF.md обещает 72-88; семья с детьми, кошкой, работой и гостями видит 89 (см. PROGRESS)
+    # BRIEF.md обещает 74-90; больше всего видит семья с детьми, кошкой, работой и гостями
     n = len(visible_questions(fam["answers"], fam["plan"]))
-    assert 72 <= n <= 90
+    assert 74 <= n <= 90
 
 
 def test_jsonlogic_null_compare_is_false():

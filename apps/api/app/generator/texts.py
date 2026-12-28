@@ -1,9 +1,9 @@
 """Шаг 10 пайплайна: «что проверить по месту» и «почему так» (план G6, задача 3).
 
 Код собирает факты из DesignModel и строит пункты по шаблонам. DeepSeek только переписывает их
-понятнее: ответ принимается, если пунктов столько же и в каждом пункте нет чисел, которых не было
-в этом же пункте на входе (docs/GENERATOR.md 5.1). Названия помещений уходят в LLM псевдонимами
-(«Помещение А»), их мог набрать клиент. Без сети, без бюджета или при чужом числе остаются шаблоны.
+понятнее: пунктов должно быть столько же, а пункт принимается, если в нём нет чисел, которых не
+было в этом же пункте на входе (docs/GENERATOR.md 5.1). Непринятый пункт остаётся шаблоном. Названия помещений уходят в LLM псевдонимами
+(«Помещение А»), их мог набрать клиент. Без сети и бюджета остаются шаблоны.
 """
 
 import json
@@ -14,11 +14,12 @@ from pydantic import BaseModel
 
 from app.generator.analyze import RoomPlan
 from app.generator.catalog import entry, key_for
-from app.generator.checks import DOUBLE_BEDS, hard
+from app.generator.checks import DOUBLE_BEDS, footprint, hard
 from app.generator.context import Context
-from app.generator.design import Note
-from app.generator.elevations import side_order
+from app.generator.design import Furniture, Note
+from app.generator.elevations import wall_order
 from app.generator.finish import wall_height
+from app.generator.geom import world_to_local
 from app.generator.rules import rule
 from app.generator.sheets.zones import ZONE_NAMES, renamed
 from app.generator.sockets import BATH_ROOMS
@@ -44,13 +45,13 @@ class Rewrite(BaseModel):
     why: dict[str, str]
 
 
-def _wall_no(plan: RoomPlan, wall_id: str | None) -> int | None:
-    if wall_id is None:
-        return None
+def _wall_no(plan: RoomPlan, f: Furniture) -> int | None:
+    """Номер стены, у которой стоит предмет, как на развёртках."""
     for side, wid in plan.wall_ids.items():
-        if wid == wall_id:
-            order = side_order(plan)
-            return order.index(side) + 1 if side in order else None
+        if wid == f.against_wall:
+            t0, t1, *_ = world_to_local(plan.rect, side, footprint(f))
+            face, order = plan.face_at(side, t0, t1), wall_order(plan)
+            return order.index(face) + 1 if face in order else None
     return None
 
 
@@ -97,11 +98,7 @@ def _review(text: str, room: dict[str, Any]) -> str:
 def _pairs(
     d: Any, plans: dict[str, RoomPlan], title: dict[str, str], by_name: dict[str, str]
 ) -> list[str]:
-    """Стыки покрытий: пары помещений без повторов (по id), одинаковые названия с номером."""
-    label, seen = {}, dict[str, int]()
-    for rid in plans:
-        seen[title[rid]] = seen.get(title[rid], 0) + 1
-        label[rid] = title[rid] if seen[title[rid]] == 1 else f"{title[rid]} ({seen[title[rid]]})"
+    """Стыки покрытий: пары помещений без повторов (по id)."""
     out: dict[frozenset[str], str] = {}
     for x in d.floors:
         if not x.threshold or x.room_id not in plans:
@@ -109,7 +106,7 @@ def _pairs(
         for other in re.findall(r"«([^»]+)»", x.threshold):
             oid = by_name.get(other, other)
             key = frozenset((x.room_id, oid))
-            out.setdefault(key, f"«{label[x.room_id]}» и «{label.get(oid, title.get(oid, other))}»")
+            out.setdefault(key, f"«{title[x.room_id]}» и «{title.get(oid, other)}»")
     return list(out.values())
 
 
@@ -125,7 +122,7 @@ def facts(ctx: Context, plans: dict[str, RoomPlan], review_why: dict[str, str]) 
         for f in d.furniture:
             if f.room_id != rid or key_for(f.type) == "kitchen":
                 continue
-            n = _wall_no(plan, f.against_wall)
+            n = _wall_no(plan, f)
             items.append({"name": entry("furniture", key_for(f.type))["name"], "wall": n})
         room: dict[str, Any] = {
             "id": rid,
@@ -299,6 +296,10 @@ def _swap(text: str, mapping: dict[str, str]) -> str:
     return text
 
 
+# псевдоним, который остался в тексте, в том числе просклонённый: «в Помещении Д»
+ALIAS = re.compile(r"\b[Пп]омещени[а-я]{1,3} [А-Я]\b")
+
+
 def _same(new: str, old: str, names: list[str]) -> bool:
     """Переписанный пункт: не пустой, чисел не больше, чем было, все псевдонимы на месте."""
     return (
@@ -321,17 +322,17 @@ def run(
     a_whys = {k: _swap(v, fake) for k, v in whys.items()}
     ans = llm.ask("site_texts", "fast", SYSTEM, {"checks": a_checks, "why": a_whys}, Rewrite)
     tags = list(back)
-    if (
-        ans is not None
-        and len(ans.checks) == len(checks)
-        and set(ans.why) == set(whys)
-        and all(_same(n, o, tags) for n, o in zip(ans.checks, a_checks, strict=True))
-        and all(_same(ans.why[k], a_whys[k], tags) for k in whys)
-    ):
-        new_checks = [_clean(_swap(t, back)) for t in ans.checks]
-        new_whys = {k: _clean(_swap(v, back)) for k, v in ans.why.items()}
-        if not any(a in t for a in back for t in [*new_checks, *new_whys.values()]):
-            checks, whys = new_checks, new_whys  # псевдоним остался в тексте: берём шаблоны
+    if ans is not None:
+        # пункты принимаются по одному: из-за одной просклонённой метки не теряем весь лист
+        def pick(new: str, masked: str, template: str) -> str:
+            if not _same(new, masked, tags):
+                return template
+            text = _clean(_swap(new, back))
+            return template if ALIAS.search(text) else text
+
+        if len(ans.checks) == len(checks):  # иначе не понять, какой пункт переписан
+            checks = [pick(n, m, t) for n, m, t in zip(ans.checks, a_checks, checks, strict=True)]
+        whys = {k: pick(ans.why.get(k, ""), a_whys[k], v) for k, v in whys.items()}
     ctx.design.site_checks = [f"{sec}: {t}" for (sec, _), t in zip(items, checks, strict=True)]
     names = {r["id"]: r["name"] for r in f["rooms"]}
     seen: dict[str, int] = {}

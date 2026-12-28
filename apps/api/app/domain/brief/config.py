@@ -15,7 +15,7 @@ AUTO = "auto"
 def load_config() -> dict[str, Any]:
     path = Path(get_settings().packages_dir) / "brief" / "brief.yaml"
     cfg = yaml.safe_load(path.read_text())
-    styles = [{"id": s["id"], "label": s["label"], "image": None} for s in cfg["styles"]]
+    styles = [{"id": s["id"], "label": s["label"], "image": s.get("image")} for s in cfg["styles"]]
     palette = [{"id": c["id"], "label": c["label"], "hex": c["hex"]} for c in cfg["palette"]]
     for b in cfg["blocks"]:
         for q in b["questions"]:

@@ -71,8 +71,10 @@ def test_real_field_fits_all_walls(slug: str, family: str) -> None:
     assert els
 
 
-def test_studio_gets_bigger_scale() -> None:
+def test_few_walls_get_bigger_scale() -> None:
+    """Когда стен мало и листов хватает, развёртки крупнее: 1:25 вместо 1:30."""
     ctx, plans, _ = built("demo-studio-27")
+    plans = {rid: p for rid, p in plans.items() if p.room.type in elevations.BATH_ROOMS}
     els, _ = elevations.run(ctx.model, plans, ctx.design, (285.0, 235.0))
     assert els and els[0].scale == 25
 
@@ -220,3 +222,20 @@ def test_corner_label_outside_wall_and_lost_to_designer() -> None:
     design = ctx.design.model_copy(update={"plumbing": [*ctx.design.plumbing, *extra]})
     _, todo = elevations.run(ctx.model, plans, design, FIELD)
     assert any("привязка знаков" in t for t in todo), todo
+
+
+@pytest.mark.parametrize("scale", [25, 30])
+def test_dense_packing_repeats_on_the_sheet(scale: int) -> None:
+    """Плотная укладка не теряет стен, не вылезает за поле, а лист рисуется той же pack()."""
+    ctx, plans, _ = built("demo-3k-68", "big_family_2k")
+    w, h = 285.0, 235.0
+    cands = elevations.pick(plans, ctx.design, ctx.model)
+    views = [elevations.view(ctx.model, plans[r], s, ctx.design) for r, s, _ in cands]
+    dense = elevations.pack_dense(views, scale, w, h)
+    assert sorted(id(v) for sh in dense for v, _, _ in sh) == sorted(id(v) for v in views)
+    assert len(dense) <= len(elevations.pack(views, scale, w, h))
+    for sheet in dense:
+        assert elevations.pack([v for v, _, _ in sheet], scale, w, h) == [sheet]
+        for v, x, y in sheet:
+            vw, vh = elevations.size_mm(v, scale)
+            assert x + vw <= max(w, vw) and y + vh <= max(h, vh)

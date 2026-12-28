@@ -6,7 +6,7 @@
 from collections.abc import Callable
 
 import pymupdf
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString
 from shapely.ops import polylabel
 
 from app.generator.analyze import RoomPlan, analyze
@@ -18,14 +18,16 @@ from app.generator.drawing.primitives import Drawing, Item, Line, Poly, Text
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import fit_text, table
-from app.generator.finish import TILE, has_skirting, skirting_spans
+from app.generator.finish import TILE, door_sides, has_skirting, skirting_spans
 from app.generator.geom import side_point
 from app.generator.plan.draw import base_drawing, place_labels, room_labels
-from app.generator.plan.electric import INWARD, light_items, underlay
+from app.generator.plan.electric import INWARD, underlay
 from app.generator.plan.measure import room_inner
 from app.generator.rules import rule
-from app.generator.sheets.electric import _legend, _side
+from app.generator.sheets.electric import _legend, _side, light_marks
 from app.generator.sheets.furniture import side_text
+from app.generator.sheets.zones import renamed
+from app.generator.workzone import outline
 
 FLOORS = "План полов: покрытия и раскладка"
 SKIRTING = "План плинтусов"
@@ -61,7 +63,7 @@ def materials(floors: list[Floor]) -> list[str]:
 
 def floor_rows(ctx: Context) -> tuple[list[list[str]], float]:
     """Ведомость полов: покрытие, помещения, площадь, с запасом. Второе значение: итог, м²."""
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     reserve = 1 + float(rule("finish", "floor.reserve")) / 100
     rows = []
     total = 0.0
@@ -101,30 +103,12 @@ def _thresholds(ctx: Context, plans: dict[str, RoomPlan]) -> list[Item]:
     """Стык покрытий: жирная линия по проёму со стороны плитки."""
     main = {f.room_id: f for f in ctx.design.floors if f.zone != "kitchen_work"}
     out: list[Item] = []
-    seen: set[str] = set()
-    for rid, plan in plans.items():
-        if rid not in main:
+    for sides in door_sides(ctx.model, plans).values():
+        if len(sides) != 2 or not all(rid in main for rid, _, _ in sides):
             continue
-        for g in plan.gaps:
-            if g.kind not in ("door", "arch") or g.opening_id in seen:
-                continue
-            other = next(
-                (
-                    r
-                    for r, p in plans.items()
-                    if r != rid and r in main and any(x.opening_id == g.opening_id for x in p.gaps)
-                ),
-                None,
-            )
-            if other and main[other].material != main[rid].material:
-                seen.add(g.opening_id)
-                out.append(
-                    Line(
-                        side_point(plan.rect, g.side, g.t0),
-                        side_point(plan.rect, g.side, g.t1),
-                        "threshold",
-                    )
-                )
+        (a, face, gap), (b, _, _) = sides
+        if main[a].material != main[b].material:
+            out.append(Line(face.point(gap.t0), face.point(gap.t1), "threshold"))
     return out
 
 
@@ -140,13 +124,13 @@ def render_floors(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[
         fills.append(Poly(pts, style[f.material]))
     d = _with_fills(ctx, scale, fills)
     d.add(*_thresholds(ctx, plans))
-    items, texts = room_labels(ctx.model, scale, [])
+    items, texts = room_labels(renamed(ctx), scale, [])
     boxes = [text_box(t, scale) for t in texts]
     rooms = {r.id: r for r in ctx.model.rooms}
     for f in floors:
         if f.zone != "room" or f.material == TILE or f.room_id not in plans:
             continue
-        inner = Polygon(room_inner(ctx.model, rooms[f.room_id]))
+        inner = outline(room_inner(ctx.model, rooms[f.room_id]))
         c = inner.centroid
         k = scale
         for dx, dy in (
@@ -196,7 +180,7 @@ def render_floors(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[
 
 
 def skirting_rows(ctx: Context) -> tuple[list[list[str]], int]:
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     by_room: dict[str, tuple[str, int]] = {}
     for s in ctx.design.skirting:
         kind, total = by_room.get(s.room_id, (s.type, 0))
@@ -205,28 +189,25 @@ def skirting_rows(ctx: Context) -> tuple[list[list[str]], int]:
     return rows, sum(t for _, t in by_room.values())
 
 
+def skirting_lines(ctx: Context, scale: int) -> list[Line]:
+    """Плинтус на плане: линия в 0,5 мм бумаги от грани стены."""
+    off = round(0.5 * scale)
+    return [
+        Line(face.point(a, off), face.point(b, off), "skirting")
+        for plan in analyze(ctx.model).values()
+        if has_skirting(plan)
+        for face, spans in skirting_spans(plan, ctx.design)
+        for a, b in spans
+    ]
+
+
 def render_skirting(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
     page, lay = new_sheet(doc, meta)
     scale = meta.scale or 50
-    plans = analyze(ctx.model)
     d = base_drawing(ctx.model, scale)
     d.add(*underlay(ctx.design.furniture))
-    off = round(0.5 * scale)
-    for plan in plans.values():
-        if not has_skirting(plan):
-            continue
-        for side, spans in skirting_spans(plan, ctx.design).items():
-            n = INWARD[side]
-            for a, b in spans:
-                pa, pb = side_point(plan.rect, side, a), side_point(plan.rect, side, b)
-                d.add(
-                    Line(
-                        (pa[0] + n[0] * off, pa[1] + n[1] * off),
-                        (pb[0] + n[0] * off, pb[1] + n[1] * off),
-                        "skirting",
-                    )
-                )
-    items, texts = room_labels(ctx.model, scale, [])
+    d.add(*skirting_lines(ctx, scale))
+    items, texts = room_labels(renamed(ctx), scale, [])
     d.add(*items, *texts)
     place(page, d, lay.field, scale)
     soft = [f"Лист 15: подписи «{a.text}» и «{b.text}» налезают" for a, b in overlaps(texts, scale)]
@@ -298,13 +279,13 @@ def render_ceilings(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
             )
     for x in ctx.design.electric.lights:
         if x.room_id in plans:
-            d.add(*light_items(x, plans[x.room_id].rect, scale))
+            d.add(*light_marks(ctx, plans[x.room_id], x, scale))
     held = _light_places(ctx, scale)
-    items, texts = room_labels(ctx.model, scale, held)
+    items, texts = room_labels(renamed(ctx), scale, held)
     cands: list[list[Text]] = []
     for c in ceilings:
         room = next(r for r in ctx.model.rooms if r.id == c.room_id)
-        poly = Polygon(room_inner(ctx.model, room))
+        poly = outline(room_inner(ctx.model, room))
         p = polylabel(poly, tolerance=10)
         k = scale
         cands.append(
@@ -339,7 +320,7 @@ def render_ceilings(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> lis
         7,
     )
     y += 4 * mm
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     rows = [
         [
             names.get(c.room_id, c.room_id),

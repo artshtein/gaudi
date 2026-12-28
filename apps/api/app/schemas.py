@@ -1,9 +1,18 @@
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+)
+
+from app.domain.brief.notes import MAX_ITEMS, MAX_LENGTH
 
 City = Literal["moscow", "spb", "other"]
 
@@ -93,6 +102,13 @@ class ProjectPatch(BaseModel):
     city: City | None = None
     address: str | None = Field(default=None, max_length=300)
 
+    @field_validator("title")
+    @classmethod
+    def title_not_blank(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("Введите название проекта")
+        return v
+
 
 # events
 class EventIn(BaseModel):
@@ -160,6 +176,12 @@ class UploadUrlOut(BaseModel):
 class CommitIn(BaseModel):
     file_key: str
     page: int | None = Field(default=None, ge=0)
+    area_m2: float | None = Field(
+        default=None, ge=10, le=500, description="площадь квартиры по документам, без балконов"
+    )
+    balcony_m2: float | None = Field(
+        default=None, ge=0, le=100, description="площадь балконов и лоджий"
+    )
 
 
 class PlanPage(BaseModel):
@@ -175,17 +197,29 @@ class PlanIssue(BaseModel):
     text: str
 
 
+class PlanJobTaken(ApartmentOut):
+    """План в работе у инженера вместе с замечаниями распознавания."""
+
+    recognition_issues: list[PlanIssue] = []
+
+
 class PlanOut(BaseModel):
     source_id: uuid.UUID | None
     kind: str | None
     pages: list[PlanPage]
     chosen_page: int | None
+    suggested_page: int | None = None
     job_status: str | None
+    job_stage: Literal["scale", "walls", "openings", "rooms"] | None = None
     job_message: str | None
     underlay_url: str | None
     has_apartment: bool
+    # черновик распознавания у инженера, но клиент может открыть его и поправить сам
+    draft_ready: bool = False
     measurer_request: bool
     issues: list[PlanIssue] = []
+    # почему снимок лучше переснять; пусто, если к качеству вопросов нет
+    retake: list[PlanIssue] = []
 
 
 class PageIn(BaseModel):
@@ -237,6 +271,19 @@ class BriefStateOut(BaseModel):
     completed_at: datetime | None
 
 
+class BriefPhoto(BaseModel):
+    key: str
+    tags: list[str]
+
+
+class BriefPhotosOut(BaseModel):
+    photos: list[BriefPhoto]
+
+
+class PhotoCommitIn(BaseModel):
+    file_key: str = Field(max_length=300)
+
+
 class BriefCompleteOut(BaseModel):
     status: str
     next_route: str
@@ -265,11 +312,28 @@ class TzSection(BaseModel):
     items: list[str]
 
 
+class TzNotes(BaseModel):
+    """Как мы поняли «Что мы упустили». pending: разбор можно запросить, running: он уже идёт,
+    parsed: пункты готовы, source: показываем слова клиента, none: клиент ничего не написал."""
+
+    status: Literal["none", "pending", "running", "parsed", "source"]
+    text: str
+    items: list[str]
+
+
+NoteItem = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_LENGTH)]
+
+
+class TzNotesIn(BaseModel):
+    items: list[NoteItem] = Field(max_length=MAX_ITEMS)
+
+
 class TzOut(BaseModel):
     profile_version: int
     conflicts: list[ConflictOut]
     sections: list[TzSection]
     tz_text: str
+    notes: TzNotes
     confirmed: bool
     unresolved: list[str]
 
@@ -343,7 +407,7 @@ class SheetOut(BaseModel):
     number: str
     title: str
     scale: str | None
-    stage: Literal["base", "tech"]
+    stage: Literal["base", "tech", "final"]
 
 
 class Highlight(BaseModel):
@@ -481,6 +545,40 @@ class HardViolationOut(BaseModel):
     acknowledged: bool
 
 
+class LayoutItemOut(BaseModel):
+    """Предмет на рисунке варианта, мм от левого верхнего угла комнаты."""
+
+    label: str
+    x: int
+    y: int
+    w: int
+    h: int
+
+
+class LayoutGapOut(BaseModel):
+    side: Literal["N", "E", "S", "W"]
+    start: int
+    end: int
+    kind: Literal["window", "door"]
+
+
+class LayoutOptionOut(BaseModel):
+    id: str
+    items: list[LayoutItemOut]
+    dropped: list[str]
+
+
+class LayoutRoomOut(BaseModel):
+    room_id: str
+    name: str
+    w: int
+    h: int
+    gaps: list[LayoutGapOut]
+    chosen: str
+    picked: bool
+    options: list[LayoutOptionOut]
+
+
 class DesignVersionOut(BaseModel):
     id: uuid.UUID
     version: int
@@ -493,6 +591,7 @@ class DesignVersionOut(BaseModel):
     hard: list[HardViolationOut]
     soft: list[str]
     designer_todo: list[str]
+    layouts: list[LayoutRoomOut]
     note: str
     created_at: datetime
 
@@ -506,6 +605,12 @@ class OrderDesignOut(BaseModel):
     job: GenerationJobOut | None
     design: DesignVersionOut | None
     versions: int
+
+
+class RegenerateIn(BaseModel):
+    """Расстановки, выбранные дизайнером: комната и подпись варианта из отчёта версии (D-092)."""
+
+    layout_picks: dict[str, str] = Field(default_factory=dict, max_length=50)
 
 
 class DesignPatchIn(BaseModel):
@@ -547,9 +652,15 @@ class AdminEventOut(BaseModel):
     props: dict[str, Any]
 
 
+class AdminPhotoOut(BaseModel):
+    url: str
+    tags: list[str]
+
+
 class AdminBriefItem(BaseModel):
     question: str
     answer: str
+    photos: list[AdminPhotoOut]  # только у вопросов типа photos, у остальных пусто
 
 
 class AdminBriefBlock(BaseModel):

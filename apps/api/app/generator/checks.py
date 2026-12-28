@@ -10,11 +10,13 @@ from math import hypot
 from typing import Any
 
 from shapely.geometry import Polygon, box
+from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from app.generator.analyze import LOW_OBSTACLES, RoomPlan
 from app.generator.design import DesignModel, Furniture
 from app.generator.geom import Rect, Side, local_to_world
+from app.generator.inside import TOUCH_MM, WALL_KIND, bodies
 from app.generator.needs import room_passage, size
 from app.generator.rules import rule
 
@@ -136,10 +138,32 @@ def unreachable(
 
 # ------------------------------------------------------------------ проверки
 def _free(zone: Rect, plan: RoomPlan, others: list[tuple[Furniture, Rect]]) -> bool:
-    """Зона внутри помещения и не занята корпусами (батарея и стояк в зоне допустимы)."""
+    """Зона внутри помещения и не занята корпусами и стенками (батарея и стояк допустимы)."""
     if zone.overlap(plan.rect) != zone.area:
         return False
+    if any(zone.overlap(z) for z in _inside_walls(plan)):
+        return False
     return not any(zone.overlap(r) for _, r in others)
+
+
+def _inside_walls(plan: RoomPlan) -> list[Rect]:
+    kinds = zip(plan.obstacles, plan.obstacle_kinds, strict=True)
+    return [z for z, kind in kinds if kind == WALL_KIND]
+
+
+def _through_walls(
+    items: list[Furniture], plan: RoomPlan, solid: BaseGeometry, names: dict[str, str]
+) -> list[Violation]:
+    """H1: корпус не стоит сквозь стену модели и не заходит в замкнутый стенками короб."""
+    out = []
+    for f in items:
+        r = footprint(f)
+        core = box(r.x0, r.y0, r.x1, r.y1).buffer(-TOUCH_MM, join_style="mitre")
+        if core.intersects(solid) or any(r.overlap(z) for z in _inside_walls(plan)):
+            out.append(
+                Violation("H1", plan.room.id, f"{names[f.type]} стоит сквозь стену", (f.id,))
+            )
+    return out
 
 
 def _room(
@@ -169,7 +193,7 @@ def _room(
         if f.size.h > tall and any(r.overlap(z) for z in plan.window_zones):
             out.append(Violation("H3", rid, f"{names[f.type]} закрывает окно", (f.id,)))
         for z, kind in zip(plan.obstacles, plan.obstacle_kinds, strict=True):
-            if r.overlap(z):
+            if kind != WALL_KIND and r.overlap(z):  # стенки проверены в H1
                 what = "батарею" if kind in LOW_OBSTACLES else "стояк или оборудование"
                 out.append(Violation("H3", rid, f"{names[f.type]} закрывает {what}", (f.id,)))
 
@@ -290,11 +314,12 @@ def hard(design: DesignModel, plans: dict[str, RoomPlan], ctx: Any) -> list[Viol
     by_room: dict[str, list[Furniture]] = {}
     for f in design.furniture:
         by_room.setdefault(f.room_id, []).append(f)
+    solid = unary_union(list(bodies(ctx.model).values()))
     for rid, items in by_room.items():
         plan = plans.get(rid)
         if plan is None:
             continue
-        if not plan.is_rect:
+        if not plan.has_zone:
             out.append(
                 Violation(
                     "H1",
@@ -304,6 +329,7 @@ def hard(design: DesignModel, plans: dict[str, RoomPlan], ctx: Any) -> list[Viol
                 )
             )
             continue
+        out += _through_walls(items, plan, solid, labels)
         out += _room(plan, items, profile, labels)
     out += _kitchen(design, plans)
     from app.generator import electric  # электрика импортирует checks: импорт здесь

@@ -10,19 +10,31 @@ from itertools import pairwise
 from shapely.geometry import box
 from shapely.ops import polylabel, unary_union
 
+from app.generator.drawing.layout import text_box
 from app.generator.drawing.primitives import Circle, Drawing, Item, Line, Poly, Text
-from app.generator.elevations import CHAIN_GAP, ROW_STEP, Box, View, chain_rows
+from app.generator.elevations import CHAIN_GAP, GAP, PAD_X, ROW_STEP, Box, View, chain_rows
 from app.generator.sheets.furniture_dims import _dim
 
 MARK_STYLE = {
     "socket": "el_socket",
+    "output": "el_output",
+    "low": "el_low",
     "switch": "el_switch",
     "cold": "pl_cold",
     "hot": "pl_hot",
     "sewer": "pl_sewer",
     "light": "el_light_fill",
 }
-MARK_R = {"socket": 1.2, "switch": 0.9, "cold": 0.8, "hot": 0.8, "sewer": 1.1, "light": 1.2}
+MARK_R = {
+    "socket": 1.2,
+    "output": 1.1,
+    "low": 1.2,
+    "switch": 0.9,
+    "cold": 0.8,
+    "hot": 0.8,
+    "sewer": 1.1,
+    "light": 1.2,
+}
 LABEL = 1.8
 
 
@@ -64,20 +76,16 @@ def drawing(
     for mk in v.marks:
         r = round(MARK_R[mk.kind] * k)
         c = (mk.x, -mk.h)
-        if mk.kind == "switch":
+        if mk.kind in ("switch", "output"):
             x, y = c
-            marks.append(
-                Poly([(x - r, y - r), (x + r, y - r), (x + r, y + r), (x - r, y + r)], "el_switch")
-            )
+            corners = [(x - r, y - r), (x + r, y - r), (x + r, y + r), (x - r, y + r)]
+            marks.append(Poly(corners, MARK_STYLE[mk.kind]))
         else:
             marks.append(Circle(c, r, MARK_STYLE[mk.kind]))
         text = f"{mk.label}h{mk.h}"
         cands.append(_around(c, text, r, k))
     d.add(*marks)
-    texts: list[Text] = [
-        Text((0, round(-H - 4 * k)), title, 3.0, bold=True),
-        Text((L, round(-H - 4 * k)), f"М 1:{scale}", 2.5, anchor="end"),
-    ]
+    texts: list[Text] = _heads(v, scale, title)
     # размерная цепочка привязок по низу и общая длина, высота слева
     rows = chain_rows(v, scale)
     for i, xs in enumerate(rows):
@@ -130,6 +138,20 @@ def drawing(
             ]
         )
     return d, texts, cands, marks
+
+
+def _heads(v: View, scale: int, title: str) -> list[Text]:
+    """Заголовок и масштаб над стеной. Над узкой стеной масштаб уходит во вторую строку, а
+    название помещения, которое залезло бы на соседнюю развёртку, остаётся в перечне листа 22."""
+    k, top = scale, round(-v.height - 4 * scale)
+    head = Text((0, top), title, 3.0, bold=True)
+    note = Text((v.length, top), f"М 1:{scale}", 2.5, anchor="end")
+    room = v.length + round((PAD_X + GAP) * k)
+    if text_box(head, k).bounds[2] > room:
+        head = replace(head, text=title.split(". ")[0])
+    if text_box(head, k).bounds[2] + k > text_box(note, k).bounds[0]:
+        note = replace(note, at=(0, round(-v.height - 0.9 * k)), anchor="start")
+    return [head, note]
 
 
 def _around(c: tuple[int, int], text: str, r: int, k: int) -> list[Text]:

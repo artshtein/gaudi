@@ -1,11 +1,13 @@
 "use client"
 
-import { ImageIcon } from "lucide-react"
+import { Box, Check, Plus } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
+import styles from "./question.module.css"
+
 /**
- * Вариант ответа. Картинки в MVP плейсхолдеры (docs/BRIEF.md, принцип 4), подпись понятна без них.
+ * Вариант ответа. Если в конфиге нет картинки, показываем заглушку.
  * Внешний вид настраивает фронтендер, логику выбора трогать не нужно.
  */
 export function Choice({
@@ -30,6 +32,7 @@ export function Choice({
   badge?: string
   swatch?: string
 }) {
+  const Mark = selected ? Check : image && !disabled ? Plus : null
   return (
     <button
       type="button"
@@ -37,35 +40,22 @@ export function Choice({
       aria-checked={selected}
       disabled={disabled && !selected}
       onClick={onClick}
-      className={cn(
-        "relative flex rounded-lg border text-left text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        image ? "flex-col overflow-hidden" : "items-center gap-2 px-3 py-2.5",
-        selected ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted/60",
-        disabled && !selected && "opacity-40",
-      )}
+      className={cn(styles.choice, image && styles.illustrated)}
     >
       {image &&
         (src ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt="" className="aspect-[4/3] w-full object-cover" />
+          <img src={src} alt="" className={styles.picture} />
         ) : (
-          <span className="flex aspect-[4/3] w-full items-center justify-center bg-muted text-muted-foreground">
-            <ImageIcon className="size-6" aria-hidden />
+          <span className={styles.placeholder} aria-hidden>
+            <Box size={28} strokeWidth={1.1} />
           </span>
         ))}
-      {swatch && (
-        <span
-          className="size-5 shrink-0 rounded-full border"
-          style={{ background: swatch }}
-          aria-hidden
-        />
-      )}
-      <span className={cn(image && "px-3 py-2")}>{label}</span>
-      {badge && (
-        <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground">
-          {badge}
-        </span>
-      )}
+      {swatch && <span className={styles.swatch} style={{ background: swatch }} aria-hidden />}
+      <span className={styles.label}>{label}</span>
+      <span className={styles.mark}>
+        {badge ?? (Mark && <Mark size={image ? 16 : 13} strokeWidth={2.2} aria-hidden />)}
+      </span>
     </button>
   )
 }

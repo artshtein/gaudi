@@ -149,7 +149,7 @@ def test_furniture_sheets_show_every_position() -> None:
     doc = pymupdf.open("pdf", r.pdf)
     titles = [doc[i].get_text() for i in range(doc.page_count)]
     zones_page, furn_page, dims_page = titles[3], titles[4], titles[5]  # листы 5, 6, 7
-    assert "Зона сна" in zones_page and "Детская" in zones_page
+    assert "Зона сна" in zones_page and "детская" in zones_page
     assert "Лист 5 из" in zones_page and "Лист 6 из" in furn_page and "Лист 7 из" in dims_page
     from app.generator.context import make_context
 
@@ -222,7 +222,7 @@ def test_wall_finish_and_elevation_sheets() -> None:
     numbers = [int(m.group(1)) for t in pages for m in [re.search(r"Лист (\d+) из", t)] if m]
     el_sheets = sorted({int(e.sheet) for e in r.design.elevations})
     tail = numbers[numbers.index(21) :]
-    assert tail == [21, 22, *el_sheets, 29, 30, 31]
+    assert tail == [21, 22, *el_sheets, 29, 30, 31, 32, 33]
     assert el_sheets == list(range(23, 23 + len(el_sheets)))
     ctx = make_context(pkg, r.design)
     _, total = wall_rows(ctx)
@@ -258,8 +258,9 @@ def _pages_by_sheet(pdf: bytes) -> dict[int, str]:
 
 
 def test_moodboard_and_collages() -> None:
-    """Листы 8-11: палитра с кодами NCS, материалы, рамки вместо картинок, три коллажа."""
+    """Листы 8-11 без фотографий: палитра с кодами NCS, материалы, рамки, три коллажа."""
     pkg = build_case("demo-2k-54", "family_2kids_cat")
+    pkg["concept"] = {**pkg["concept"], "images": {}}
     r = generate(pkg, LlmClient(NO_LLM))
     pages = _pages_by_sheet(r.pdf)
     assert {8, 9, 10, 11} <= set(pages)
@@ -320,16 +321,16 @@ def test_spec_sheet() -> None:
 
 
 def test_site_checks_sheet_and_full_set() -> None:
-    """Лист 31 с пунктами и пояснениями; все листы комплекта кроме 4 без перегородок, «из 31»."""
+    """Лист 31 с пунктами и пояснениями; все листы комплекта кроме 4 без перегородок, «из 33»."""
     r = generate(build_case("demo-2k-54", "family_2kids_cat"), LlmClient(NO_LLM))
     by = _pages_by_sheet(r.pdf)
     page = "".join(by[31].split())
     for c in r.design.site_checks:
         assert "".join(c.split(": ", 1)[1].split())[:40] in page
     assert "Почемутак" in page
-    expected = {1, 2, 3, *range(5, 23), 30, 29, 31}
+    expected = {1, 2, 3, *range(5, 23), 30, 29, 31, 32, 33}
     assert expected <= set(by) and 4 not in by
-    assert all("из 31" in t for t in by.values())
+    assert all("из 33" in t for t in by.values())
 
 
 def test_collages_fallback_and_todo() -> None:
@@ -346,9 +347,9 @@ def test_collages_fallback_and_todo() -> None:
     r = generate(pkg, LlmClient(NO_LLM))
     plans = an.analyze(make_context(pkg, r.design).model)
     hall = next(k for k, p in plans.items() if p.room.type == "hallway")
-    plans[hall] = replace(plans[hall], is_rect=False)
+    plans[hall] = replace(plans[hall], has_zone=False)
     picked = concept.pick_rooms(plans, r.design)
-    assert hall not in picked and len(picked) == min(3, sum(p.is_rect for p in plans.values()))
+    assert hall not in picked and len(picked) == min(3, sum(p.has_zone for p in plans.values()))
     rooms = {k: p.room.name for k, p in plans.items()}
     plan = [
         {"number": "9-11", "title": "x", "scale": None, "stage": "base", "rendered": True},
@@ -424,3 +425,82 @@ def test_backsplash_drawn_over_wall_paint() -> None:
         samples.most_common(1)[0][0]
         == concept.material_color(mat, ctx, "#000000").lstrip("#").lower()
     )
+
+
+def test_axonometry_sheet() -> None:
+    """Лист 32: два вида изометрией со стороны входа и с противоположной, подписи и
+    примечание о срезе; за ним только смета, «из 33» на всех листах."""
+    r = generate(build_case("demo-2k-54", "family_2kids_cat"), LlmClient(NO_LLM))
+    by = _pages_by_sheet(r.pdf)
+    assert max(by) == 33
+    page = " ".join(by[32].split())
+    assert "Аксонометрия квартиры" in page
+    assert "Вид со стороны входа" in page and "Вид с противоположной стороны" in page
+    assert "1,5 м" in page and "без масштаба" in page
+    assert not [x for x in r.report["soft"] if x.startswith("Лист 32")]
+    doc = pymupdf.open("pdf", r.pdf)
+    p32 = next(p for p in doc if "Лист 32 из" in p.get_text())
+    assert len(p32.get_drawings()) > 200  # грани видов, не пустой лист
+    # отделка стен цветами ведомости (верх панели без тона), строка легенды
+    assert "Отделка стен по ведомости листа 21" in page
+    fills = {tuple(round(c * 255) for c in d["fill"]) for d in p32.get_drawings() if d.get("fill")}
+    colors = {w.color.hex.lower() for w in r.design.walls_finish if w.color is not None}
+    want = {tuple(int(h[k : k + 2], 16) for k in (1, 3, 5)) for h in colors}
+    assert want and want & fills
+
+
+def test_axonometry_sheet_empty_apartment() -> None:
+    """Квартира без мебели и оборудования (и вовсе без стен) даёт лист без ошибок."""
+    from app.domain.apartment.model import ApartmentModel
+    from app.generator.context import make_context
+    from app.generator.design import empty_design
+    from app.generator.drawing.sheet import SheetMeta, new_document
+    from app.generator.sheets import axonometry
+
+    pkg = build_case("demo-studio-27", "single_studio")
+    design = empty_design("o", 1, 1, "c")
+    ctx = make_context(pkg, design)
+    ctx.model.fixed = []
+    for model in (ctx.model, ApartmentModel()):
+        ctx.model = model
+        doc = new_document()
+        soft = axonometry.render(doc, ctx, SheetMeta(32, 32, axonometry.TITLE, None, "", "", ""))
+        assert doc.page_count == 1
+        if not model.walls:
+            assert soft and soft[0].startswith("Лист 32")
+
+
+def test_axonometry_corner_by_entrance_door() -> None:
+    """Угол первого вида по входной двери (зритель снаружи у двери); без найденной двери
+    подписи нейтральные по сторонам света, а не «со стороны входа» (ревью)."""
+    from app.domain.apartment.model import ApartmentModel
+    from app.generator.sheets import axonometry
+    from app.scene.build import build_scene, entrance
+
+    model = ApartmentModel.model_validate(
+        build_case("demo-2k-54", "family_2kids_cat")["apartment"]["model"]
+    )
+    door = entrance(model)
+    assert door is not None
+    (cx, cy), (nx, ny), _ = door
+    corner, captions = axonometry.views_for(model, build_scene(model, None))
+    # дверь (5100, 6600) на южной стене, нормаль внутрь (0, −1): зритель с юга, дверь
+    # восточнее центра габарита
+    assert (round(cx), round(cy), round(nx), round(ny)) == (5100, 6600, 0, -1)
+    assert corner == "se"
+    assert captions == axonometry.CAPTIONS
+
+    model.openings = [o for o in model.openings if o.type != "door"]
+    assert entrance(model) is None
+    corner, captions = axonometry.views_for(model, build_scene(model, None))
+    assert corner == "se"
+    assert captions == ("Вид с юго-востока", "Вид с северо-запада")
+
+
+def test_allowed_partitions_do_not_promise_sheet_4() -> None:
+    """Клиент разрешил перегородки, генератор их не ставит: листа 4 нет, дизайнер знает (D-091)."""
+    pkg = build_case("demo-studio-27", "single_studio")
+    pkg["brief_profile"]["effective"]["spaces"]["partitions_allowed"] = "yes"
+    r = generate(pkg, LlmClient(NO_LLM))
+    assert "4" not in [s["number"] for s in r.report["sheets"]]
+    assert any("разрешил лёгкие перегородки" in t for t in r.report["designer_todo"])

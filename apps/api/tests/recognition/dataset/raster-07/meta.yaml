@@ -1,0 +1,5 @@
+subset: raster
+from: vector-01
+dpi: 100
+variant: clean
+note: растр из vector-01 при 100 dpi (скриншот листа), штриховка мельче, чем в raster-01; ревью задачи 3

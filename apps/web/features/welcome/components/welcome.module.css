@@ -1,0 +1,117 @@
+.welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(36px, 5.5vw, 110px);
+  width: 100%;
+}
+.media {
+  grid-area: 1 / 2;
+  position: relative;
+  height: clamp(320px, 62svh, 820px);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 18px 50px #1109043d;
+}
+.media :is(img, video) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 78% 50%;
+}
+.media[data-sheet="true"] {
+  background: #fff;
+}
+.media[data-sheet="true"] img {
+  object-fit: contain;
+  object-position: center;
+}
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(28px, 4.5svh, 60px);
+}
+.text {
+  min-height: clamp(300px, 53svh, 620px);
+}
+.count {
+  color: var(--muted);
+  font-size: clamp(13px, 1vw, 17px);
+}
+.text h1 {
+  margin-top: clamp(10px, 1.8svh, 20px);
+  font-size: clamp(36px, min(4.05vw, 7.65svh), 76px);
+  font-weight: 355;
+  letter-spacing: -0.05em;
+  line-height: 1.17;
+  text-wrap: balance;
+  outline: none;
+}
+.lead,
+.text ul {
+  max-width: 34em;
+  font-size: clamp(14px, 1.08vw, 20px);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.lead {
+  margin-top: 16px;
+}
+.text ul {
+  margin-top: clamp(16px, 2.4svh, 28px);
+}
+.text li {
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px clamp(20px, 2vw, 36px);
+}
+.next {
+  composes: submit from "../../../app/app/new/project.module.css";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 184px;
+  margin-top: 0;
+}
+.link {
+  composes: link from "../../../components/project-step.module.css";
+}
+@media (max-width: 900px) {
+  .welcome {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    align-self: stretch;
+    gap: 22px;
+  }
+  .media {
+    grid-area: auto;
+    height: clamp(110px, 18svh, 300px);
+  }
+  .content {
+    gap: 20px;
+  }
+  .text {
+    min-height: 0;
+  }
+  .text h1 {
+    font-size: clamp(29px, 8.35vw, 45px);
+  }
+  .lead {
+    margin-top: 12px;
+  }
+  .text li {
+    padding-block: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .text,
+  .media {
+    animation: var(--motion-rise) var(--motion-enter) var(--motion-ease) backwards;
+  }
+}

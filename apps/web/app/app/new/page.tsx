@@ -1,23 +1,24 @@
 "use client"
 
+import { ArrowLeft, ArrowRight } from "lucide-react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { useCreateProject } from "@/features/projects/model/hooks"
+import { StepNavigation } from "@/components/step-navigation"
+import { useCreateProject, useProjects } from "@/features/projects/model/hooks"
 import { CITY_LABELS, projectHref } from "@/features/projects/model/routes"
-import { cn } from "@/lib/utils"
 import { errorMessage, type City } from "@/lib/http"
+
+import { Skyline } from "./city"
+import s from "./project.module.css"
 
 const CITIES = Object.entries(CITY_LABELS) as [City, string][]
 
 export default function NewProjectPage() {
   const router = useRouter()
   const create = useCreateProject()
+  const { data: projects } = useProjects()
   const [title, setTitle] = useState("Моя квартира")
   const [city, setCity] = useState<City | null>(null)
   const [address, setAddress] = useState("")
@@ -34,62 +35,85 @@ export default function NewProjectPage() {
   }
 
   return (
-    <Card className="mx-auto max-w-lg">
-      <CardHeader>
-        <CardTitle>Новый проект</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={onSubmit} className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="title">Название</Label>
-            <Input
-              id="title"
-              value={title}
-              maxLength={120}
-              onChange={(e) => setTitle(e.target.value)}
-            />
+    <>
+      <form id="new-project" className={s.form} onSubmit={onSubmit}>
+        <h1>Новый проект</h1>
+        <p className={s.intro}>
+          Сначала укажите город. На следующем шаге вы сможете добавить план квартиры.
+        </p>
+        <div className={s.field}>
+          <label htmlFor="title">Название проекта</label>
+          <input
+            id="title"
+            value={title}
+            maxLength={120}
+            placeholder="Моя квартира"
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </div>
+        <fieldset>
+          <legend id="city-label">Город</legend>
+          <div
+            className={s.cities}
+            role="radiogroup"
+            aria-labelledby="city-label"
+            aria-required="true"
+            aria-invalid={touched && !city}
+            aria-describedby={touched && !city ? "city-error" : undefined}
+          >
+            {CITIES.map(([value, label]) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name="city"
+                  value={value}
+                  checked={city === value}
+                  onChange={() => setCity(value)}
+                />
+                <Skyline city={value} />
+                <span>{label}</span>
+              </label>
+            ))}
           </div>
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Город</legend>
-            <div className="grid gap-2 sm:grid-cols-3" role="radiogroup">
-              {CITIES.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={city === value}
-                  onClick={() => setCity(value)}
-                  className={cn(
-                    "rounded-lg border px-3 py-2 text-sm transition-colors",
-                    city === value ? "border-primary bg-primary/5 font-medium" : "hover:bg-muted",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {touched && !city && <p className="text-sm text-destructive">Выберите город</p>}
-          </fieldset>
-          <div className="space-y-2">
-            <Label htmlFor="address">Адрес или ЖК (по желанию)</Label>
-            <Input
-              id="address"
-              value={address}
-              maxLength={300}
-              placeholder="Например, ЖК «Северный», корпус 2"
-              onChange={(e) => setAddress(e.target.value)}
-            />
-          </div>
-          {create.error && (
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage(create.error)}</AlertDescription>
-            </Alert>
+          {touched && !city && (
+            <p id="city-error" role="alert" className={s.error}>
+              Выберите город
+            </p>
           )}
-          <Button type="submit" className="w-full" disabled={create.isPending}>
+        </fieldset>
+        <div className={s.field}>
+          <label htmlFor="address">
+            Адрес или ЖК <span>по желанию</span>
+          </label>
+          <input
+            id="address"
+            value={address}
+            maxLength={300}
+            placeholder="Например, ЖК «Северный», корпус 2"
+            onChange={(e) => setAddress(e.target.value)}
+          />
+        </div>
+        {create.error && (
+          <p role="alert" className={s.error}>
+            {errorMessage(create.error)}
+          </p>
+        )}
+      </form>
+      <StepNavigation
+        current={1}
+        back={
+          <Link href={projects?.length ? "/app" : "/"}>
+            <ArrowLeft size={17} aria-hidden />
+            Назад
+          </Link>
+        }
+        next={
+          <button type="submit" form="new-project" disabled={create.isPending}>
             {create.isPending ? "Создаём…" : "Создать и перейти к плану"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+            <ArrowRight size={19} aria-hidden />
+          </button>
+        }
+      />
+    </>
   )
 }

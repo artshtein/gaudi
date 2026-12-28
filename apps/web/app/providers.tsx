@@ -15,7 +15,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       {children}
-      <Toaster />
+      {/* снизу на всех шагах закреплены «Назад» и «Дальше», уведомление их закрывало */}
+      <Toaster position="top-center" />
     </QueryClientProvider>
   )
 }

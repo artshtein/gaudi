@@ -12,7 +12,13 @@ def _default_packages() -> Path:
     return parents[4] / "packages" if len(parents) > 4 else Path("/packages")
 
 
-LOCAL_STORAGE_ENVS = ("dev", "test", "e2e")
+# demo: стенд для показа на одной машине без S3 (D-077), не прод с клиентами
+LOCAL_STORAGE_ENVS = ("dev", "test", "e2e", "demo")
+
+
+# окружения разработчика: тут годятся значения по умолчанию, известные всем из репозитория
+DEV_ENVS = ("dev", "test", "e2e")
+DEV_JWT_SECRET = "dev-secret-change-me-dev-secret-change-me"  # noqa: S105
 
 
 class Settings(BaseSettings):
@@ -22,7 +28,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://gaudi:gaudi@localhost:5432/gaudi"
     redis_url: str | None = None
 
-    jwt_secret: str = Field(default="dev-secret-change-me-dev-secret-change-me", min_length=32)
+    jwt_secret: str = Field(default=DEV_JWT_SECRET, min_length=32)
     access_ttl_seconds: int = 15 * 60
     refresh_ttl_seconds: int = 30 * 24 * 3600
     cookie_secure: bool = False
@@ -53,6 +59,7 @@ class Settings(BaseSettings):
     llm_model_fast: str = "deepseek-flash"
     llm_model_smart: str = "deepseek-v4-pro"
     llm_timeout_s: int = 60
+    llm_notes_timeout_s: float = 20  # разбор «Что мы упустили» на экране ТЗ, вместе с повтором
     llm_tokens_per_project: int = 60_000
     llm_max_output_tokens: int = 8000
     # без Redis (тесты, скрипты) задача генерации выполняется сразу в процессе API
@@ -62,6 +69,14 @@ class Settings(BaseSettings):
     recog_client_threshold: float = 0.85
     recog_operator_threshold: float = 0.6
     recognition_inline: bool = False
+    # растр, фото и PDF без векторов распознаются черновиком для инженера (R2.0, D-074);
+    # выключение возвращает R0: сразу инженеру без черновика
+    recognition_raster: bool = True
+    # маска стен растра от своей модели сегментации (R3, D-076); без walls.onnx классика.
+    # Включена с весами круга 2 (D-094); выключение возвращает классику
+    recognition_model: bool = True
+    # срок распознавания растра, с; пусто: RASTER_BUDGET_S. На медленном CPU демо-стенда больше
+    recognition_raster_budget_s: float | None = None
     llm_record: bool = False  # с deepseek пишет ответы в фикстуры replay (make llm-record)
 
     login_ip_limit_per_minute: int = 10
@@ -77,6 +92,13 @@ class Settings(BaseSettings):
         # белый список: «prod», «staging» и любое новое окружение local не получат
         if self.storage_backend == "local" and self.env not in LOCAL_STORAGE_ENVS:
             raise ValueError("STORAGE_BACKEND=local только для dev, test и e2e")
+        return self
+
+    @model_validator(mode="after")
+    def _own_secrets_outside_dev(self) -> "Settings":
+        # секрет из репозитория знает каждый: с ним подделывается вход и ссылка на чужой файл
+        if self.env not in DEV_ENVS and self.jwt_secret == DEV_JWT_SECRET:
+            raise ValueError("Задайте свой JWT_SECRET: значение по умолчанию только для разработки")
         return self
 
 

@@ -2,11 +2,13 @@
 кухня, расстановка и ревью. Пишет design.zones, design.furniture, design.kitchen.
 """
 
+import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
 from app.domain.apartment.model import Point
-from app.generator import kitchen, review, zoning
+from app.generator import kitchen, layouts, review, zoning
 from app.generator.analyze import RoomPlan, analyze
 from app.generator.checks import Violation, names
 from app.generator.context import Context
@@ -17,6 +19,7 @@ from app.generator.place import ROTATION, Variant, place_room
 from app.generator.rules import rule
 from app.llm.client import LlmClient
 
+MAX_THREADS = 4  # комнат одновременно
 KITCHEN_TALL = {"fridge": 2000}  # высота модулей гарнитура; остальное по столешнице
 
 
@@ -27,6 +30,7 @@ class Furnished:
     missing: list[Violation] = field(default_factory=list)  # обязательное не поместилось
     reviewed: int = 0  # комнат, где вариант выбрала модель
     why: dict[str, str] = field(default_factory=dict)  # объяснение ревью по комнатам
+    layouts: list[dict[str, Any]] = field(default_factory=list)  # варианты комнат (D-092)
 
 
 def _furniture(
@@ -62,14 +66,14 @@ def _furniture(
     return out
 
 
-def _zones(plan: RoomPlan, items: list[ItemSpec], v: Variant, fns: list[str]) -> list[Zone]:
+def _zones(plan: RoomPlan, items: list[ItemSpec], v: Variant, labels: list[str]) -> list[Zone]:
     """Зона на каждый вид предметов: прямоугольник вокруг корпусов и зон обслуживания."""
     spec = {it.id: it for it in items}
     rects: dict[str, list[Rect]] = {}
     for p in v.placements:
         kind = spec[p.item_id].zone_kind
         rects.setdefault(kind, []).extend([r for _, r in p.parts] + p.clears)
-    label = ", ".join(zoning.LABEL.get(f, f) for f in fns)
+    label = ", ".join(labels)
     out = []
     for kind, rs in rects.items():
         if kind not in Zone.model_fields["kind"].annotation.__args__:  # type: ignore[union-attr]
@@ -131,11 +135,11 @@ def _solve(
     quick: только оценка (один вариант, половина времени), чтобы сравнить зонирования."""
     k = 1 if quick else int(rule("placement", "solver.variants"))
     limit = float(rule("placement", "solver.room_time_limit_s")) * (0.5 if quick else 1)
-    out: list[_Room] = []
+    found: list[tuple[str, RoomPlan, list[ItemSpec], list[str]]] = []
     for rid, its in items_for(ctx, plans, option).items():
         plan = plans[rid]
         fns = option.rooms.get(rid, [])
-        if not plan.is_rect:
+        if not plan.has_zone:
             todo.append(f"«{plan.room.name}» сложной формы: мебель расставит дизайнер")
             continue
         if "kitchen" in fns:
@@ -149,12 +153,21 @@ def _solve(
         if not its:
             continue
         key = f"{rid}{k}{limit}{its!r}"
-        if key not in cache:
-            cache[key] = place_room(
-                plan, its, room_passage(plan, ctx.profile), k, limit, ctx.design.generator.seed
-            )
-        out.append(_Room(plan, its, fns, cache[key]))
-    return out
+        found.append((key, plan, its, fns))
+
+    def place(task: tuple[str, RoomPlan, list[ItemSpec], list[str]]) -> list[Variant]:
+        _, plan, its, _ = task
+        passage = room_passage(plan, ctx.profile)
+        return place_room(plan, its, passage, k, limit, ctx.design.generator.seed)
+
+    # комнаты независимы, решатель однопоточный и считает шаги, а не секунды: считаем их
+    # одновременно, результат тот же. Потоков не больше ядер, иначе сработает срок по часам
+    new = [t for t in found if t[0] not in cache]
+    if new:
+        with ThreadPoolExecutor(min(len(new), MAX_THREADS, os.cpu_count() or 1)) as pool:
+            for task, variants in zip(new, pool.map(place, new), strict=True):
+                cache[task[0]] = variants
+    return [_Room(plan, its, fns, cache[key]) for key, plan, its, fns in found]
 
 
 def run(ctx: Context, llm: LlmClient) -> Furnished:
@@ -186,7 +199,7 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
             alt_lost = sum(_required_dropped(r) for r in alt_rooms)
         if alt_lost < lost:
             res.soft.append(
-                f"зонирование «{zoning.describe(alt, {r.id: r for r in ctx.model.rooms})}» "
+                f"зонирование «{zoning.describe(alt, {r.id: r for r in ctx.model.rooms}, ctx.profile)}» "
                 f"выбрано вместо лучшего по оценке: в нём помещается вся обязательная мебель"
                 if alt_lost == 0
                 else "выбрано зонирование, где не помещается меньше обязательной мебели"
@@ -196,18 +209,36 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
     res.soft += option.notes
     labels = names()
     not_reviewed: list[str] = []
+    # дальше комнаты зовутся как на листах: гостиная могла стать спальней, детских может быть две
+    main = {
+        r.plan.room.id: zoning.labels(r.fns, ctx.profile)[0] for r in rooms if r.variants and r.fns
+    }
+    for rid, name in zoning.room_names(ctx.model.rooms, main).items():
+        if rid in plans:
+            plans[rid].room = plans[rid].room.model_copy(update={"name": name})
     for r in rooms:
         plan, its, variants = r.plan, r.items, r.variants
         if not variants:
             continue
-        idx, why = review.pick(plan, variants, llm)
+        wanted = ctx.package.get("layout_picks", {}).get(plan.room.id)
+        found = layouts.find(variants, wanted) if wanted else None
+        if found is not None:  # выбор дизайнера главнее модели
+            idx, why = found, ""
+        else:
+            idx, why = review.pick(plan, variants, llm)
+            if wanted:
+                design.designer_todo.append(
+                    f"«{plan.room.name}»: выбранная расстановка не повторилась, взята другая"
+                )
+        if options := layouts.report(plan, its, variants, idx, found is not None):
+            res.layouts.append(options)
         if why:
             res.reviewed += 1
-        elif len(variants) > 1 and plan.room.type in review.REVIEWED:
+        elif found is None and len(variants) > 1 and plan.room.type in review.REVIEWED:
             not_reviewed.append(plan.room.name)
         v = variants[idx]
         design.furniture += _furniture(plan, its, v, _counter_h(design))
-        design.zones += _zones(plan, its, v, r.fns)
+        design.zones += _zones(plan, its, v, zoning.labels(r.fns, ctx.profile))
         for p in v.placements:
             if p.type == "kitchen":
                 design.kitchen = Kitchen(layout=p.ref.layout, run=list(p.ref.modules))  # type: ignore[arg-type]
@@ -216,6 +247,7 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
             res.soft.append(f"«{plan.room.name}»: {why}")
             res.why[plan.room.id] = why
         res.missing += _dropped(plan, its, v, labels, res.soft)
+        res.soft += compact_notes(plan, its, v, labels)
     if not_reviewed:
         design.designer_todo.append(
             "расстановку выбрал алгоритм без ревью модели, проверить: " + ", ".join(not_reviewed)
@@ -225,6 +257,24 @@ def run(ctx: Context, llm: LlmClient) -> Furnished:
 
 def _counter_h(design: Any) -> int:
     return design.kitchen.counter_h if design.kitchen else 900
+
+
+def compact_notes(
+    plan: RoomPlan, items: list[ItemSpec], v: Variant, labels: dict[str, str]
+) -> list[str]:
+    """Предмет поставлен меньше, чем нужно по анкете: дизайнер должен это видеть."""
+    by_id = {it.id: it for it in items}
+    out = []
+    for p in v.placements:
+        it = by_id[p.item_id]
+        if not it.prefer.get("step"):
+            continue
+        full = next(o for o in items if o.alt_group == it.alt_group and not o.prefer.get("step"))
+        out.append(
+            f"«{plan.room.name}»: {labels.get(it.type, it.type)} меньше обычного, чтобы поместился: "
+            f"{it.w}×{it.d} мм вместо {full.w}×{full.d}"
+        )
+    return out
 
 
 def _dropped(

@@ -114,7 +114,7 @@ def more_concepts(project_id: uuid.UUID, user: CurrentUser, db: DB) -> ConceptsO
 def select_concept(
     project_id: uuid.UUID, body: SelectConceptIn, user: CurrentUser, db: DB
 ) -> ConceptsOut:
-    p = owned_project(db, user, project_id)
+    p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
     version, ranked = _ranked(db, p)
     rounds = _rounds(db, p, version)

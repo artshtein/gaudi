@@ -84,9 +84,12 @@ def build(spec: dict) -> ApartmentModel:
 
 def main() -> None:
     case = Path(sys.argv[1])
-    spec = yaml.safe_load((case / "spec.yaml").read_text())
+    suffix = f"_{sys.argv[2]}" if len(sys.argv) > 2 else ""  # второй эталон: spec_<имя>.yaml
+    spec = yaml.safe_load((case / f"spec{suffix}.yaml").read_text())
     model = build(spec)
-    (case / "expected.json").write_text(model.model_dump_json(by_alias=True, indent=1) + "\n")
+    (case / f"expected{suffix}.json").write_text(
+        model.model_dump_json(by_alias=True, indent=1) + "\n"
+    )
     print(case.name, len(model.walls), "стен", len(model.openings), "проёмов")
     for r in model.rooms:
         print(f"  {r.number} {r.name}: {r.area_m2} м²")

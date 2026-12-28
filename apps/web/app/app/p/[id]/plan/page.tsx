@@ -1,52 +1,57 @@
 "use client"
 
-import Link from "next/link"
 import { use } from "react"
 
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { track } from "@/features/projects/model/hooks"
+
+import { PlanLink } from "./plan-link"
+import s from "./choice.module.css"
+import { Apartment, Building, Measure } from "./drawings"
 
 const METHODS = [
   {
     id: "upload",
     href: "upload",
     title: "Загрузить план",
-    text: "PDF от застройщика, скан или фото. Подойдёт план из ДДУ, с сайта застройщика или Циана.",
+    text: "Подойдёт PDF от застройщика, скан или фото плана из ДДУ. Файл до 25 МБ.",
+    Drawing: Apartment,
   },
   {
     id: "template",
     href: "templates",
     title: "Найти мой ЖК",
-    text: "Готовые планировки новостроек Москвы и Петербурга.",
+    text: "Выберите свою планировку в новостройке Москвы или Петербурга.",
+    Drawing: Building,
   },
   {
     id: "no_plan",
     href: "no-plan",
-    title: "Плана нет",
-    text: "Подскажем, как обмерить квартиру самому, или пришлём обмерщика.",
+    title: "У меня нет плана",
+    text: "Измерьте квартиру по инструкции или оставьте заявку на обмер.",
+    Drawing: Measure,
   },
 ] as const
 
 export default function PlanMethodPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   return (
-    <section className="space-y-4">
-      <h2 className="text-xl font-medium">Как добавим план квартиры?</h2>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {METHODS.map((m) => (
-          <Link
-            key={m.id}
-            href={`/app/p/${id}/plan/${m.href}`}
-            onClick={() => track("plan_method_selected", { method: m.id }, id)}
-            className="rounded-xl focus-visible:outline-2"
+    <section className={s.choice}>
+      <h2>Как добавим план квартиры?</h2>
+      <div className={s.methods}>
+        {METHODS.map(({ id: method, href, title, text, Drawing }) => (
+          <PlanLink
+            key={method}
+            href={`/app/p/${id}/plan/${href}`}
+            onClick={() => track("plan_method_selected", { method }, id)}
+            className={s.method}
+            data-method={href}
           >
-            <Card className="h-full transition-colors hover:bg-muted/50">
-              <CardHeader>
-                <CardTitle>{m.title}</CardTitle>
-                <CardDescription>{m.text}</CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
+            <Drawing />
+            <div>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </div>
+          </PlanLink>
         ))}
       </div>
     </section>

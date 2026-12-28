@@ -25,6 +25,7 @@ from app.domain import files
 from app.domain.apartment.model import ApartmentModel, Meta, Underlay
 from app.domain.project_status import ProjectStatus as S
 from app.recognition.extract import is_vector
+from app.recognition.pages import suggest_page
 from app.schemas import (
     CommitIn,
     ErrorResponse,
@@ -99,7 +100,9 @@ def _prepare_upload(db: DB, p: Project, key: str, page: int | None) -> PlanSourc
     data = storage.get_bytes(key)
     mime = files.sniff(data)
     if mime is None or mime not in files.ALLOWED:
-        raise ApiError(400, "file_type", "Это не похоже на план: подойдёт PDF, JPG, PNG или WEBP")
+        raise ApiError(
+            400, "file_type", "Это не похоже на план: подойдёт PDF, JPG, PNG, WEBP или HEIC"
+        )
     src = PlanSource(project_id=p.id, kind="upload", file_key=key, mime=mime)
     try:
         if mime == "application/pdf":
@@ -111,17 +114,19 @@ def _prepare_upload(db: DB, p: Project, key: str, page: int | None) -> PlanSourc
                 storage.put_bytes(k, files.pdf_render(data, i, files.THUMB_PX), "image/png")
                 keys.append(k)
             src.page_keys = keys
+            if page is None and len(keys) > 1:
+                src.suggested_page = suggest_page(data, len(keys))
             if page is not None and page >= len(keys):
                 raise ApiError(400, "page", "Такой страницы нет")
             if page is not None or pages == 1:
                 _set_pdf_page(src, data, page or 0)
-        elif mime == "image/heic":
-            raise ApiError(
-                400, "heic", "HEIC пока не открываем. Сохраните фото как JPG и загрузите"
-            )
         else:
             uk = f"{key}-underlay.png"
+            data = files.open_heic(data)
             storage.put_bytes(uk, files.image_to_png(data, files.UNDERLAY_PX), "image/png")
+            # исходник заменяем копией без EXIF: в нём координаты квартиры
+            clean, src.mime = files.without_metadata(data)
+            storage.put_bytes(key, clean, src.mime)
             src.underlay_key = uk
             src.pages = 1
             src.chosen_page = 0
@@ -140,17 +145,22 @@ def _set_pdf_page(src: PlanSource, data: bytes, page: int) -> None:
 
 
 def _start_job(db: DB, src: PlanSource, started: float) -> None:
+    """Векторный PDF распознаётся R1. Картинка и PDF без векторов распознаются растром
+    (R2.0) по подложке: она уже повёрнута по EXIF и уменьшена, координаты черновика
+    совпадают с ней. Растровый черновик всегда у инженера (D-074 п. 3)."""
     vector = src.mime == "application/pdf" and _is_vector(src)
+    raster = not vector and get_settings().recognition_raster and src.underlay_key is not None
+    engine = "vector" if vector else "raster" if raster else "none"
     job = RecognitionJob(
         plan_source_id=src.id,
         project_id=src.project_id,
-        status="queued" if vector else "needs_operator",
-        engine="vector" if vector else "none",
-        issues=[] if vector else [{"code": "no_auto_recognition"}],
-        duration_ms=None if vector else int((time.monotonic() - started) * 1000),
+        status="queued" if engine != "none" else "needs_operator",
+        engine=engine,
+        issues=[] if engine != "none" else [{"code": "no_auto_recognition"}],
+        duration_ms=None if engine != "none" else int((time.monotonic() - started) * 1000),
     )
     db.add(job)
-    if vector:
+    if engine != "none":
         recognition.enqueue(db, job)
 
 
@@ -159,7 +169,7 @@ def commit_upload(project_id: uuid.UUID, body: CommitIn, user: CurrentUser, db: 
     """Файл загружен в S3: готовим подложку и ставим план в очередь.
 
     Векторный PDF распознаётся автоматически (R1, SPEC 6.3). Растр, фото и PDF без векторов
-    уходят инженеру, как на этапе R0.
+    распознаются черновиком (R2.0) и уходят инженеру.
     """
     p = owned_project(db, user, project_id, lock=True)
     ensure_not_ordered(p)
@@ -173,6 +183,7 @@ def commit_upload(project_id: uuid.UUID, body: CommitIn, user: CurrentUser, db: 
         raise ApiError(400, "file_missing", "Файл не загрузился. Попробуйте ещё раз")
     t0 = time.monotonic()
     src = _prepare_upload(db, p, body.file_key, body.page)
+    src.area_m2, src.balcony_m2 = body.area_m2, body.balcony_m2
     recognition.supersede_open_jobs(db, p.id)
     db.add(src)
     db.flush()
@@ -241,14 +252,19 @@ def _plan_out(db: DB, p: Project) -> PlanOut:
         if src
         else [],
         chosen_page=src.chosen_page if src else None,
+        suggested_page=src.suggested_page if src else None,
         job_status=job.status if job else None,
+        job_stage=job.stage if job and job.status == "running" else None,
         job_message=message,
         underlay_url=storage.presign_get(src.underlay_key) if src and src.underlay_key else None,
         # пока план у инженера, клиенту его не показываем: он увидит готовый после «Готово».
         # Черновик распознавания с низкой уверенностью тоже у инженера
         has_apartment=show_apartment,
+        draft_ready=not show_apartment and recognition.open_draft(job, apt) is not None,
         issues=[PlanIssue(**i) for i in recognition.job_issues(job, apt)] if show_apartment else [],
         measurer_request=measurer is not None,
+        # план уже у клиента: пересъёмка не нужна, он правит найденное
+        retake=[] if show_apartment else [PlanIssue(**i) for i in recognition.retake_issues(job)],
     )
 
 
@@ -289,6 +305,29 @@ def manual(project_id: uuid.UUID, body: ManualIn, user: CurrentUser, db: DB) -> 
     recognition.supersede_open_jobs(db, p.id)
     _new_apartment(db, p, ApartmentModel(meta=meta), author="client")
     db.commit()
+    return _plan_out(db, p)
+
+
+@router.post("/projects/{project_id}/plan/draft", response_model=PlanOut, responses=ERR)
+def open_draft(project_id: uuid.UUID, user: CurrentUser, db: DB) -> PlanOut:
+    """Клиент не ждёт инженера и правит черновик распознавания сам (D-101).
+
+    Задача остаётся в очереди. Версия новая: инженер, который уже открыл черновик,
+    при сохранении получит конфликт, а не затрёт правки клиента."""
+    p = owned_project(db, user, project_id, lock=True)
+    ensure_not_ordered(p)
+    if p.status == S.plan_recognizing:
+        src = latest_source(db, p.id)
+        job = recognition.latest_job(db, src.id) if src else None
+        draft = recognition.open_draft(job, latest_apartment(db, p.id))
+        if draft is None:
+            raise ApiError(409, "no_draft", "Черновика пока нет. План проверит инженер")
+        model = ApartmentModel.model_validate(draft.model)
+        _new_apartment(db, p, model, recognition.AUTHOR, draft.source_job_id)
+        db.add(Event(user_id=user.id, project_id=p.id, name="plan_draft_opened", props={}))
+        db.commit()
+    elif latest_apartment(db, p.id) is None:
+        raise ApiError(409, "no_draft", "Черновика пока нет. Сначала загрузите план")
     return _plan_out(db, p)
 
 

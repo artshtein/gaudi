@@ -256,7 +256,7 @@ def test_h11_partitions_need_permission() -> None:
 def test_non_rect_room_goes_to_todo() -> None:
     ctx, plans = flat()
     p = bedroom(plans)
-    p.is_rect = False
+    p.has_zone = False
     bed = bed_on_west(p)
     bed = bed.model_copy(update={"position": Point(x=bed.position.x - 100, y=bed.position.y)})
     vs = run(ctx, plans, [bed])
@@ -279,3 +279,22 @@ def test_h2_elderly_need_wider_passage() -> None:
     assert "H2" not in codes(run(ctx, plans, [barrier, desk]))
     ctx.profile.setdefault("household", {})["elderly_count"] = 1
     assert "H2" in codes(run(ctx, plans, [barrier, desk]))
+
+
+def test_h1_furniture_through_an_inner_wall() -> None:
+    ctx, plans = flat()
+    p = bedroom(plans)
+    bed = bed_on_west(p)
+    r = footprint(bed)
+    assert "H1" not in codes(run(ctx, plans, [bed]))
+    w = ctx.model.walls[0].model_copy(
+        update={
+            "id": "inside",
+            "start": Point(x=r.x0 + 500, y=r.y0 + 300),
+            "end": Point(x=r.x0 + 1500, y=r.y0 + 300),
+            "thickness": 100,
+        }
+    )
+    ctx.model = ctx.model.model_copy(update={"walls": [*ctx.model.walls, w]})
+    vs = run(ctx, plans, [bed])
+    assert [v.item_ids for v in vs if v.code == "H1"] == [(bed.id,)]

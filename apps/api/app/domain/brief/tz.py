@@ -61,6 +61,23 @@ class Labels:
         return ", ".join(self.one(path, v).lower() for v in vs or []) or "ничего"
 
 
+def _references(L: Labels, refs: list[dict[str, Any]]) -> str:
+    """«Свои картинки: 3. Нравится: цвет, свет»: пометки в порядке анкеты, без ключей файлов."""
+    if not refs:
+        return ""
+    used = {t for r in refs for t in r["tags"]}
+    opts = (L.by_path.get("style.references") or {}).get("options", [])
+    tags = [str(o["label"]).lower() for o in opts if o["id"] in used]
+    return f"Свои картинки: {len(refs)}" + (f". Нравится: {', '.join(tags)}" if tags else "")
+
+
+def _notes(notes: dict[str, Any]) -> list[str]:
+    """Пункты, которые мы поняли из текста клиента, и сам текст: он остаётся источником."""
+    text = (notes.get("free_text") or "").strip()
+    items = notes.get("free_text_structured") or []
+    return [*items, f"Вашими словами: {text}"] if items else [text]
+
+
 def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Section]:
     L = Labels()
     p = profile
@@ -68,8 +85,12 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
     qid_of = {path: q["id"] for path, q in L.by_path.items()}
 
     def it(title: str, path: str, value: str) -> str:
-        mark = " (решит дизайнер)" if qid_of.get(path) in auto else ""
-        return f"{title}: {value}{mark}"
+        if qid_of.get(path) not in auto:
+            return f"{title}: {value}"
+        # вопрос пропущен: «ничего» и «не знаю» клиент не говорил
+        if value in ("ничего", "не знаю", "на усмотрение дизайнера"):
+            value = "подберём по плану"
+        return f"{title}: {value} (решит дизайнер)"
 
     h = p["household"]
     people = h["people"]
@@ -77,7 +98,7 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
     who = f"{h['adults_count']} {_plural(h['adults_count'], 'взрослый', 'взрослых', 'взрослых')}"
     if kids:
         ages = ", ".join(str(a) for a in kids)
-        who += f", {len(kids)} {_plural(len(kids), 'ребёнок', 'детей', 'детей')} ({ages} лет)"
+        who += f", {len(kids)} {_plural(len(kids), 'ребёнок', 'детей', 'детей')} ({ages} {_plural(kids[-1], 'год', 'года', 'лет')})"
     if h["elderly_count"]:
         who += f", пожилых: {h['elderly_count']}"
     s: list[Section] = []
@@ -99,12 +120,20 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
             it("Для питомца", "household.pet_needs", L.many("household.pet_needs", h["pet_needs"]))
             if h["pets"]
             else "",
-            it("Пополнение семьи", "household.growth", L.one("household.growth", h["growth"])),
-            it("Гости", "lifestyle.guests", L.one("lifestyle.guests", p["lifestyle"]["guests"])),
+            it(
+                "Пополнение семьи",
+                "household.growth",
+                L.one("household.growth", h["growth"]).lower(),
+            ),
+            it(
+                "Гости",
+                "lifestyle.guests",
+                L.one("lifestyle.guests", p["lifestyle"]["guests"]).lower(),
+            ),
             it(
                 "Ночёвка гостей",
                 "lifestyle.guests_overnight",
-                L.one("lifestyle.guests_overnight", p["lifestyle"]["guests_overnight"]),
+                L.one("lifestyle.guests_overnight", p["lifestyle"]["guests_overnight"]).lower(),
             )
             if p["lifestyle"]["guests_overnight"]
             else "",
@@ -176,7 +205,8 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
                 "kitchen.countertop",
                 L.many("kitchen.countertop", k["countertop"]),
             ),
-            f"Обеденный стол на каждый день: {k['dining_daily_derived']} мест",
+            f"Обеденный стол на каждый день: {k['dining_daily_derived']} "
+            + _plural(k["dining_daily_derived"], "место", "места", "мест"),
             it(
                 "Стол для гостей",
                 "kitchen.dining_guests",
@@ -352,6 +382,7 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
         [
             f"Нравится: {L.many('style.likes', sy['likes'])}",
             f"Не нравится: {L.many('style.dislikes', sy['dislikes'])}" if sy["dislikes"] else "",
+            _references(L, sy.get("references") or []),
             it("Тон", "style.tone", L.one("style.tone", sy["tone"]).lower()),
             it("Детали", "style.detail_level", f"{sy['detail_level']} из 5"),
             it("Основные цвета", "style.palette", pal or "по стилю"),
@@ -391,7 +422,7 @@ def build(profile: dict[str, Any], resolutions: list[dict[str, str]]) -> list[Se
         ],
     )
 
-    sec("notes", "Особые пожелания", "b16_final", [p["notes"]["free_text"] or ""])
+    sec("notes", "Особые пожелания", "b16_final", _notes(p["notes"]))
     sec(
         "decisions",
         "Решения по ограничениям квартиры",

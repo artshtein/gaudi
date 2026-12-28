@@ -3,14 +3,13 @@
 import pymupdf
 
 from app.domain.apartment.model import OUTDOOR_ROOMS
-from app.generator.context import Context
-from app.generator.drawing.layout import overlaps
-from app.generator.drawing.pdf import pick_scale, place
+from app.generator.context import PlanContext
+from app.generator.drawing.pdf import SCALES, pick_scale, place
 from app.generator.drawing.primitives import Circle, Drawing, Line, Path, Poly
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import fit_text, table
-from app.generator.plan.draw import fixed_items, measure_drawing, room_number
+from app.generator.plan.draw import fixed_items, measure_plate, room_number
 from app.generator.sheets.sheet_list import notes
 
 TITLE = "Обмерный план с экспликацией"
@@ -39,14 +38,14 @@ LEGEND_FIXED = {
 }
 
 
-def scale_for(ctx: Context, field: pymupdf.Rect) -> int:
+def scale_for(ctx: PlanContext, field: pymupdf.Rect, scales: tuple[int, ...] = SCALES) -> int:
     box = Drawing(
         [Poly([(w.start.x, w.start.y), (w.end.x, w.end.y)]) for w in ctx.model.walls]
     ).bbox()
     if box is None:
         return 50
     size = (box[2] - box[0] + 2 * MARGIN_MM, box[3] - box[1] + 2 * MARGIN_MM)
-    return pick_scale(size, (field.width / PT_PER_MM, field.height / PT_PER_MM))
+    return pick_scale(size, (field.width / PT_PER_MM, field.height / PT_PER_MM), scales)
 
 
 def _legend_symbol(key: str) -> Drawing:
@@ -91,15 +90,12 @@ def _legend_symbol(key: str) -> Drawing:
     return Drawing([Poly(box, "paper"), *items])
 
 
-def render(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
+def render(doc: pymupdf.Document, ctx: PlanContext, meta: SheetMeta) -> list[str]:
     """Рисует лист, возвращает замечания для отчёта (наложения подписей)."""
     page, lay = new_sheet(doc, meta)
     scale = meta.scale or 50
-    drawing, texts = measure_drawing(ctx.model, scale)
-    soft = [
-        f"Лист 3: подписи «{a.text}» и «{b.text}» налезают друг на друга"
-        for a, b in overlaps(texts, scale)
-    ]
+    drawing, board = measure_plate(ctx.model, scale)
+    soft = [f"Лист 3: {p}" for p in board.problems()]
     place(page, drawing, lay.field, scale)
 
     mm = PT_PER_MM

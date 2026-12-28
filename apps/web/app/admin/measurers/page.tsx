@@ -4,7 +4,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/screen-states"
-import { NativeSelect } from "@/components/ui/native-select"
+import { Select } from "@/components/ui/select"
 import {
   CITY,
   MEASURER_STATUS,
@@ -13,6 +13,10 @@ import {
   usePatchMeasurer,
 } from "@/features/admin/model/hooks"
 import { errorMessage } from "@/lib/http"
+
+import { ItemTitle, Records } from "../records"
+
+const statuses = Object.entries(MEASURER_STATUS).map(([value, label]) => ({ value, label }))
 
 export default function AdminMeasurers() {
   const [status, setStatus] = useState("new")
@@ -23,19 +27,13 @@ export default function AdminMeasurers() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-medium">Заявки на обмер</h1>
-        <NativeSelect
+        <Select
           aria-label="Фильтр"
           className="w-48"
           value={status}
-          onChange={(e) => setStatus(e.target.value)}
-        >
-          <option value="">Все</option>
-          {Object.entries(MEASURER_STATUS).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </NativeSelect>
+          onValueChange={setStatus}
+          items={[{ value: "", label: "Все" }, ...statuses]}
+        />
       </div>
       {q.isPending ? (
         <LoadingState rows={3} />
@@ -44,44 +42,29 @@ export default function AdminMeasurers() {
       ) : q.data.length === 0 ? (
         <EmptyState title="Заявок нет" text="Здесь появятся клиенты, которым нужен обмерщик." />
       ) : (
-        <ul className="divide-y rounded-xl border">
+        <Records kind="measurers" columns={["Контакты", "Адрес", "Удобное время", "Статус"]}>
           {q.data.map((m) => (
-            <li
-              key={m.id}
-              data-request={m.id}
-              className="flex flex-wrap items-center gap-3 p-3 text-sm"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  {m.phone} · {m.address}
-                </p>
-                <p className="text-muted-foreground">
-                  {CITY[m.city] ?? m.city} · {fmtDate(m.created_at)}
-                  {m.preferred_time ? ` · удобно: ${m.preferred_time}` : ""}
-                </p>
-                {m.comment && <p className="text-muted-foreground">{m.comment}</p>}
-              </div>
-              <NativeSelect
+            <li key={m.id} data-request={m.id}>
+              <ItemTitle description={fmtDate(m.created_at)}>{m.phone}</ItemTitle>
+              <ItemTitle description={CITY[m.city] ?? m.city}>{m.address}</ItemTitle>
+              <span>{m.preferred_time || "Не указано"}</span>
+              <Select
                 aria-label="Статус заявки"
                 className="w-40"
                 value={m.status}
                 disabled={patch.isPending}
-                onChange={(e) =>
+                onValueChange={(value) =>
                   patch.mutate(
-                    { id: m.id, status: e.target.value },
+                    { id: m.id, status: value },
                     { onError: (err) => toast.error(errorMessage(err)) },
                   )
                 }
-              >
-                {Object.entries(MEASURER_STATUS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </NativeSelect>
+                items={statuses}
+              />
+              {m.comment && <p className="col-span-full text-muted-foreground">{m.comment}</p>}
             </li>
           ))}
-        </ul>
+        </Records>
       )}
     </section>
   )

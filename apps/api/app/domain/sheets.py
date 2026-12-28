@@ -28,17 +28,20 @@ SHEETS: list[tuple[str, str, str | None, str, str | None]] = [
     ("29", "Мебель и свет в трёх ценовых уровнях", None, "tech", None),
     ("30", "Сводная ведомость материалов", None, "tech", None),
     ("31", "Что проверить по месту", None, "tech", None),
+    ("32", "Аксонометрия квартиры", None, "final", None),  # D-072: в конце, номера 8-31 не трогаем
+    ("33", "Ориентировочная смета мебели и оборудования", None, "final", None),  # D-090
 ]
 
 
 def partitions_allowed(profile: dict[str, Any]) -> bool:
-    """Лист перегородок нужен, только если клиент разрешил настоящие перегородки (q_partitions = yes)."""
+    """Клиент разрешил настоящие перегородки (q_partitions = yes)."""
     v = profile.get("spaces", {}).get("partitions_allowed")
     return v is True or v == "yes"
 
 
-def sheets_for(profile: dict[str, Any]) -> list[dict[str, Any]]:
-    part = partitions_allowed(profile)
+def sheets_for(profile: dict[str, Any], partitions: bool = False) -> list[dict[str, Any]]:
+    """Лист 4 есть, только когда перегородка есть в проекте: разрешения клиента мало (D-091)."""
+    part = partitions and partitions_allowed(profile)
     return [
         {"number": n, "title": t, "scale": sc, "stage": st}
         for n, t, sc, st, cond in SHEETS

@@ -16,7 +16,11 @@ test("регистрация, проект, выход, вход сразу на
 
   await page.getByRole("checkbox").click()
   await page.getByRole("button", { name: "Зарегистрироваться" }).click()
+  await expect(page).toHaveURL("/app/welcome")
+  await page.getByRole("button", { name: "Пропустить" }).click()
   await expect(page).toHaveURL(/\/app\/new/)
+  await expect(page.getByRole("link", { name: "Назад" })).toHaveAttribute("href", "/")
+  await expect(page.getByRole("link", { name: "Мои проекты", exact: true })).toHaveCount(0)
 
   await page.getByRole("button", { name: "Создать и перейти к плану" }).click()
   await expect(page.getByText("Выберите город")).toBeVisible()
@@ -30,10 +34,20 @@ test("регистрация, проект, выход, вход сразу на
   await expect(page.getByText("Как добавим план квартиры?")).toBeVisible()
   const planUrl = page.url()
 
-  await page.getByRole("link", { name: "← Мои проекты" }).click()
+  await page.getByRole("link", { name: "Мои проекты", exact: true }).click()
   await expect(page.getByText("Шаг 1 из 5")).toBeVisible()
   await expect(page.getByText("Нужен план квартиры")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Мои проекты" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Новый проект" })).toHaveAttribute("href", "/app/new")
+  await expect(page.getByRole("link", { name: /Продолжить/ })).toHaveAttribute(
+    "href",
+    new URL(planUrl).pathname,
+  )
 
+  await page.getByRole("link", { name: "Новый проект" }).click()
+  await expect(page.getByRole("link", { name: "Назад" })).toHaveAttribute("href", "/app")
+  await page.getByRole("link", { name: "Назад" }).click()
+  await expect(page).toHaveURL("/app")
   await page.getByRole("button", { name: "Выйти" }).click()
   await expect(page).toHaveURL("/")
 
@@ -67,4 +81,29 @@ test("повторная регистрация на тот же email даёт 
   await page.getByRole("checkbox").click()
   await page.getByRole("button", { name: "Зарегистрироваться" }).click()
   await expect(page.getByText("Этот email уже зарегистрирован")).toBeVisible()
+})
+
+test("без проектов сразу открывается создание, возврат ведёт на главную", async ({ page }) => {
+  const email = `new-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`
+  const consent = await (await page.request.get("/api/v1/consents/current")).json()
+  const register = await page.request.post("/api/v1/auth/register", {
+    headers: { "x-gaudi-csrf": "1" },
+    data: { name: "Тест", email, password: "secret123", consent_version: consent.version },
+  })
+  expect(register.status()).toBe(201)
+  await page.goto("/app")
+  await expect(page).toHaveURL("/app/new")
+  await expect(page.getByRole("link", { name: "Gaudi, на главную" })).toHaveAttribute("href", "/")
+  await page.getByRole("link", { name: "Назад" }).click()
+  await expect(page).toHaveURL("/")
+  await page.goto("/app/new")
+  await page.getByRole("button", { name: "Выйти" }).click()
+  await expect(page).toHaveURL("/")
+  await page.goto("/auth/login?next=/app")
+  await page.getByLabel("Email").fill(email)
+  await page.getByLabel("Пароль").fill("secret123")
+  await page.getByRole("button", { name: "Войти" }).click()
+  await expect(page).toHaveURL("/app/new")
+  await expect(page.getByRole("heading", { name: "Новый проект" })).toBeVisible()
+  expect(await (await page.request.get("/api/v1/projects")).json()).toEqual([])
 })

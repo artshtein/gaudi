@@ -109,9 +109,14 @@ class PlanSource(Base):
     mime: Mapped[str | None] = mapped_column(String(100))
     pages: Mapped[int | None] = mapped_column()
     chosen_page: Mapped[int | None] = mapped_column()
+    # где распознавание нашло план: страница по умолчанию в выборе (recognition/pages.py)
+    suggested_page: Mapped[int | None] = mapped_column()
     page_keys: Mapped[list[str]] = mapped_column(JSONType, default=list)
     underlay_key: Mapped[str | None] = mapped_column(String(300))
     template_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # площадь квартиры со слов клиента: по ней считаем масштаб картинки без размеров (D-111)
+    area_m2: Mapped[float | None] = mapped_column()
+    balcony_m2: Mapped[float | None] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -131,6 +136,8 @@ class RecognitionJob(Base):
     confidence: Mapped[float | None] = mapped_column()
     issues: Mapped[list[Any]] = mapped_column(JSONType, default=list)
     duration_ms: Mapped[int | None] = mapped_column()
+    stage: Mapped[str | None] = mapped_column(String(20))  # scale|walls|openings|rooms
+    timings: Mapped[dict[str, int] | None] = mapped_column(JSONType)  # мс на шаг
     error: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -224,6 +231,8 @@ class BriefProfile(Base):
     resolutions: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     tz: Mapped[list[Any]] = mapped_column(JSONType, default=list)
     tz_text: Mapped[str] = mapped_column(Text, default="")
+    # разбор «Что мы упустили» (services/notes.py): хеш текста, статус, пункты, токены проекта
+    notes: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -300,6 +309,8 @@ class GenerationJob(Base):
     design_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("designs.id", ondelete="SET NULL")
     )
+    # расстановки, выбранные дизайнером: {room_id: подпись варианта} (D-092)
+    layout_picks: Mapped[dict[str, str] | None] = mapped_column(JSONType)
     llm_tokens: Mapped[int] = mapped_column(Integer, default=0)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

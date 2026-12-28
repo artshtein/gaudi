@@ -114,6 +114,8 @@ def free_spans(
         for g in plan.gaps:
             if g.side == side:
                 spans = cut(spans, g.t0 - corner, g.t1 + corner)
+        for a, b in plan.open_spans.get(side, []):
+            spans = cut(spans, a - corner, b + corner)
         for r, kind in zip(plan.obstacles, plan.obstacle_kinds, strict=True):
             if kind in LOW_OBSTACLES and h >= LOW_OBSTACLE_H:
                 continue

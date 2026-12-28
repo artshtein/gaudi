@@ -191,7 +191,7 @@ export interface paths {
          * @description Файл загружен в S3: готовим подложку и ставим план в очередь.
          *
          *     Векторный PDF распознаётся автоматически (R1, SPEC 6.3). Растр, фото и PDF без векторов
-         *     уходят инженеру, как на этапе R0.
+         *     распознаются черновиком (R2.0) и уходят инженеру.
          */
         post: operations["commit_upload"];
         delete?: never;
@@ -268,6 +268,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/plan/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Draft
+         * @description Клиент не ждёт инженера и правит черновик распознавания сам (D-101).
+         *
+         *     Задача остаётся в очереди. Версия новая: инженер, который уже открыл черновик,
+         *     при сохранении получит конфликт, а не затрёт правки клиента.
+         */
+        post: operations["open_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/measurer-request": {
         parameters: {
             query?: never;
@@ -330,6 +353,66 @@ export interface paths {
         get: operations["get_apartment"];
         /** Save Apartment */
         put: operations["save_apartment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/apartment/measure.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Measure Pdf
+         * @description Обмерный план на A3 по последней версии квартиры, до анкеты и заказа.
+         */
+        get: operations["measure_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/apartment/measure.png": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Measure Png
+         * @description Тот же лист картинкой.
+         */
+        get: operations["measure_png"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/apartment/measure.svg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Measure Svg
+         * @description Тот же лист вектором: открыть в редакторе или вставить в свой чертёж.
+         */
+        get: operations["measure_svg"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -443,6 +526,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/brief/photos/{question_id}/upload-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Photo Upload Url */
+        post: operations["photo_upload_url"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/brief/photos/{question_id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Photo Commit */
+        post: operations["photo_commit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/brief/photos/{question_id}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photo */
+        get: operations["photo"];
+        put?: never;
+        post?: never;
+        /** Photo Delete */
+        delete: operations["photo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/tz": {
         parameters: {
             query?: never;
@@ -453,6 +588,47 @@ export interface paths {
         /** Get Tz */
         get: operations["get_tz"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/tz/notes/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parse Notes
+         * @description Разбирает «Что мы упустили» в пункты. Экран ТЗ зовёт отдельно и показывает ТЗ, не дожидаясь
+         *     ответа. Повторный вызов с тем же текстом модель не трогает.
+         */
+        post: operations["parse_notes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/tz/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Notes
+         * @description Правка пунктов клиентом. Сбрасывает подтверждение ТЗ, как любая правка анкеты.
+         */
+        put: operations["save_notes"];
         post?: never;
         delete?: never;
         options?: never;
@@ -595,6 +771,27 @@ export interface paths {
          * @description PDF выданного проекта: постоянная ссылка для кнопки, закладки и будущего письма.
          */
         get: operations["order_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/scene": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Scene
+         * @description После выдачи сцена строится по квартире из пакета заказа, чтобы мебель совпала со
+         *     стенами проекта; до выдачи по последней версии квартиры, без мебели.
+         */
+        get: operations["project_scene"];
         put?: never;
         post?: never;
         delete?: never;
@@ -881,6 +1078,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/orders/{order_id}/design/{version}/scene": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Design Scene
+         * @description 3D-сцена версии проекта по квартире из пакета заказа (D-061).
+         */
+        get: operations["design_scene"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders/{order_id}/design/{version}": {
         parameters: {
             query?: never;
@@ -932,7 +1149,8 @@ export interface paths {
         put?: never;
         /**
          * Regenerate
-         * @description Новая генерация: старые версии остаются, появится следующая.
+         * @description Новая генерация: старые версии остаются, появится следующая. Расстановку комнат можно
+         *     закрепить вариантом из отчёта последней версии.
          */
         post: operations["regenerate"];
         delete?: never;
@@ -1026,6 +1244,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/projects/{project_id}/photos/{question_id}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Photo
+         * @description Картинка из анкеты клиента.
+         */
+        get: operations["project_photo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/funnel": {
         parameters: {
             query?: never;
@@ -1041,6 +1279,26 @@ export interface paths {
         get: operations["funnel_view"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Local Upload
+         * @description Загрузка плана без S3. Тип файла проверяет commit по содержимому, как и с S3.
+         */
+        post: operations["local_upload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1098,6 +1356,8 @@ export interface components {
             question: string;
             /** Answer */
             answer: string;
+            /** Photos */
+            photos: components["schemas"]["AdminPhotoOut"][];
         };
         /** AdminBriefOut */
         AdminBriefOut: {
@@ -1198,6 +1458,13 @@ export interface components {
             email: string;
             /** Name */
             name: string;
+        };
+        /** AdminPhotoOut */
+        AdminPhotoOut: {
+            /** Url */
+            url: string;
+            /** Tags */
+            tags: string[];
         };
         /** AdminPlanJobOut */
         AdminPlanJobOut: {
@@ -1490,6 +1757,79 @@ export interface components {
             /** Base Version */
             base_version: number;
         };
+        /** Body_local_upload */
+        Body_local_upload: {
+            /** Key */
+            key: string;
+            /** Content Type */
+            content_type: string;
+            /** Max Bytes */
+            max_bytes: number;
+            /** Exp */
+            exp: number;
+            /** Sig */
+            sig: string;
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Bounds */
+        Bounds: {
+            /** X0 */
+            x0: number;
+            /** Z0 */
+            z0: number;
+            /** X1 */
+            x1: number;
+            /** Z1 */
+            z1: number;
+        };
+        /**
+         * Box
+         * @description Прямоугольная коробка: центр основания (x, z), низ y0, длина w вдоль оси, толщина
+         *     или глубина d, высота h, угол оси от +x к +z в сотых градуса. У мебели ось это w
+         *     «вдоль стены» генератора (yaw = rotation·100), фасад смотрит по оси, повёрнутой на +90°:
+         *     при rotation 0 в +z (+y плана), при 90 в −x.
+         */
+        Box: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "wall" | "partition" | "furniture" | "fixed" | "kitchen_upper" | "finish";
+            /**
+             * Ref
+             * @description id стены или перегородки, тип предмета для мебели и оборудования, тип нижнего модуля для верхнего шкафа, зона отделки (main, accent, backsplash, tile)
+             */
+            ref: string;
+            /** X */
+            x: number;
+            /** Z */
+            z: number;
+            /**
+             * Y0
+             * @default 0
+             */
+            y0?: number;
+            /** W */
+            w: number;
+            /** D */
+            d: number;
+            /** H */
+            h: number;
+            /**
+             * Yaw
+             * @default 0
+             */
+            yaw?: number;
+            /**
+             * Color
+             * @description цвет из проекта; нет: по виду коробки
+             */
+            color?: string | null;
+        };
         /** BriefCompleteOut */
         BriefCompleteOut: {
             /** Status */
@@ -1503,6 +1843,18 @@ export interface components {
             answers: {
                 [key: string]: unknown;
             };
+        };
+        /** BriefPhoto */
+        BriefPhoto: {
+            /** Key */
+            key: string;
+            /** Tags */
+            tags: string[];
+        };
+        /** BriefPhotosOut */
+        BriefPhotosOut: {
+            /** Photos */
+            photos: components["schemas"]["BriefPhoto"][];
         };
         /** BriefStateOut */
         BriefStateOut: {
@@ -1540,6 +1892,16 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** Camera */
+        Camera: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "top" | "entrance";
+            pos: components["schemas"]["Point3"];
+            target: components["schemas"]["Point3"];
+        };
         /** Collage */
         Collage: {
             /** Room */
@@ -1557,6 +1919,16 @@ export interface components {
             file_key: string;
             /** Page */
             page?: number | null;
+            /**
+             * Area M2
+             * @description площадь квартиры по документам, без балконов
+             */
+            area_m2?: number | null;
+            /**
+             * Balcony M2
+             * @description площадь балконов и лоджий
+             */
+            balcony_m2?: number | null;
         };
         /** ConceptMaterials */
         ConceptMaterials: {
@@ -1702,6 +2074,8 @@ export interface components {
             soft: string[];
             /** Designer Todo */
             designer_todo: string[];
+            /** Layouts */
+            layouts: components["schemas"]["LayoutRoomOut"][];
             /** Note */
             note: string;
             /**
@@ -1799,6 +2173,23 @@ export interface components {
             wall_id?: string | null;
             /** Room Id */
             room_id?: string | null;
+        };
+        /** FloorPoly */
+        FloorPoly: {
+            /** Room Id */
+            room_id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "hallway" | "corridor" | "kitchen" | "kitchen_living" | "living" | "bedroom" | "kids" | "office" | "wardrobe" | "storage" | "bathroom" | "toilet" | "bathroom_combined" | "laundry" | "balcony" | "loggia" | "other";
+            /** Points */
+            points: components["schemas"]["Point"][];
+            /**
+             * Color
+             * @description тон покрытия пола; нет: по типу помещения
+             */
+            color?: string | null;
         };
         /** FromTemplateIn */
         FromTemplateIn: {
@@ -1920,6 +2311,67 @@ export interface components {
             message: string;
             /** Element Id */
             element_id?: string | null;
+        };
+        /** LayoutGapOut */
+        LayoutGapOut: {
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "N" | "E" | "S" | "W";
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "window" | "door";
+        };
+        /**
+         * LayoutItemOut
+         * @description Предмет на рисунке варианта, мм от левого верхнего угла комнаты.
+         */
+        LayoutItemOut: {
+            /** Label */
+            label: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+        };
+        /** LayoutOptionOut */
+        LayoutOptionOut: {
+            /** Id */
+            id: string;
+            /** Items */
+            items: components["schemas"]["LayoutItemOut"][];
+            /** Dropped */
+            dropped: string[];
+        };
+        /** LayoutRoomOut */
+        LayoutRoomOut: {
+            /** Room Id */
+            room_id: string;
+            /** Name */
+            name: string;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+            /** Gaps */
+            gaps: components["schemas"]["LayoutGapOut"][];
+            /** Chosen */
+            chosen: string;
+            /** Picked */
+            picked: boolean;
+            /** Options */
+            options: components["schemas"]["LayoutOptionOut"][];
         };
         /** LoginIn */
         LoginIn: {
@@ -2087,6 +2539,11 @@ export interface components {
             /** Code */
             code: string;
         };
+        /** PhotoCommitIn */
+        PhotoCommitIn: {
+            /** File Key */
+            file_key: string;
+        };
         /**
          * PlanIssue
          * @description Место на плане, которое распознавание просит проверить.
@@ -2099,6 +2556,33 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * PlanJobTaken
+         * @description План в работе у инженера вместе с замечаниями распознавания.
+         */
+        PlanJobTaken: {
+            /** Version */
+            version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "confirmed";
+            /** Author */
+            author: string;
+            model: components["schemas"]["ApartmentModel"];
+            /** Issues */
+            issues: components["schemas"]["IssueOut"][];
+            /** Total Area M2 */
+            total_area_m2: number;
+            /** Underlay Url */
+            underlay_url?: string | null;
+            /**
+             * Recognition Issues
+             * @default []
+             */
+            recognition_issues?: components["schemas"]["PlanIssue"][];
+        };
         /** PlanOut */
         PlanOut: {
             /** Source Id */
@@ -2109,14 +2593,23 @@ export interface components {
             pages: components["schemas"]["PlanPage"][];
             /** Chosen Page */
             chosen_page: number | null;
+            /** Suggested Page */
+            suggested_page?: number | null;
             /** Job Status */
             job_status: string | null;
+            /** Job Stage */
+            job_stage?: ("scale" | "walls" | "openings" | "rooms") | null;
             /** Job Message */
             job_message: string | null;
             /** Underlay Url */
             underlay_url: string | null;
             /** Has Apartment */
             has_apartment: boolean;
+            /**
+             * Draft Ready
+             * @default false
+             */
+            draft_ready?: boolean;
             /** Measurer Request */
             measurer_request: boolean;
             /**
@@ -2124,6 +2617,11 @@ export interface components {
              * @default []
              */
             issues?: components["schemas"]["PlanIssue"][];
+            /**
+             * Retake
+             * @default []
+             */
+            retake?: components["schemas"]["PlanIssue"][];
         };
         /** PlanPage */
         PlanPage: {
@@ -2138,6 +2636,15 @@ export interface components {
             x: number;
             /** Y */
             y: number;
+        };
+        /** Point3 */
+        Point3: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z */
+            z: number;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -2200,6 +2707,16 @@ export interface components {
          * @enum {string}
          */
         ProjectStatus: "draft" | "plan_pending" | "plan_recognizing" | "plan_review" | "plan_confirmed" | "brief_in_progress" | "brief_done" | "tz_review" | "tz_confirmed" | "concept_selection" | "concept_selected" | "order_queued";
+        /**
+         * RegenerateIn
+         * @description Расстановки, выбранные дизайнером: комната и подпись варианта из отчёта версии (D-092).
+         */
+        RegenerateIn: {
+            /** Layout Picks */
+            layout_picks?: {
+                [key: string]: string;
+            };
+        };
         /** RegisterIn */
         RegisterIn: {
             /** Name */
@@ -2252,6 +2769,29 @@ export interface components {
             /** Confidence */
             confidence?: number | null;
         };
+        /** Scene */
+        Scene: {
+            /**
+             * Boxes
+             * @default []
+             */
+            boxes?: components["schemas"]["Box"][];
+            /**
+             * Floors
+             * @default []
+             */
+            floors?: components["schemas"]["FloorPoly"][];
+            /**
+             * Cameras
+             * @default []
+             */
+            cameras?: components["schemas"]["Camera"][];
+            bounds: components["schemas"]["Bounds"];
+            /** Ceiling Height */
+            ceiling_height: number;
+            /** Design Version */
+            design_version?: number | null;
+        };
         /** SelectConceptIn */
         SelectConceptIn: {
             /** Slug */
@@ -2269,7 +2809,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "base" | "tech";
+            stage: "base" | "tech" | "final";
         };
         /** Size */
         Size: {
@@ -2344,6 +2884,27 @@ export interface components {
              */
             project_id: string;
         };
+        /**
+         * TzNotes
+         * @description Как мы поняли «Что мы упустили». pending: разбор можно запросить, running: он уже идёт,
+         *     parsed: пункты готовы, source: показываем слова клиента, none: клиент ничего не написал.
+         */
+        TzNotes: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "pending" | "running" | "parsed" | "source";
+            /** Text */
+            text: string;
+            /** Items */
+            items: string[];
+        };
+        /** TzNotesIn */
+        TzNotesIn: {
+            /** Items */
+            items: string[];
+        };
         /** TzOut */
         TzOut: {
             /** Profile Version */
@@ -2354,6 +2915,7 @@ export interface components {
             sections: components["schemas"]["TzSection"][];
             /** Tz Text */
             tz_text: string;
+            notes: components["schemas"]["TzNotes"];
             /** Confirmed */
             confirmed: boolean;
             /** Unresolved */
@@ -2853,6 +3415,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -3334,6 +3905,66 @@ export interface operations {
             };
         };
     };
+    open_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     measurer_request: {
         parameters: {
             query?: never;
@@ -3601,6 +4232,159 @@ export interface operations {
             };
         };
     };
+    measure_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Обмерный план, PDF A3 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    measure_png: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Обмерный план, PNG */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    measure_svg: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Обмерный план, SVG */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     check: {
         parameters: {
             query?: never;
@@ -3810,6 +4594,15 @@ export interface operations {
                     "application/json": components["schemas"]["BriefStateOut"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3865,6 +4658,15 @@ export interface operations {
                     "application/json": components["schemas"]["BriefStateOut"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3916,6 +4718,269 @@ export interface operations {
                     "application/json": components["schemas"]["BriefCompleteOut"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    photo_upload_url: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                question_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadUrlIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadUrlOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    photo_commit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                question_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoCommitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefPhotosOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                question_id: string;
+                name: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    photo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                question_id: string;
+                name: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefPhotosOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -3957,6 +5022,112 @@ export interface operations {
             };
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TzOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    parse_notes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TzOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_notes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TzNotesIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -4463,6 +5634,48 @@ export interface operations {
             };
         };
     };
+    project_scene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scene"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     plan_jobs: {
         parameters: {
             query?: {
@@ -4515,7 +5728,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApartmentOut"];
+                    "application/json": components["schemas"]["PlanJobTaken"];
                 };
             };
             /** @description Forbidden */
@@ -5429,6 +6642,67 @@ export interface operations {
             };
         };
     };
+    design_scene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                version: number;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scene"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     patch_design: {
         parameters: {
             query?: never;
@@ -5566,7 +6840,11 @@ export interface operations {
                 gaudi_at?: string | null;
             };
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegenerateIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -5840,6 +7118,68 @@ export interface operations {
             };
         };
     };
+    project_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                question_id: string;
+                name: string;
+            };
+            cookie?: {
+                gaudi_at?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     funnel_view: {
         parameters: {
             query?: {
@@ -5860,6 +7200,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FunnelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    local_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_local_upload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation Error */

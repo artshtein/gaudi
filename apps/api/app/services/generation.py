@@ -22,9 +22,9 @@ JOB_TIMEOUT_S = 600
 PREVIEW_DPI = 150
 
 
-def enqueue(db: Session, order: Order) -> GenerationJob:
+def enqueue(db: Session, order: Order, layout_picks: dict[str, str] | None = None) -> GenerationJob:
     """Ставит генерацию в очередь. Коммитит сессию: воркер должен увидеть задачу."""
-    job = GenerationJob(order_id=order.id)
+    job = GenerationJob(order_id=order.id, layout_picks=layout_picks or None)
     db.add(job)
     db.commit()
     s = get_settings()
@@ -111,7 +111,8 @@ def run(job_id: str) -> None:
             if order is None:
                 raise RuntimeError("заказ удалён")
             llm = LlmClient(store=DbStore(db))
-            result = generate(order.package, llm, order_id=str(order.id))
+            package = {**order.package, "layout_picks": job.layout_picks or {}}
+            result = generate(package, llm, order_id=str(order.id))
             last = db.scalar(select(func.max(Design.version)).where(Design.order_id == order.id))
             version = (last or 0) + 1
             key = pdf_key(order.id, version)

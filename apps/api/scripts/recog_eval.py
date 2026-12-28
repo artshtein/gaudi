@@ -2,10 +2,15 @@
 
     uv run python scripts/recog_eval.py            # таблица + строка в eval/history.jsonl
     uv run python scripts/recog_eval.py --check    # только сравнить с последней строкой (CI)
+    uv run python scripts/recog_eval.py --check --jobs 5    # то же быстрее
     uv run python scripts/recog_eval.py --only vector-01 -v
+    uv run python scripts/recog_eval.py --model -v     # растр маской модели R3, без записи
 
 Набор: tests/recognition/dataset/<id>/{source.pdf, expected.json, meta.yaml}.
 meta.yaml: subset (synthetic | vector), page (с 0), scale (знаменатель 1:N), note.
+Подмножество raster (R2.0): только meta.yaml с from (исходный случай), dpi и variant;
+картинка рендерится из source.pdf исходного случая (app/recognition/dataset.py), эталон
+тот же, масштаб задан (1:N и dpi), scale_err меряет заглушку `guess_scale`.
 Код выхода 1, если метрика любого подмножества или любого случая хуже последней строки
 истории больше чем на 1 п.п. (IoU, точность, полнота ниже; ошибки площади и масштаба выше).
 Строка с регрессом в историю не пишется. Новый случай набора или правка эталона меняют
@@ -14,17 +19,24 @@ meta.yaml: subset (synthetic | vector), page (с 0), scale (знаменател
 
 import argparse
 import json
+import multiprocessing
+import os
 import subprocess
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.core.config import get_settings
 from app.domain.apartment.model import ApartmentModel
+from app.recognition.dataset import render
+from app.recognition.dataset import source as raster_source
 from app.recognition.extract import extract
 from app.recognition.metrics import (
     area_error,
@@ -32,9 +44,14 @@ from app.recognition.metrics import (
     match_rooms,
     scale_error,
     wall_iou,
+    wall_iou_shift,
 )
-from app.recognition.pipeline import recognize_pdf
-from app.recognition.scale import MM_PER_PT_1, find_scale
+from app.recognition.ml.infer import seg_probs
+from app.recognition.pipeline import Result, recognize_image, recognize_pdf
+from app.recognition.raster import load, straighten, to_prims
+from app.recognition.scale import MM_PER_PT_1, find_scale, guess_scale
+
+EVAL_BUDGET_S = 120.0
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "tests" / "recognition" / "dataset"
@@ -54,8 +71,20 @@ LOWER = ("area_err", "scale_err")
 TOL = 0.01
 
 
-def evaluate(case: Path) -> dict:
-    meta = yaml.safe_load((case / "meta.yaml").read_text())
+def _recognize(case: Path, meta: dict) -> tuple[ApartmentModel, Result, float, int]:
+    """(эталон, результат, ошибка масштаба, мс) для векторного или растрового случая."""
+    if meta["subset"] == "raster":
+        src = raster_source(case)
+        expected = ApartmentModel.model_validate_json((src / "expected.json").read_text())
+        data, mm_per_px = render(case)
+        t0 = time.perf_counter()
+        # срок с запасом: раннер CI медленнее в 1,3-1,4 раза, raster-01 около 9 с из 15
+        # (ревью ветки R2.0); время смотрим по колонке ms
+        r = recognize_image(data, mm_per_px, budget_s=EVAL_BUDGET_S)
+        ms = round((time.perf_counter() - t0) * 1000)
+        img, k = load(data)
+        guess = guess_scale(to_prims(straighten(img)[0]))
+        return expected, r, scale_error(guess.mm_per_pt, mm_per_px * k), ms
     pdf = (case / "source.pdf").read_bytes()
     expected = ApartmentModel.model_validate_json((case / "expected.json").read_text())
     page = int(meta.get("page", 0))
@@ -64,6 +93,12 @@ def evaluate(case: Path) -> dict:
     ms = round((time.perf_counter() - t0) * 1000)
     scale = find_scale(extract(pdf, page))
     true_scale = float(meta.get("scale", 0)) or 1
+    return expected, r, scale_error(scale.mm_per_pt / MM_PER_PT_1, true_scale), ms
+
+
+def evaluate(case: Path) -> dict:
+    meta = yaml.safe_load((case / "meta.yaml").read_text())
+    expected, r, scale_err, ms = _recognize(case, meta)
     got = r.model or ApartmentModel()
     dp, dr = match_openings(expected, got, ("door", "balcony_door"))
     wp, wr = match_openings(expected, got, ("window",))
@@ -73,6 +108,7 @@ def evaluate(case: Path) -> dict:
         "id": case.name,
         "subset": meta["subset"],
         "wall_iou": round(wall_iou(expected, got), 4),
+        "wall_iou_shift": round(wall_iou_shift(expected, got), 4),
         "door_p": round(dp, 4),
         "door_r": round(dr, 4),
         "window_p": round(wp, 4),
@@ -82,7 +118,7 @@ def evaluate(case: Path) -> dict:
         "room_p": round(rp, 4),
         "room_r": round(rr, 4),
         "area_err": round(area_error(expected, got), 4) if got.rooms else 1.0,
-        "scale_err": round(scale_error(scale.mm_per_pt / MM_PER_PT_1, true_scale), 4),
+        "scale_err": round(scale_err, 4),
         "confidence": r.confidence,
         "ms": ms,
         "issues": [i["code"] for i in r.issues],
@@ -95,7 +131,7 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
         part = [r for r in rows if r["subset"] == subset]
         out[subset] = {
             k: round(sum(r[k] for r in part) / len(part), 4)
-            for k in (*HIGHER, *LOWER, "confidence", "ms")
+            for k in (*HIGHER, *LOWER, "wall_iou_shift", "confidence", "ms")
         }
         out[subset]["n"] = len(part)
     return out
@@ -126,7 +162,7 @@ def _last() -> dict | None:
 
 def _commit() -> str:
     try:
-        cmd = ["git", "rev-parse", "--short", "HEAD"]
+        cmd = ["git", "describe", "--always", "--dirty"]
         return subprocess.check_output(cmd, text=True).strip()  # noqa: S603
     except Exception:
         return "?"
@@ -142,16 +178,34 @@ def main() -> None:
     )
     ap.add_argument("--only", help="один случай набора")
     ap.add_argument("-v", action="store_true", help="подробно по случаям")
+    ap.add_argument(
+        "--model",
+        action="store_true",
+        help="маска стен растра от модели R3 при выключенной настройке; история не пишется",
+    )
+    ap.add_argument(
+        "--jobs", type=int, default=1, help="случаев одновременно; колонка ms тогда завышена"
+    )
     a = ap.parse_args()
+    if a.model:
+        os.environ["RECOGNITION_MODEL"] = "true"
+        get_settings.cache_clear()
+        if seg_probs(Image.new("L", (64, 64), 255)) is None:
+            sys.exit("--model: walls.onnx не открылся, без него посчиталась бы классика")
     cases = sorted(p for p in DATASET.iterdir() if (p / "meta.yaml").exists())
     if a.only:
         cases = [c for c in cases if c.name == a.only]
-    rows = [evaluate(c) for c in cases]
+    if a.jobs > 1:
+        ctx = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(a.jobs, mp_context=ctx) as pool:
+            rows = list(pool.map(evaluate, cases))
+    else:
+        rows = [evaluate(c) for c in cases]
     if a.v or a.only:
         for r in rows:
             print(json.dumps(r, ensure_ascii=False))
     summary = summarize(rows)
-    cols = ("n", *HIGHER, *LOWER, "confidence", "ms")
+    cols = ("n", *HIGHER, "wall_iou_shift", *LOWER, "confidence", "ms")
     print("subset    " + " ".join(f"{c:>9}" for c in cols))
     for subset, m in summary.items():
         print(f"{subset:<9} " + " ".join(f"{m[c]:>9}" for c in cols))
@@ -168,7 +222,7 @@ def main() -> None:
     if bad:
         print("Регресс больше 1 п.п.:\n  " + "\n  ".join(bad))
     # строку с регрессом не пишем: иначе следующий --check сравнит с уже ухудшенной
-    if not a.check and (not bad or a.accept):
+    if not a.check and not a.model and (not bad or a.accept):
         HISTORY.parent.mkdir(exist_ok=True)
         line = {
             "date": datetime.now(UTC).isoformat(timespec="seconds"),

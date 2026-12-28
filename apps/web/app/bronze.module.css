@@ -1,0 +1,67 @@
+.surface {
+  --haze: rgb(47 25 11 / 38%);
+  position: relative;
+  isolation: isolate;
+  background: #473326;
+}
+.surface::before,
+.surface::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* Матовая бронза поверх рассеянного света. */
+.surface::before {
+  z-index: -2;
+  inset: -12%;
+  background:
+    linear-gradient(130deg, transparent 31%, #ffe6bf50 37%, transparent 42%),
+    radial-gradient(ellipse 38% 53% at 0% 40%, #381e0f, transparent),
+    radial-gradient(ellipse 24% 43% at 45% 21%, #deaf78, transparent 88%),
+    radial-gradient(ellipse 33% 48% at 73% 80%, #331d12, transparent),
+    linear-gradient(
+      103deg,
+      #5b3521 0%,
+      #a37856 27%,
+      #63412e 36%,
+      #885e47 39%,
+      #9f7756 50%,
+      #342316 55%,
+      #735540 75%,
+      #c09066 96%
+    );
+}
+.surface::after {
+  backdrop-filter: blur(clamp(28px, 4vw, 86px)) saturate(0.87);
+  box-shadow: inset 0 1px 0 #fff1df30;
+  background:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23n)' opacity='.065' d='M0 0h160v160H0z'/%3E%3C/svg%3E"),
+    linear-gradient(117deg, transparent 12%, rgb(255 255 255 / 5.5%) 37%, transparent 55%),
+    var(--haze);
+}
+@media (max-width: 900px) {
+  .surface {
+    --haze: rgb(38 23 14 / 48%);
+  }
+}
+
+/* Под мелким текстом таблиц приглушаем самые светлые участки фона. */
+.admin {
+  composes: surface;
+  --haze: rgb(34 18 9 / 62%);
+  min-height: 100dvh;
+  color: #fff9f0;
+}
+.admin :global(.text-amber-700) {
+  color: #ffda98;
+}
+
+:global(body):has(.surface) :global(.toaster) {
+  --popover: #412e23;
+  --popover-foreground: #fff9f0;
+  --border: #fff1df50;
+  --radius: 16px;
+}

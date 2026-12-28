@@ -25,11 +25,16 @@ def test_chains_sum_to_total(slug: str) -> None:
 
 
 @pytest.mark.parametrize("slug", SLUGS)
-def test_every_room_edge_on_wall_has_chain(slug: str) -> None:
+def test_every_room_side_has_one_chain(slug: str) -> None:
+    """Узел перегородки с другой стороны стены размер не режет: сторон меньше, чем рёбер."""
     m = model(slug)
     chains = dim_chains(m)
     for r in m.rooms:
-        assert sum(1 for c in chains if c.room_id == r.id) == len(r.polygon)
+        own = [c for c in chains if c.room_id == r.id]
+        # все комнаты демо-планировок прямоугольные
+        assert len(own) == 4
+        a, b, c, d = (x.total for x in own)
+        assert (a, b) == (c, d)
 
 
 @pytest.mark.parametrize("slug", SLUGS)

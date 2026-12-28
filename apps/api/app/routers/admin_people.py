@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import QueryableAttribute
 
@@ -24,18 +24,21 @@ from app.db.models import (
 )
 from app.deps import DB
 from app.domain import funnel
+from app.domain.brief import photos
 from app.domain.brief.config import questions
 from app.domain.brief.display import answer_text
 from app.domain.brief.state import is_answered, progress
 from app.domain.project_status import ADMIN_LABELS, ProjectStatus, step_for
 from app.routers.admin import ERR, Staff
 from app.routers.brief import _plan
+from app.routers.brief_photos import photo_redirect
 from app.schemas import (
     AdminBriefBlock,
     AdminBriefItem,
     AdminBriefOut,
     AdminEventOut,
     AdminOwnerOut,
+    AdminPhotoOut,
     AdminProjectOut,
     AdminProjectRow,
     AdminRefOut,
@@ -126,6 +129,17 @@ def projects(
     return [_row(p, u) for p, u in rows]
 
 
+def _photos(p: Project, q: dict[str, Any], v: Any) -> list[AdminPhotoOut]:
+    labels = {o["id"]: o["label"] for o in q["options"]}
+    return [
+        AdminPhotoOut(
+            url=f"/api/v1/admin/projects/{p.id}/photos/{q['id']}/{x['key'].rsplit('/', 1)[-1]}",
+            tags=[labels.get(t, t) for t in x["tags"]],
+        )
+        for x in photos.stored(v)
+    ]
+
+
 def _brief(db: DB, p: Project) -> AdminBriefOut | None:
     row = db.scalar(select(BriefAnswers).where(BriefAnswers.project_id == p.id))
     if row is None:
@@ -137,7 +151,11 @@ def _brief(db: DB, p: Project) -> AdminBriefOut | None:
         if q["id"] not in row.answers or not is_answered(q, row.answers[q["id"]]):
             continue
         blocks.setdefault(b["id"], AdminBriefBlock(title=b["title"], items=[])).items.append(
-            AdminBriefItem(question=q["text"], answer=answer_text(q, row.answers[q["id"]]))
+            AdminBriefItem(
+                question=q["text"],
+                answer=answer_text(q, row.answers[q["id"]]),
+                photos=_photos(p, q, row.answers[q["id"]]) if q["type"] == "photos" else [],
+            )
         )
     return AdminBriefOut(
         answered=pr["answered"],
@@ -184,6 +202,18 @@ def project(project_id: uuid.UUID, staff: Staff, db: DB) -> AdminProjectOut:
         concept=_concept(db, p),
         order=AdminRefOut(id=order.id, status=order.status) if order else None,
     )
+
+
+@router.get("/projects/{project_id}/photos/{question_id}/{name}", responses=ERR, status_code=302)
+def project_photo(
+    project_id: uuid.UUID, question_id: str, name: str, staff: Staff, db: DB
+) -> Response:
+    """Картинка из анкеты клиента."""
+    del staff
+    p = db.get(Project, project_id)
+    if p is None:
+        raise not_found("Проект не найден")
+    return photo_redirect(db, p, question_id, name)
 
 
 # шаги анкеты: проект дошёл до неё, но не закончил

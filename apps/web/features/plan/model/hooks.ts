@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { fileType } from "@/lib/file-type"
 import { api, call, type Schemas } from "@/lib/http"
 
 const p = (id: string) => ({ params: { path: { project_id: id } } })
@@ -70,6 +71,16 @@ export function useManualPlan(projectId: string) {
   })
 }
 
+/** Открыть черновик распознавания, не дожидаясь инженера. */
+export function useOpenDraft(projectId: string) {
+  const done = useInvalidate(projectId)
+  return useMutation({
+    mutationFn: () =>
+      call(() => api.POST("/api/v1/projects/{project_id}/plan/draft", p(projectId))),
+    onSuccess: done,
+  })
+}
+
 export function useMeasurerRequest(projectId: string) {
   const done = useInvalidate(projectId)
   return useMutation({
@@ -101,14 +112,22 @@ export function useUploadPlan(projectId: string) {
   const done = useInvalidate(projectId)
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ file, onProgress }: { file: File; onProgress: (pct: number) => void }) => {
-      const type =
-        file.type ||
-        (file.name.toLowerCase().endsWith(".heic") ? "image/heic" : "application/octet-stream")
+    mutationFn: async ({
+      file,
+      area,
+      balcony,
+      onProgress,
+    }: {
+      file: File
+      /** Площадь по документам: по ней считаем масштаб картинки без размеров. */
+      area: number | null
+      balcony: number | null
+      onProgress: (pct: number) => void
+    }) => {
       const up = await call(() =>
         api.POST("/api/v1/projects/{project_id}/plan/upload-url", {
           ...p(projectId),
-          body: { filename: file.name, content_type: type, size: file.size },
+          body: { filename: file.name.slice(-200), content_type: fileType(file), size: file.size },
         }),
       )
       await new Promise<void>((resolve, reject) => {
@@ -126,7 +145,7 @@ export function useUploadPlan(projectId: string) {
       return call(() =>
         api.POST("/api/v1/projects/{project_id}/plan/commit", {
           ...p(projectId),
-          body: { file_key: up.file_key },
+          body: { file_key: up.file_key, area_m2: area, balcony_m2: balcony },
         }),
       )
     },

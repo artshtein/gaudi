@@ -1,0 +1,6 @@
+subset: raster
+from: vector-01
+dpi: 210
+crop: [0.08, 0.06, 0.6, 0.8]
+variant: clean
+note: растр из vector-01 при 210 dpi, вырезан чертёж (фото листа A4 на 2500 px), штриховка крупнее, чем в raster-01; ревью задачи 3

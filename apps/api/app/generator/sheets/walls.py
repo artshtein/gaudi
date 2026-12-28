@@ -2,26 +2,30 @@
 (план G5, задача 4)."""
 
 import pymupdf
+from shapely.geometry import Polygon
 
 from app.generator.analyze import RoomPlan, analyze
 from app.generator.context import Context
 from app.generator.design import WallFinish
-from app.generator.drawing.layout import overlaps
+from app.generator.drawing.board import ORDER, Board
+from app.generator.drawing.layout import text_box
 from app.generator.drawing.pdf import place
-from app.generator.drawing.primitives import Anchor, Item, Line, Poly, Text
+from app.generator.drawing.primitives import Anchor, Drawing, Item, Line, Poly, Text
 from app.generator.drawing.sheet import SheetMeta, new_sheet
 from app.generator.drawing.style import PT_PER_MM
 from app.generator.drawing.text import table
-from app.generator.elevations import wall_number
-from app.generator.geom import Side, side_length, side_point
-from app.generator.plan.draw import base_drawing, place_labels, room_labels
-from app.generator.plan.electric import INWARD
+from app.generator.elevations import CHAIN_GAP, face_of, wall_number
+from app.generator.faces import Face
+from app.generator.finish import NO_FLOOR
+from app.generator.plan.draw import base_board, base_drawing, room_labels
 from app.generator.plan.elevation import code_style
 from app.generator.rules import rule
 from app.generator.sheets.electric import _legend, _side
 from app.generator.sheets.elevation import code_label
 from app.generator.sheets.furniture import side_text
 from app.generator.sheets.surfaces import CEILING_NAMES, floor_rows, skirting_rows
+from app.generator.sheets.zones import renamed
+from app.generator.walls import cut
 
 WALLS = "План отделки стен с ведомостью"
 SCHEME = "Схема развёрток"
@@ -32,21 +36,9 @@ def _fmt(x: float, n: int = 2) -> str:
     return f"{x:.{n}f}".replace(".", ",")
 
 
-def _side_of(plan: RoomPlan, wall_id: str) -> Side | None:
-    return next((s for s, w in plan.wall_ids.items() if w == wall_id), None)
-
-
-def _along(
-    plan: RoomPlan, side: Side, a: int, b: int, off: int
-) -> tuple[tuple[int, int], tuple[int, int]]:
-    n = INWARD[side]
-    pa, pb = side_point(plan.rect, side, a), side_point(plan.rect, side, b)
-    return (pa[0] + n[0] * off, pa[1] + n[1] * off), (pb[0] + n[0] * off, pb[1] + n[1] * off)
-
-
 def wall_rows(ctx: Context) -> tuple[list[list[str]], float]:
     """Ведомость отделки стен по кодам: код, материал и цвет, помещения, м². Второе: итог."""
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     by_code: dict[str, list[WallFinish]] = {}
     for w in ctx.design.walls_finish:
         by_code.setdefault(w.code, []).append(w)
@@ -80,44 +72,78 @@ def wall_notes() -> list[str]:
     ]
 
 
+def _solid_runs(face: Face, a: int, b: int) -> list[tuple[int, int]]:
+    """Участки a..b вдоль стены без дверных проёмов: в проёме отделывать нечего."""
+    runs = [(a, b)]
+    for g in face.gaps:
+        if g.kind in ("door", "arch", "balcony_door"):
+            runs = cut(runs, g.t0, g.t1)
+    return runs
+
+
+def walls_plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
+    plans = analyze(ctx.model)
+    d = base_drawing(ctx.model, scale)
+    board = base_board(ctx.model, scale)
+    k = scale
+    cands: list[list[Text]] = []
+
+    def splashes(plan: RoomPlan, face: Face) -> list[tuple[int, int]]:
+        return [
+            (x.a - face.base, x.b - face.base)
+            for x in ctx.design.walls_finish
+            if x.room_id == plan.room.id
+            and x.zone == "backsplash"
+            and plan.face_with(x.wall_id, x.a) == face
+        ]
+
+    for wf in ctx.design.walls_finish:
+        plan = plans.get(wf.room_id)
+        face = plan.face_with(wf.wall_id, wf.a) if plan else None
+        if face is None:
+            continue
+        splash = wf.zone == "backsplash"
+        off = round((1.6 if splash else 0.6) * k)
+        runs = _solid_runs(face, wf.a - face.base, wf.b - face.base)
+        for t0, t1 in runs:
+            d.add(Line(face.point(t0, off), face.point(t1, off), code_style(wf.code, line=True)))
+        if wf.zone not in ("main", "tile", "accent", "backsplash") or not runs:
+            continue
+        if face.length < CHAIN_GAP * k:  # к узкому выступу код не встанет, он как у соседей
+            continue
+        t0, t1 = max(runs, key=lambda r: r[1] - r[0])
+        n = face.n
+        # в комнате сложной формы код стены ставим мимо линии фартука, если там есть место
+        covered = [] if splash or plan is None or plan.is_rect else splashes(plan, face)
+        cands.append(
+            [
+                Text(
+                    (round(p[0] + n[0] * dep * k), round(p[1] + n[1] * dep * k + 0.6 * k)),
+                    wf.code,
+                    1.8,
+                    anchor="middle",
+                )
+                for dep in ((5.5, 7.5, 9.5) if splash else (3.5, 5.5, 7.5))
+                for part in sorted(
+                    (0.5, 0.33, 0.67, 0.15, 0.85),
+                    key=lambda part: any(x <= t0 + (t1 - t0) * part <= y for x, y in covered),
+                )
+                for p in [face.point(round(t0 + (t1 - t0) * part))]
+            ]
+        )
+    items, _ = room_labels(renamed(ctx), scale, board=board)
+    for cs in cands:
+        board.put(cs)
+    d.add(*items, *board.texts)
+    return d, board
+
+
 def render_walls(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
     page, lay = new_sheet(doc, meta)
     scale = meta.scale or 50
-    plans = analyze(ctx.model)
-    d = base_drawing(ctx.model, scale)
-    k = scale
-    cands: list[list[Text]] = []
-    for wf in ctx.design.walls_finish:
-        plan = plans.get(wf.room_id)
-        side = _side_of(plan, wf.wall_id) if plan else None
-        if plan is None or side is None:
-            continue
-        off = round((1.6 if wf.zone == "backsplash" else 0.6) * k)
-        a, b = _along(plan, side, wf.a, wf.b, off)
-        d.add(Line(a, b, code_style(wf.code, line=True)))
-        if wf.zone in ("main", "tile", "accent"):
-            L = side_length(plan.rect, side)
-            n = INWARD[side]
-            cands.append(
-                [
-                    Text(
-                        (round(p[0] + n[0] * 3.5 * k), round(p[1] + n[1] * 3.5 * k + 0.6 * k)),
-                        wf.code,
-                        1.8,
-                        anchor="middle",
-                    )
-                    for t in (L // 2, L // 3, 2 * L // 3)
-                    for p in [side_point(plan.rect, side, t)]
-                ]
-            )
-    items, rtexts = room_labels(ctx.model, scale, [])
-    codes = place_labels(cands, scale, rtexts)
-    d.add(*items, *rtexts, *codes)
+    d, board = walls_plate(ctx, scale)
     place(page, d, lay.field, scale)
-    soft = [
-        f"Лист 21: подписи «{a.text}» и «{b.text}» налезают"
-        for a, b in overlaps(rtexts + codes, scale)
-    ]
+    soft = [f"Лист 21: {p}" for p in board.problems()]
 
     mm = PT_PER_MM
     x0, w, y = _side(lay.side)
@@ -144,87 +170,91 @@ def render_walls(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[s
 # ── лист 22 ──────────────────────────────────────────────────────────────────
 
 
-def render_scheme(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
-    page, lay = new_sheet(doc, meta)
-    scale = meta.scale or 50
+def scheme_plate(ctx: Context, scale: int) -> tuple[Drawing, Board]:
+    """Знаки взгляда у середины каждой развёрнутой стены и подписи к ним: свои рядом со знаком,
+    чужие знаки, стены и названия помещений не закрывают."""
     plans = analyze(ctx.model)
     d = base_drawing(ctx.model, scale)
+    board = base_board(ctx.model, scale)
     k = scale
-    items, rtexts = room_labels(ctx.model, scale, [])
     cands: list[list[Text]] = []
     for e in ctx.design.elevations:
         plan = plans.get(e.room_id)
         if plan is None:
             continue
-        side: Side = e.side  # type: ignore[assignment]
-        L = side_length(plan.rect, side)
-        n = INWARD[side]
-        tip = side_point(plan.rect, side, L // 2)
-        tip = (round(tip[0] + n[0] * 2 * k), round(tip[1] + n[1] * 2 * k))
-        base = (tip[0] + n[0] * 3 * k, tip[1] + n[1] * 3 * k)
-        u = (-n[1], n[0])
-        d.add(
-            Poly(
-                [
-                    tip,
-                    (round(base[0] + u[0] * 1.6 * k), round(base[1] + u[1] * 1.6 * k)),
-                    (round(base[0] - u[0] * 1.6 * k), round(base[1] - u[1] * 1.6 * k)),
-                ],
-                "elev_marker",
-            )
+        face = face_of(plan, e)
+        mid = face.length // 2
+        marker = Poly(
+            [
+                face.point(mid, 2 * k),
+                face.point(mid + 1.6 * k, 5 * k),
+                face.point(mid - 1.6 * k, 5 * k),
+            ],
+            "elev_marker",
         )
+        d.add(marker)
+        board.block([marker])
+        n, (x, y) = face.n, face.point(mid, 5 * k)
         label = f"{e.number}/{e.sheet}"
-        if side in ("N", "S"):  # подпись под или над знаком, по центру
-            cands.append(
-                [
-                    Text(
-                        (
-                            round(base[0]),
-                            round(base[1] + n[1] * dk * k + (0.7 if n[1] > 0 else -0.2) * k * 3),
-                        ),
-                        label,
-                        2.2,
-                        anchor="middle",
-                        bold=True,
-                    )
-                    for dk in (1.5, 3.5, 5.5)
-                ]
+
+        def text(
+            dx: float, dy: float, anchor: Anchor, label: str = label, x: int = x, y: int = y
+        ) -> Text:
+            return Text(
+                (round(x + dx * k), round(y + dy * k)), label, 2.2, anchor=anchor, bold=True
             )
-        else:  # сбоку от знака, от него в глубь помещения
+
+        ends: tuple[tuple[float, Anchor], ...] = ((2.4, "start"), (-2.4, "end"))
+        if face.side in ("N", "S"):  # подпись под или над знаком, по центру, иначе сбоку от него
+            low = 2.1 if n[1] > 0 else -0.6
+            cands.append(
+                [text(0, n[1] * dk + low, "middle") for dk in (1.5, 3.5, 5.5)]
+                + [text(dx, n[1] * dy + 0.8, a) for dy in (-1.5, 1.0) for dx, a in ends]
+            )
+        else:  # сбоку от знака, от него в глубь помещения, иначе над или под ним
             anchor: Anchor = "start" if n[0] > 0 else "end"
             cands.append(
-                [
-                    Text(
-                        (round(base[0] + n[0] * dk * k), round(base[1] + dy * k)),
-                        label,
-                        2.2,
-                        anchor=anchor,
-                        bold=True,
-                    )
-                    for dk in (1.0, 3.0)
-                    for dy in (0.8, -2.5, 4.0)
-                ]
+                [text(n[0] * dk, dy, anchor) for dk in (1.0, 3.0) for dy in (0.8, -2.5, 4.0)]
+                + [text(-n[0] * 1.5, dy, "middle") for dy in (-2.2, 3.9)]
             )
-    labels = place_labels(cands, scale, rtexts)
-    d.add(*items, *rtexts, *labels)
+    items, _ = room_labels(renamed(ctx), scale, board=board)
+
+    # сначала подписи, у которых меньше свободных мест: в тесном санузле им достаётся своё
+    def free(cs: list[Text]) -> int:
+        return sum(board.cost(t) < 1 for t in cs)
+
+    held: list[Polygon] = []
+    for cs in sorted(cands, key=free):
+        boxes = [text_box(t, k) for t in cs]
+        # строка вплотную к чужой подписи читается слитно: лучше следующее место
+        tight = [any(b.distance(o) < k for o in held) for b in boxes]
+        i = board.best(cs, extra=lambda i, tight=tight: ORDER * i + 3 * tight[i])  # type: ignore[misc]
+        board.hold([cs[i]])
+        held.append(boxes[i])
+    d.add(*items, *board.texts)
+    return d, board
+
+
+def render_scheme(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[str]:
+    page, lay = new_sheet(doc, meta)
+    scale = meta.scale or 50
+    plans = analyze(ctx.model)
+    d, board = scheme_plate(ctx, scale)
     place(page, d, lay.field, scale)
-    soft = [
-        f"Лист 22: подписи «{a.text}» и «{b.text}» налезают"
-        for a, b in overlaps(rtexts + labels, scale)
-    ]
+    soft = [f"Лист 22: {p}" for p in board.problems()]
 
     mm = PT_PER_MM
     x0, w, y = _side(lay.side)
     tri: list[Item] = [Poly([(300, 60), (200, 240), (400, 240)], "elev_marker")]
     y = _legend(page, x0, y, w, [(tri, "направление взгляда; Р3/25: развёртка 3 на листе 25")])
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     rows = [
         [
             e.number,
             names.get(e.room_id, e.room_id),
-            str(wall_number(plans[e.room_id], e.side)),
+            str(wall_number(plans[e.room_id], face_of(plans[e.room_id], e))),
             e.sheet,
-        ]  # type: ignore[arg-type]
+        ]
         for e in ctx.design.elevations
         if e.room_id in plans
     ]
@@ -236,6 +266,8 @@ def render_scheme(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[
         "1. Стены помещения нумеруются по часовой стрелке от двери.",
         "2. Кухня и санузлы развёрнуты целиком, в комнатах стены с розетками, ТВ, шкафами и акцентом.",
     ]
+    if any(not p.is_rect and p.room.type not in NO_FLOOR for p in plans.values()):
+        notes.append("3. Помещения сложной формы развёрнуты по всем стенам, кроме узких выступов.")
     side_text(page, x0, y + 4 * mm, w, lay.side.y1 - 2 * mm, "Примечание", notes)
     return soft
 
@@ -246,7 +278,7 @@ def render_scheme(doc: pymupdf.Document, ctx: Context, meta: SheetMeta) -> list[
 def summary_rows(ctx: Context) -> list[list[str]]:
     """Сводная ведомость: раздел, материал, помещения, количество, с запасом."""
     reserve = 1 + float(rule("finish", "floor.reserve")) / 100
-    names = {r.id: r.name for r in ctx.model.rooms}
+    names = {r.id: r.name for r in renamed(ctx).rooms}
     out: list[list[str]] = [["Полы", "", "", "", ""]]
     rows, _ = floor_rows(ctx)
     out += [["", r[0], r[1], f"{r[2]} м²", f"{r[3]} м²"] for r in rows]

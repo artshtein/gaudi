@@ -47,6 +47,43 @@ def wall_iou(expected: ApartmentModel, got: ApartmentModel) -> float:
     return a.intersection(b).area / union if union else 0.0
 
 
+SHIFT_MM = 300  # поиск лучшего сдвига у диагностики wall_iou_shift
+SHIFT_STEP = (100, 25)
+
+
+def wall_iou_shift(expected: ApartmentModel, got: ApartmentModel) -> float:
+    """Диагностика (R3, D-076): IoU стен при лучшем сдвиге в пределах ±SHIFT_MM после
+    совмещения по минимальному углу. Одна лишняя стена с краю сдвигает угол, и `wall_iou`
+    падает, хотя остальное совпало (D-075 п. 2). Цели и базовая линия на `wall_iou`."""
+    if not expected.walls or not got.walls:
+        return 0.0
+    ex, ey = _origin(expected)
+    gx, gy = _origin(got)
+    a = translate(_walls_shape(expected), -ex, -ey)
+    b = translate(_walls_shape(got), -gx, -gy)
+
+    def iou(dx: float, dy: float) -> float:
+        bb = translate(b, dx, dy)
+        union = a.union(bb).area
+        return a.intersection(bb).area / union if union else 0.0
+
+    best, bx, by = iou(0, 0), 0.0, 0.0
+    coarse, fine = SHIFT_STEP
+    # грубо по всей области, потом мелко вокруг лучшего
+    for step, reach in ((coarse, SHIFT_MM), (fine, coarse)):
+        cx, cy = bx, by
+        k = int(reach // step)
+        for i in range(-k, k + 1):
+            for j in range(-k, k + 1):
+                dx, dy = cx + i * step, cy + j * step
+                if max(abs(dx), abs(dy)) > SHIFT_MM:
+                    continue
+                v = iou(dx, dy)
+                if v > best:
+                    best, bx, by = v, dx, dy
+    return best
+
+
 def _center(o: Opening, walls: dict[str, Wall], origin: tuple[float, float]) -> Point:
     w = walls[o.wall_id]
     line = LineString([(w.start.x, w.start.y), (w.end.x, w.end.y)])

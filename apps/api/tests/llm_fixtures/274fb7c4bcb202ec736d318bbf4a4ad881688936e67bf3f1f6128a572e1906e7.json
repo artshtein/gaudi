@@ -1,0 +1,6 @@
+{
+  "task": "tz_notes",
+  "model": "deepseek-flash",
+  "content": "{\"items\":[{\"text\":\"нужна ванна, а не душ\",\"quote\":\"И ещё нужна ванна, а не душ\"}]}",
+  "tokens": 504
+}

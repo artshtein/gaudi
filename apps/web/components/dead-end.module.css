@@ -1,0 +1,49 @@
+.copy {
+  max-width: 44rem;
+}
+.copy h1 {
+  font-size: clamp(32px, 4.05vw, 76px);
+  font-weight: 355;
+  letter-spacing: -0.04em;
+  line-height: 1.17;
+  text-wrap: balance;
+}
+.copy p {
+  margin-top: clamp(16px, 2.5svh, 32px);
+  max-width: 32em;
+  color: var(--muted);
+  font-size: clamp(14px, 1.1vw, 20px);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+  margin-top: clamp(28px, 4.5svh, 56px);
+}
+.main {
+  composes: submit from "../app/app/new/project.module.css";
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.actions .main {
+  margin-top: 0;
+}
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-decoration-color: #fff8;
+  text-underline-offset: 0.48em;
+}
+.quiet:hover {
+  text-decoration-color: currentColor;
+}
+.actions :is(a, button):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}

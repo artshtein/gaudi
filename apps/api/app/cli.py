@@ -2,8 +2,10 @@
 
     uv run python -m app.cli set-role user@example.com operator
     uv run python -m app.cli set-role user@example.com admin
+    uv run python -m app.cli clean-raw
 
-Пользователь сначала регистрируется на сайте, потом ему выдаётся роль.
+Пользователь сначала регистрируется на сайте, потом ему выдаётся роль. clean-raw удаляет
+неподтверждённые исходники референсов старше суток, воркер делает это сам раз в час.
 """
 
 import argparse
@@ -13,6 +15,7 @@ from sqlalchemy import select
 
 from app.db.base import get_db
 from app.db.models import User
+from app.services import cleanup
 
 ROLES = ("client", "operator", "admin")
 
@@ -38,7 +41,11 @@ def main(argv: list[str] | None = None) -> int:
     sr = sub.add_parser("set-role", help="выдать роль пользователю")
     sr.add_argument("email")
     sr.add_argument("role", choices=ROLES)
+    sub.add_parser("clean-raw", help="удалить неподтверждённые исходники референсов")
     args = ap.parse_args(argv)
+    if args.cmd == "clean-raw":
+        print(f"Удалено файлов: {cleanup.remove_stale_raw()}")
+        return 0
     return set_role(args.email, args.role)
 
 

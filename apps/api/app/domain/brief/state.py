@@ -147,8 +147,9 @@ def is_answered(q: dict[str, Any], v: Any) -> bool:
             return False
         if q["type"] == "people":
             # старый ответ другого типа не роняет progress: считаем его неотвеченным
-            return isinstance(v, list) and any(
-                isinstance(p, dict) and p.get("role") == "adult" for p in v
+            people = [p for p in v if isinstance(p, dict)] if isinstance(v, list) else []
+            return any(p.get("role") == "adult" for p in people) and all(
+                isinstance(p.get("age"), int) for p in people if p.get("role") == "child"
             )
         if isinstance(v, list):
             return len(v) > 0

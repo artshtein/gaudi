@@ -129,22 +129,51 @@ def _inward(poly: list[XY], i: int) -> XY:
     return -(y2 - y1) / L * sign, (x2 - x1) / L * sign
 
 
+def _sides(room: Room, insets: list[float], on: list[list[Wall]]) -> list[list[int]]:
+    """Рёбра комнаты, собранные в стороны. Узел перегородки, которая примыкает к стене с другой
+    стороны, делит ребро контура, но внутри комнаты стена ровная, и размер у неё один."""
+    n = len(room.polygon)
+
+    def straight(i: int) -> bool:
+        """Ребро i продолжает предыдущее: то же направление, та же грань стены."""
+        o, p, q = room.polygon[i - 1], room.polygon[i], room.polygon[(i + 1) % n]
+        ax, ay, bx, by = p.x - o.x, p.y - o.y, q.x - p.x, q.y - p.y
+        size = hypot(ax, ay) * hypot(bx, by)
+        return (
+            size > 0
+            and abs(ax * by - ay * bx) <= 0.005 * size
+            and ax * bx + ay * by > 0
+            and abs(insets[i - 1] - insets[i]) < 0.5
+            and bool(on[i - 1]) == bool(on[i])
+        )
+
+    corners = [i for i in range(n) if not straight(i)]
+    if not corners:
+        return [[i] for i in range(n)]
+    return [
+        [(c + k) % n for k in range((nxt - c) % n or n)]
+        for c, nxt in zip(corners, [*corners[1:], corners[0]], strict=True)
+    ]
+
+
 def dim_chains(m: ApartmentModel) -> list[Chain]:
-    walls = m.walls
     chains: list[Chain] = []
     for room in m.rooms:
         inner = room_inner(m, room)
         n = len(room.polygon)
-        for i in range(n):
-            p, q = room.polygon[i], room.polygon[(i + 1) % n]
-            a, b = inner[i], inner[(i + 1) % n]
+        on = [
+            [w for w in m.walls if _on_segment(room.polygon[i], room.polygon[(i + 1) % n], w)]
+            for i in range(n)
+        ]
+        for side in _sides(room, room_edge_insets(room, m.walls), on):
+            a, b = inner[side[0]], inner[(side[-1] + 1) % n]
             L = hypot(b[0] - a[0], b[1] - a[1])
             if L < 100:
                 continue
             ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
-            on = [w for w in walls if _on_segment(p, q, w)]
+            ids = {w.id for i in side for w in on[i]}
             raw = [0.0, L]
-            for w in on:
+            for w in (w for w in m.walls if w.id in ids):
                 for o in m.openings:
                     if o.wall_id != w.id:
                         continue
@@ -153,15 +182,14 @@ def dim_chains(m: ApartmentModel) -> list[Chain]:
                         s = (x - a[0]) * ux + (y - a[1]) * uy
                         if 0 < s < L:
                             raw.append(s)
-            marks = sorted({round5(v) for v in raw})
             chains.append(
                 Chain(
                     room_id=room.id,
                     a=a,
                     b=b,
-                    inward=_inward([(pt.x, pt.y) for pt in room.polygon], i),
-                    marks=marks,
-                    on_wall=bool(on),
+                    inward=_inward([(pt.x, pt.y) for pt in room.polygon], side[0]),
+                    marks=sorted({round5(v) for v in raw}),
+                    on_wall=bool(ids),
                 )
             )
     return chains

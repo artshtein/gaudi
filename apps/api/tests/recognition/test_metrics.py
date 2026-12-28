@@ -55,3 +55,28 @@ def test_area_and_scale_error():
     assert area_error(m, m) == 0
     assert scale_error(50, 50) == 0
     assert abs(scale_error(51, 50) - 0.02) < 1e-9
+
+
+def test_iou_shift_finds_offset():
+    """Лишняя стена с краю сдвигает начало: wall_iou падает, wall_iou_shift нет."""
+    from app.domain.apartment.model import Point
+    from app.recognition.metrics import wall_iou_shift
+
+    m = _model()
+    got = m.model_copy(deep=True)
+    x0 = min(min(w.start.x, w.end.x) for w in got.walls)
+    y0 = min(min(w.start.y, w.end.y) for w in got.walls)
+    w = got.walls[0]
+    got.walls.append(
+        w.model_copy(
+            update={
+                "id": "extra",
+                "start": Point(x=x0 - 200, y=y0 + 500),
+                "end": Point(x=x0 - 200, y=y0 + 900),
+                "thickness": 50,
+            }
+        )
+    )
+    assert wall_iou(m, got) < 0.95
+    assert wall_iou_shift(m, got) > 0.97
+    assert wall_iou_shift(m, m) == 1.0

@@ -1,6 +1,6 @@
 # Библиотека концепций gAudI (SPEC 5.7): 10 стилей × 3 палитры.
-# Загружается в базу при старте API (app/services/seed.py). Картинки в MVP плейсхолдеры,
-# коллажи и выноски строятся из materials (app/domain/concepts.py).
+# Загружается в базу при старте API (app/services/seed.py). Фотографии лежат в apps/web/public,
+# выноски строятся из materials (app/domain/concepts.py).
 #
 # Поля: slug, style (id из анкеты), name, tone (light|medium|dark|contrast), detail (1-5),
 # accents (none|some|bold), tiers (budget|mid|premium), mood, material_tags (id из q_materials),
@@ -14,6 +14,11 @@
 concepts:
   # ------------------------------------------------------------ минимализм
   - slug: minimal-white
+    images:
+      moodboard: "/concepts/minimal-white/moodboard.jpg"
+      kitchen_living: "/concepts/minimal-white/kitchen_living.jpg"
+      bedroom: "/concepts/minimal-white/bedroom.jpg"
+      bathroom: "/concepts/minimal-white/bathroom.jpg"
     style: minimal
     name: Белый минимализм
     tone: light
@@ -45,6 +50,11 @@ concepts:
       ровных стенах и хорошем свете.
 
   - slug: minimal-greige
+    images:
+      moodboard: "/concepts/minimal-greige/moodboard.jpg"
+      kitchen_living: "/concepts/minimal-greige/kitchen_living.jpg"
+      bedroom: "/concepts/minimal-greige/bedroom.jpg"
+      bathroom: "/concepts/minimal-greige/bathroom.jpg"
     style: minimal
     name: Тёплый минимализм
     tone: light
@@ -76,6 +86,11 @@ concepts:
       Дороже белого минимализма за счёт натуральных фактур.
 
   - slug: minimal-graphite
+    images:
+      moodboard: "/concepts/minimal-graphite/moodboard.jpg"
+      kitchen_living: "/concepts/minimal-graphite/kitchen_living.jpg"
+      bedroom: "/concepts/minimal-graphite/bedroom.jpg"
+      bathroom: "/concepts/minimal-graphite/bathroom.jpg"
     style: minimal
     name: Графитовый минимализм
     tone: contrast
@@ -108,6 +123,11 @@ concepts:
 
   # ------------------------------------------------------------ сканди
   - slug: scandi-warm
+    images:
+      moodboard: "/concepts/scandi-warm/moodboard.jpg"
+      kitchen_living: "/concepts/scandi-warm/kitchen_living.jpg"
+      bedroom: "/concepts/scandi-warm/bedroom.jpg"
+      bathroom: "/concepts/scandi-warm/bathroom.jpg"
     style: scandi
     name: Тёплый сканди
     tone: light
@@ -139,6 +159,11 @@ concepts:
       собственной квартиры.
 
   - slug: scandi-blue
+    images:
+      moodboard: "/concepts/scandi-blue/moodboard.jpg"
+      kitchen_living: "/concepts/scandi-blue/kitchen_living.jpg"
+      bedroom: "/concepts/scandi-blue/bedroom.jpg"
+      bathroom: "/concepts/scandi-blue/bathroom.jpg"
     style: scandi
     name: Сканди с голубым
     tone: light
@@ -170,6 +195,11 @@ concepts:
       доступных магазинов без заказной мебели.
 
   - slug: scandi-green
+    images:
+      moodboard: "/concepts/scandi-green/moodboard.jpg"
+      kitchen_living: "/concepts/scandi-green/kitchen_living.jpg"
+      bedroom: "/concepts/scandi-green/bedroom.jpg"
+      bathroom: "/concepts/scandi-green/bathroom.jpg"
     style: scandi
     name: Сканди с зеленью
     tone: light
@@ -202,6 +232,11 @@ concepts:
 
   # ------------------------------------------------------------ джапанди
   - slug: japandi-sand
+    images:
+      moodboard: "/concepts/japandi-sand/moodboard.jpg"
+      kitchen_living: "/concepts/japandi-sand/kitchen_living.jpg"
+      bedroom: "/concepts/japandi-sand/bedroom.jpg"
+      bathroom: "/concepts/japandi-sand/bathroom.jpg"
     style: japandi
     name: Джапанди песочный
     tone: light
@@ -233,6 +268,11 @@ concepts:
       хранении, поэтому шкафов до потолка будет много.
 
   - slug: japandi-dark
+    images:
+      moodboard: "/concepts/japandi-dark/moodboard.jpg"
+      kitchen_living: "/concepts/japandi-dark/kitchen_living.jpg"
+      bedroom: "/concepts/japandi-dark/bedroom.jpg"
+      bathroom: "/concepts/japandi-dark/bathroom.jpg"
     style: japandi
     name: Джапанди с тёмным деревом
     tone: medium
@@ -264,6 +304,11 @@ concepts:
       солидности без классики.
 
   - slug: japandi-olive
+    images:
+      moodboard: "/concepts/japandi-olive/moodboard.jpg"
+      kitchen_living: "/concepts/japandi-olive/kitchen_living.jpg"
+      bedroom: "/concepts/japandi-olive/bedroom.jpg"
+      bathroom: "/concepts/japandi-olive/bathroom.jpg"
     style: japandi
     name: Джапанди с оливковым
     tone: medium
@@ -296,6 +341,11 @@ concepts:
 
   # ------------------------------------------------------------ современный
   - slug: modern-light
+    images:
+      moodboard: "/concepts/modern-light/moodboard.jpg"
+      kitchen_living: "/concepts/modern-light/kitchen_living.jpg"
+      bedroom: "/concepts/modern-light/bedroom.jpg"
+      bathroom: "/concepts/modern-light/bathroom.jpg"
     style: modern
     name: Современный светлый
     tone: light
@@ -327,6 +377,11 @@ concepts:
       придётся сдавать или продавать.
 
   - slug: modern-terracotta
+    images:
+      moodboard: "/concepts/modern-terracotta/moodboard.jpg"
+      kitchen_living: "/concepts/modern-terracotta/kitchen_living.jpg"
+      bedroom: "/concepts/modern-terracotta/bedroom.jpg"
+      bathroom: "/concepts/modern-terracotta/bathroom.jpg"
     style: modern
     name: Современный с терракотой
     tone: medium
@@ -358,6 +413,11 @@ concepts:
       света обязателен, иначе терракота станет кирпичной.
 
   - slug: modern-dark
+    images:
+      moodboard: "/concepts/modern-dark/moodboard.jpg"
+      kitchen_living: "/concepts/modern-dark/kitchen_living.jpg"
+      bedroom: "/concepts/modern-dark/bedroom.jpg"
+      bathroom: "/concepts/modern-dark/bathroom.jpg"
     style: modern
     name: Современный тёмный
     tone: dark
@@ -390,6 +450,11 @@ concepts:
 
   # ------------------------------------------------------------ неоклассика
   - slug: neoclassic-cream
+    images:
+      moodboard: "/concepts/neoclassic-cream/moodboard.jpg"
+      kitchen_living: "/concepts/neoclassic-cream/kitchen_living.jpg"
+      bedroom: "/concepts/neoclassic-cream/bedroom.jpg"
+      bathroom: "/concepts/neoclassic-cream/bathroom.jpg"
     style: neoclassic
     name: Неоклассика сливочная
     tone: light
@@ -421,6 +486,11 @@ concepts:
       кому минимализм кажется пустым, а классика тяжёлой.
 
   - slug: neoclassic-blue
+    images:
+      moodboard: "/concepts/neoclassic-blue/moodboard.jpg"
+      kitchen_living: "/concepts/neoclassic-blue/kitchen_living.jpg"
+      bedroom: "/concepts/neoclassic-blue/bedroom.jpg"
+      bathroom: "/concepts/neoclassic-blue/bathroom.jpg"
     style: neoclassic
     name: Неоклассика с синим
     tone: medium
@@ -452,6 +522,11 @@ concepts:
       характер без вычурности.
 
   - slug: neoclassic-sage
+    images:
+      moodboard: "/concepts/neoclassic-sage/moodboard.jpg"
+      kitchen_living: "/concepts/neoclassic-sage/kitchen_living.jpg"
+      bedroom: "/concepts/neoclassic-sage/bedroom.jpg"
+      bathroom: "/concepts/neoclassic-sage/bathroom.jpg"
     style: neoclassic
     name: Неоклассика с шалфеем
     tone: light
@@ -483,6 +558,11 @@ concepts:
 
   # ------------------------------------------------------------ классика
   - slug: classic-ivory
+    images:
+      moodboard: "/concepts/classic-ivory/moodboard.jpg"
+      kitchen_living: "/concepts/classic-ivory/kitchen_living.jpg"
+      bedroom: "/concepts/classic-ivory/bedroom.jpg"
+      bathroom: "/concepts/classic-ivory/bathroom.jpg"
     style: classic
     name: Классика цвета слоновой кости
     tone: light
@@ -514,6 +594,11 @@ concepts:
       стиль библиотеки: много отделки и мебели на заказ.
 
   - slug: classic-walnut
+    images:
+      moodboard: "/concepts/classic-walnut/moodboard.jpg"
+      kitchen_living: "/concepts/classic-walnut/kitchen_living.jpg"
+      bedroom: "/concepts/classic-walnut/bedroom.jpg"
+      bathroom: "/concepts/classic-walnut/bathroom.jpg"
     style: classic
     name: Классика с орехом
     tone: dark
@@ -544,6 +629,11 @@ concepts:
       можно сделать светлее. Подойдёт тем, кто любит основательность и вещи на всю жизнь.
 
   - slug: classic-green
+    images:
+      moodboard: "/concepts/classic-green/moodboard.jpg"
+      kitchen_living: "/concepts/classic-green/kitchen_living.jpg"
+      bedroom: "/concepts/classic-green/bedroom.jpg"
+      bathroom: "/concepts/classic-green/bathroom.jpg"
     style: classic
     name: Классика с тёмно-зелёным
     tone: contrast
@@ -576,6 +666,11 @@ concepts:
 
   # ------------------------------------------------------------ лофт
   - slug: loft-brick
+    images:
+      moodboard: "/concepts/loft-brick/moodboard.jpg"
+      kitchen_living: "/concepts/loft-brick/kitchen_living.jpg"
+      bedroom: "/concepts/loft-brick/bedroom.jpg"
+      bathroom: "/concepts/loft-brick/bathroom.jpg"
     style: loft
     name: Лофт с кирпичом
     tone: medium
@@ -607,6 +702,11 @@ concepts:
       если не гнаться за настоящим кирпичом.
 
   - slug: loft-grey
+    images:
+      moodboard: "/concepts/loft-grey/moodboard.jpg"
+      kitchen_living: "/concepts/loft-grey/kitchen_living.jpg"
+      bedroom: "/concepts/loft-grey/bedroom.jpg"
+      bathroom: "/concepts/loft-grey/bathroom.jpg"
     style: loft
     name: Серый лофт
     tone: medium
@@ -638,6 +738,11 @@ concepts:
       в порядке.
 
   - slug: loft-warm
+    images:
+      moodboard: "/concepts/loft-warm/moodboard.jpg"
+      kitchen_living: "/concepts/loft-warm/kitchen_living.jpg"
+      bedroom: "/concepts/loft-warm/bedroom.jpg"
+      bathroom: "/concepts/loft-warm/bathroom.jpg"
     style: loft
     name: Тёплый лофт
     tone: medium
@@ -669,6 +774,11 @@ concepts:
 
   # ------------------------------------------------------------ эко
   - slug: eco-green
+    images:
+      moodboard: "/concepts/eco-green/moodboard.jpg"
+      kitchen_living: "/concepts/eco-green/kitchen_living.jpg"
+      bedroom: "/concepts/eco-green/bedroom.jpg"
+      bathroom: "/concepts/eco-green/bathroom.jpg"
     style: eco
     name: Эко с зеленью
     tone: light
@@ -700,6 +810,11 @@ concepts:
       городе.
 
   - slug: eco-earth
+    images:
+      moodboard: "/concepts/eco-earth/moodboard.jpg"
+      kitchen_living: "/concepts/eco-earth/kitchen_living.jpg"
+      bedroom: "/concepts/eco-earth/bedroom.jpg"
+      bathroom: "/concepts/eco-earth/bathroom.jpg"
     style: eco
     name: Эко землистый
     tone: medium
@@ -731,6 +846,11 @@ concepts:
       стены и керамика.
 
   - slug: eco-wood
+    images:
+      moodboard: "/concepts/eco-wood/moodboard.jpg"
+      kitchen_living: "/concepts/eco-wood/kitchen_living.jpg"
+      bedroom: "/concepts/eco-wood/bedroom.jpg"
+      bathroom: "/concepts/eco-wood/bathroom.jpg"
     style: eco
     name: Эко с деревом
     tone: medium
@@ -762,6 +882,11 @@ concepts:
 
   # ------------------------------------------------------------ бохо
   - slug: boho-terracotta
+    images:
+      moodboard: "/concepts/boho-terracotta/moodboard.jpg"
+      kitchen_living: "/concepts/boho-terracotta/kitchen_living.jpg"
+      bedroom: "/concepts/boho-terracotta/bedroom.jpg"
+      bathroom: "/concepts/boho-terracotta/bathroom.jpg"
     style: boho
     name: Бохо терракотовый
     tone: medium
@@ -793,6 +918,11 @@ concepts:
       маркетплейсах и барахолках.
 
   - slug: boho-light
+    images:
+      moodboard: "/concepts/boho-light/moodboard.jpg"
+      kitchen_living: "/concepts/boho-light/kitchen_living.jpg"
+      bedroom: "/concepts/boho-light/bedroom.jpg"
+      bathroom: "/concepts/boho-light/bathroom.jpg"
     style: boho
     name: Светлое бохо
     tone: light
@@ -823,6 +953,11 @@ concepts:
       нравится бохо, но яркие цвета кажутся слишком громкими. Собирается из доступных вещей.
 
   - slug: boho-mustard
+    images:
+      moodboard: "/concepts/boho-mustard/moodboard.jpg"
+      kitchen_living: "/concepts/boho-mustard/kitchen_living.jpg"
+      bedroom: "/concepts/boho-mustard/bedroom.jpg"
+      bathroom: "/concepts/boho-mustard/bathroom.jpg"
     style: boho
     name: Бохо с горчичным
     tone: medium
@@ -854,6 +989,11 @@ concepts:
 
   # ------------------------------------------------------------ ар-деко
   - slug: artdeco-emerald
+    images:
+      moodboard: "/concepts/artdeco-emerald/moodboard.jpg"
+      kitchen_living: "/concepts/artdeco-emerald/kitchen_living.jpg"
+      bedroom: "/concepts/artdeco-emerald/bedroom.jpg"
+      bathroom: "/concepts/artdeco-emerald/bathroom.jpg"
     style: artdeco
     name: Ар-деко изумрудный
     tone: dark
@@ -885,6 +1025,11 @@ concepts:
       металле и камне нельзя, иначе выглядит дёшево.
 
   - slug: artdeco-navy
+    images:
+      moodboard: "/concepts/artdeco-navy/moodboard.jpg"
+      kitchen_living: "/concepts/artdeco-navy/kitchen_living.jpg"
+      bedroom: "/concepts/artdeco-navy/bedroom.jpg"
+      bathroom: "/concepts/artdeco-navy/bathroom.jpg"
     style: artdeco
     name: Ар-деко синий
     tone: contrast
@@ -915,6 +1060,11 @@ concepts:
       контраст и не боится тёмных стен. Требует продуманного света: подсветка, бра и люстра.
 
   - slug: artdeco-pink
+    images:
+      moodboard: "/concepts/artdeco-pink/moodboard.jpg"
+      kitchen_living: "/concepts/artdeco-pink/kitchen_living.jpg"
+      bedroom: "/concepts/artdeco-pink/bedroom.jpg"
+      bathroom: "/concepts/artdeco-pink/bathroom.jpg"
     style: artdeco
     name: Ар-деко пудровый
     tone: light

@@ -118,9 +118,13 @@ def label_spots(mt: Mount, text: str, scale: int, depth: float = 4.0) -> list[Te
         (0.0, depth + 6),
         (-(w / 2 + 2.5 * k), 5.0),
         (w / 2 + 2.5 * k, 5.0),
+        (-(w / 2 + 2.5 * k), 8.0),
+        (w / 2 + 2.5 * k, 8.0),
+        (0.0, depth + 9),
+        (0.0, depth + 12),
     ):
         x, y = _p(mt.at, (mt.n, d * k), (mt.u, along))
-        out.append(Text((x, round(y + LABEL * 0.35 * k)), text, LABEL, anchor="middle"))
+        out.append(Text((x, round(y + LABEL * 0.35 * k)), text, LABEL, anchor="middle", halo=True))
     return out
 
 

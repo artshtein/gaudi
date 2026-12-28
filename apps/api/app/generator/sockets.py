@@ -23,7 +23,7 @@ BATH_ROOMS = ("bathroom", "toilet", "bathroom_combined", "laundry")
 HALL_ROOMS = ("hallway", "corridor")
 LIVING_ROOMS = (*HABITABLE, "kitchen", "kitchen_living")
 STORE_ROOMS = ("storage", "wardrobe")
-WET_ITEMS = ("bath", "shower", "bath_sink")
+WET_ITEMS = ("bath", "shower", "shower_small", "bath_sink")
 SOFAS = ("sofa_2", "sofa_3", "sofa_bed")
 BEDS = (*DOUBLE_BEDS, *(b for b in SINGLE_BEDS if b != "cot"))
 # точки, которые не считаются в норму розеток помещения
@@ -314,10 +314,15 @@ def _sofas(r: _Room, profile: dict[str, Any]) -> None:
             continue
         side, t0, t1 = at
         h = _r("socket.default_h")
-        if not (
-            r.put(side, t0 - 200, h, 1, "general", "зарядка у дивана", limit=500)
-            or r.put(side, t1 + 200, h, 1, "general", "зарядка у дивана", limit=500)
-        ):
+        spots = [(side, t0 - 200), (side, t1 + 200)]
+        # диван в углу: розетка на соседней стене у подлокотника
+        i, off = SIDES.index(side), f.size.d + 200
+        before, after = SIDES[i - 1], SIDES[(i + 1) % 4]
+        if t0 < 500:
+            spots.append((before, side_length(r.plan.rect, before) - off))
+        if t1 > side_length(r.plan.rect, side) - 500:
+            spots.append((after, off))
+        if not any(r.put(s, t, h, 1, "general", "зарядка у дивана", limit=500) for s, t in spots):
             r.miss("розетка у дивана")
 
 
@@ -401,7 +406,7 @@ def place(
     notes: list[str] = []
     rooms: dict[str, _Room] = {}
     for rid, plan in plans.items():
-        if not plan.is_rect or plan.room.type in ("balcony", "loggia"):
+        if not plan.has_zone or plan.room.type in ("balcony", "loggia"):
             continue
         if not any(s in plan.wall_ids for s in SIDES):
             continue
