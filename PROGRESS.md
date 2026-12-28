@@ -10,6 +10,7 @@ R3 своя модель (D-076, D-094, D-100): круг 3 закончен, в�
 P1 без GPU (ветка `feat/mvp-p1` от `feat/mvp-merge`, 25.12): D-080..D-088 собраны в одной ветке, PR #24 черновиком в develop (после PR #22), CI на 58bfc06 зелёный целиком.
 
 ## Сделано
+- Типы комнат из таблицы экспликации (D-103, ветка `feat/explication` от `fix/rehearsal`): `recognition/explication.py`, `test_explication.py`
 - Репетиция (28.12, `fix/rehearsal`): клиент сам открывает черновик ниже порога, обход замечаний с кнопками исправления, помещения пересчитываются после исправления стены (D-101; `review-bar.tsx`, `geometry/fixes.ts`, `routers/plan.py`). Комнаты сложной формы получают мебель, свет и розетки (D-102; `generator/workzone.py`, `test_generator_workzone.py`). Комнаты без типов не роняют генерацию
 - PR #33 слит в develop, стенд на 1e324e5, миграция 0009 (26.12, вечер). Откат: образы `gaudi-demo-*:prev-d010cc9`, `~/gaudi-demo/src.prev-d010cc9`, копия `backup/2026-12-26-1833-d010cc9*`
 - R3 круг 3 (26.12, Colab T4, 12 эпох, D-100): проёмы по пятнам модели (`openings._marked`, `raster.opening_marks`, `test_marks.py`), усреднение весов (`scripts/average_seg.py`), `recog-eval --jobs N`. raster: стены 0,909, двери 0,67/0,53, окна 0,75/0,82, помещения 1,0/0,73. Слабые места: скриншоты 100 dpi, крупная редкая штриховка (xfail в `test_infer.py`), балконная дверь 1810 мм читается окном, тип двери без дуги. Среда Colab отключена

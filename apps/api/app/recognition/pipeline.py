@@ -22,6 +22,7 @@ from app.recognition.confidence import (
     TOO_COMPLEX,
     score,
 )
+from app.recognition.explication import FROM_TABLE, name_rooms, table_rows
 from app.recognition.extract import extract
 from app.recognition.hatch import hatch_outline
 from app.recognition.oblique import OBLIQUE_GAP_CONF, drop_staircase, oblique_walls
@@ -185,8 +186,11 @@ def _recognize(prims: Prims, scale: Scale, clock: _Clock) -> Result:
     model = label_rooms(model, prims, scale, shift, glazing_points(walls))
     declared = declared_area(prims)
     model.meta.declared_area_m2 = declared
+    named = name_rooms(model, table_rows(prims))
     tick("rooms")
     conf, issues = score(model, scale, declared, oblique, skipped)
+    if named:
+        issues.append(dict(FROM_TABLE))
     if parapets:
         conf = min(conf, PARAPET_CAP)
         issues.append(dict(PARAPET_FOUND))
