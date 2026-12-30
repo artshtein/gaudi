@@ -22,13 +22,15 @@ from app.recognition.hatch import hatch_grid
 from app.recognition.scale import Scale
 from app.recognition.types import Prims, Pt
 
-T_MIN, T_MAX = 60, 700  # толщина стены, мм: перегородки в обмерах бывают 65-75
+# толщина стены, мм: перегородки в обмерах бывают 65-75, на растре такая это 7 px, то есть 59
+T_MIN, T_MAX = 55, 700
 DARK = 0.8  # заливка стены темнее (яркость 0-1)
 BLACK = 0.1  # заливка темнее: чёрная
 RECT_FILL = 0.8  # контур стены занимает почти весь свой габарит (треугольник шахты половину)
 SNAP_MM = 10  # координаты сетки ближе этого склеиваются
 AXIS_MM = 30  # оси ближе: один и тот же кусок
 MIN_LEN = 150  # кусок короче не стена (заглушка, засечка)
+JAMB_MIN = 60  # откос у угла бывает короче
 MIN_AREA_MM2 = 80 * 400  # группы контуров меньше не стены (стояки, щиты, мебель)
 TOUCH_GAP = 2  # мм между габаритами: контуры одной заливки касаются
 GROUP_CELL = 1000  # ячейка поиска соседей, мм
@@ -248,9 +250,9 @@ def _strips(
             if key not in seen:
                 seen.add(key)
                 y0, y1 = ys[band[0]], ys[band[1] + 1]
-                # откос у угла: торец упирается в ячейку поперечной стены, длина от T_MIN
+                # откос у угла: торец упирается в ячейку поперечной стены, длина от JAMB_MIN
                 jamb = (i > 0 and vert(i - 1, j)) or (k + 1 < nx and vert(k + 1, j))
-                if xs[k + 1] - xs[i] >= (T_MIN if jamb else MIN_LEN):
+                if xs[k + 1] - xs[i] >= (JAMB_MIN if jamb else MIN_LEN):
                     yc = round((y0 + y1) / 2)
                     out.append(
                         WallCand(
@@ -273,7 +275,7 @@ def _strips(
                 seen.add(key)
                 x0, x1 = xs[band[0]], xs[band[1] + 1]
                 jamb = (j > 0 and horiz(i, j - 1)) or (k + 1 < ny and horiz(i, k + 1))
-                if ys[k + 1] - ys[j] >= (T_MIN if jamb else MIN_LEN):
+                if ys[k + 1] - ys[j] >= (JAMB_MIN if jamb else MIN_LEN):
                     xc = round((x0 + x1) / 2)
                     out.append(
                         WallCand(
@@ -687,6 +689,27 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
             for m, r in enumerate(rects)
         )
 
+    def tied(k: int) -> bool:
+        """Простенок между двумя поперечными стенами. На растре весь контур одна заливка,
+        `abuts` чужой заливки за торцом не находит, и простенок лоджии пропадал (D-114).
+        Угловая ячейка в полосу поперечной стены не входит, её полоса продлена на толщину
+        простенка. Значок у стены держится одним концом."""
+        c = cands[k]
+        ax = 0 if c.a[1] == c.b[1] else 1  # вдоль простенка
+        for end in (c.a, c.b):
+            for m, r in enumerate(rects):
+                o = cands[m]
+                if m not in in_plan or (o.a[1] == o.b[1]) == (ax == 0):
+                    continue
+                if (
+                    r[ax] - TOUCH_MM <= end[ax] <= r[ax + 2] + TOUCH_MM
+                    and r[1 - ax] - c.thickness <= end[1 - ax] <= r[3 - ax] + c.thickness
+                ):
+                    break
+            else:
+                return False
+        return True
+
     def collinear(k: int) -> bool:
         """Простенок между окнами: та же ось и толщина, что у соседнего куска через проём."""
         return any(m != k and _in_line(cands[k], o) for m, o in enumerate(cands))
@@ -702,6 +725,7 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
             owners[k] in with_long
             or length(c) >= ASPECT_ALONE * c.thickness
             or abuts(k)
+            or tied(k)
             or collinear(k)
         ):
             out.append(k)
