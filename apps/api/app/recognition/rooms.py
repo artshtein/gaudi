@@ -194,10 +194,42 @@ def label_rooms(
             )
         )
     model.rooms = rooms
+    _balconies_by_doors(model)
     set_wall_kinds(model)
     attach_nodes(model)
     recompute(model)
     return model
+
+
+def _balconies_by_doors(model: ApartmentModel) -> None:
+    """Помещение без типа, в которое ведут только балконные двери, это балкон (D-114). На
+    растре подписей нет, и найденный балкон попадал в площадь квартиры. У комнаты по другую
+    сторону такой двери есть ещё обычный вход; если его не нашли, стороны не различить, и
+    тип остаётся прежним."""
+    walls = {w.id: w for w in model.walls}
+    around: list[set[str]] = [set() for _ in model.rooms]
+    pairs: list[list[int]] = []
+    for o in model.openings:
+        w = walls[o.wall_id]
+        length = math.dist((w.start.x, w.start.y), (w.end.x, w.end.y)) or 1
+        t = (o.offset + o.width / 2) / length
+        mid = SPoint(w.start.x + (w.end.x - w.start.x) * t, w.start.y + (w.end.y - w.start.y) * t)
+        sides = [
+            i
+            for i, r in enumerate(model.rooms)
+            if Polygon([(p.x, p.y) for p in r.polygon]).exterior.distance(mid) <= SIDE_MM
+        ]
+        for i in sides:
+            around[i].add(o.type)
+        if o.type == "balcony_door":
+            pairs.append(sides)
+    only = [kinds - {"window"} == {"balcony_door"} for kinds in around]
+    for sides in pairs:
+        for i in sides:
+            room = model.rooms[i]
+            others = [j for j in sides if j != i]
+            if room.type == "other" and only[i] and others and not any(only[j] for j in others):
+                room.type, room.name = "balcony", ROOM_LABELS["balcony"]
 
 
 def set_wall_kinds(model: ApartmentModel) -> None:

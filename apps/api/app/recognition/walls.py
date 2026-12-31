@@ -22,13 +22,15 @@ from app.recognition.hatch import hatch_grid
 from app.recognition.scale import Scale
 from app.recognition.types import Prims, Pt
 
-T_MIN, T_MAX = 60, 700  # толщина стены, мм: перегородки в обмерах бывают 65-75
+# толщина стены, мм: перегородки в обмерах бывают 65-75, на растре такая это 7 px, то есть 59
+T_MIN, T_MAX = 55, 700
 DARK = 0.8  # заливка стены темнее (яркость 0-1)
 BLACK = 0.1  # заливка темнее: чёрная
 RECT_FILL = 0.8  # контур стены занимает почти весь свой габарит (треугольник шахты половину)
 SNAP_MM = 10  # координаты сетки ближе этого склеиваются
 AXIS_MM = 30  # оси ближе: один и тот же кусок
 MIN_LEN = 150  # кусок короче не стена (заглушка, засечка)
+JAMB_MIN = 60  # откос у угла бывает короче
 MIN_AREA_MM2 = 80 * 400  # группы контуров меньше не стены (стояки, щиты, мебель)
 TOUCH_GAP = 2  # мм между габаритами: контуры одной заливки касаются
 GROUP_CELL = 1000  # ячейка поиска соседей, мм
@@ -41,6 +43,7 @@ OPENING_MAX = 3000  # проём шире не бывает: соседние к
 OPENING_MIN = 500  # проём уже не бывает: такой зазор между кусками не проём
 BOX_MM = 150  # торец стенки короба шахты от оси стены не дальше
 BOX_LEN = 1500  # стенка короба короче; длинная поперечная стена это Т-узел, не короб
+UNION_MM = 80  # щель между частями углового блока: уступ на растре 100 dpi смазан на 5 px
 TOUCH_MM = 50  # торец перегородки ближе к соседней стене: примыкание
 MAIN_LEN = 1500  # куски длиннее: ядро плана, от них растёт связность
 NEAR_MM = 1300  # кусок ближе к плану часть плана: простенок за окном 1200 мм у угла
@@ -248,9 +251,9 @@ def _strips(
             if key not in seen:
                 seen.add(key)
                 y0, y1 = ys[band[0]], ys[band[1] + 1]
-                # откос у угла: торец упирается в ячейку поперечной стены, длина от T_MIN
+                # откос у угла: торец упирается в ячейку поперечной стены, длина от JAMB_MIN
                 jamb = (i > 0 and vert(i - 1, j)) or (k + 1 < nx and vert(k + 1, j))
-                if xs[k + 1] - xs[i] >= (T_MIN if jamb else MIN_LEN):
+                if xs[k + 1] - xs[i] >= (JAMB_MIN if jamb else MIN_LEN):
                     yc = round((y0 + y1) / 2)
                     out.append(
                         WallCand(
@@ -273,7 +276,7 @@ def _strips(
                 seen.add(key)
                 x0, x1 = xs[band[0]], xs[band[1] + 1]
                 jamb = (j > 0 and horiz(i, j - 1)) or (k + 1 < ny and horiz(i, k + 1))
-                if ys[k + 1] - ys[j] >= (T_MIN if jamb else MIN_LEN):
+                if ys[k + 1] - ys[j] >= (JAMB_MIN if jamb else MIN_LEN):
                     xc = round((x0 + x1) / 2)
                     out.append(
                         WallCand(
@@ -687,6 +690,27 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
             for m, r in enumerate(rects)
         )
 
+    def tied(k: int) -> bool:
+        """Простенок между двумя поперечными стенами. На растре весь контур одна заливка,
+        `abuts` чужой заливки за торцом не находит, и простенок лоджии пропадал (D-114).
+        Угловая ячейка в полосу поперечной стены не входит, её полоса продлена на толщину
+        простенка. Значок у стены держится одним концом."""
+        c = cands[k]
+        ax = 0 if c.a[1] == c.b[1] else 1  # вдоль простенка
+        for end in (c.a, c.b):
+            for m, r in enumerate(rects):
+                o = cands[m]
+                if m not in in_plan or (o.a[1] == o.b[1]) == (ax == 0):
+                    continue
+                if (
+                    r[ax] - TOUCH_MM <= end[ax] <= r[ax + 2] + TOUCH_MM
+                    and r[1 - ax] - c.thickness <= end[1 - ax] <= r[3 - ax] + c.thickness
+                ):
+                    break
+            else:
+                return False
+        return True
+
     def collinear(k: int) -> bool:
         """Простенок между окнами: та же ось и толщина, что у соседнего куска через проём."""
         return any(m != k and _in_line(cands[k], o) for m, o in enumerate(cands))
@@ -702,17 +726,35 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
             owners[k] in with_long
             or length(c) >= ASPECT_ALONE * c.thickness
             or abuts(k)
+            or tied(k)
             or collinear(k)
         ):
             out.append(k)
         else:
             dropped.append(k)
     kept = [cands[k] for k in out]
-    return kept + [b for r in _union([rects[k] for k in dropped]) if (b := _as_block(r, kept))]
+    return kept + [
+        b for r in _union([rects[k] for k in dropped], polys) if (b := _as_block(r, kept))
+    ]
 
 
-def _union(rs: list[tuple[float, float, float, float]]) -> list[tuple[float, float, float, float]]:
-    """Касающиеся прямоугольники склеиваются в общий: угловой блок сетка режет на части."""
+def _union(
+    rs: list[tuple[float, float, float, float]], polys: Sequence[list[Pt]] = ()
+) -> list[tuple[float, float, float, float]]:
+    """Касающиеся прямоугольники склеиваются в общий: угловой блок сетка режет на части.
+    На мелком растре уступ блока смазан, и между частями остаётся щель до UNION_MM; она не
+    мешает, если сама залита."""
+
+    def joined(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
+        gaps = [max(a[k] - b[k + 2], b[k] - a[k + 2]) for k in (0, 1)]
+        if max(gaps) <= SNAP_MM:
+            return True
+        if max(gaps) > UNION_MM or min(gaps) > 0:
+            return False
+        # середина щели: по одной оси между частями, по другой в их общем участке
+        x, y = ((max(a[k], b[k]) + min(a[k + 2], b[k + 2])) / 2 for k in (0, 1))
+        return any(_inside((x, y), p) for p in polys)
+
     out = list(rs)
     merged = True
     while merged:
@@ -720,12 +762,7 @@ def _union(rs: list[tuple[float, float, float, float]]) -> list[tuple[float, flo
         for i in range(len(out)):
             for j in range(i + 1, len(out)):
                 a, b = out[i], out[j]
-                if (
-                    a[0] <= b[2] + SNAP_MM
-                    and b[0] <= a[2] + SNAP_MM
-                    and a[1] <= b[3] + SNAP_MM
-                    and b[1] <= a[3] + SNAP_MM
-                ):
+                if joined(a, b):
                     out[i] = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
                     del out[j]
                     merged = True
@@ -770,7 +807,8 @@ def _as_block(r: tuple[float, float, float, float], kept: list[WallCand]) -> Wal
             lo >= f0 - AXIS_MM
             and hi <= f1 + AXIS_MM
             and (abs(lo - f0) <= AXIS_MM or abs(hi - f1) <= AXIS_MM)
-            and hi - lo >= t / 2
+            # блок ровно в половину толщины: края на растре гуляют на пиксель-другой (raster-10)
+            and hi - lo >= t / 2 - AXIS_MM
         )
 
     # стена той же полосы ближайшая по длине и не дальше проёма

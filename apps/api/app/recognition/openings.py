@@ -23,6 +23,7 @@ from app.recognition.walls import AXIS_MM, BOX_LEN, GLAZING_MIN, WallCand, _insi
 
 DOOR_R = (500, 1300)  # входные и балконные двери шире межкомнатных
 GAP = (500, 2500)
+BLOCK_SEEN = 0.8  # дверь балконного блока: пятна закрывают столько промежутка
 ARCH_MAX = 1800  # разрыв шире без знака двери: скорее стыкуются разные стены на одной оси
 FACE_MM = 150  # центр дуги от грани стены не дальше
 ALONG_SHARE = 0.3  # конец дуги «вдоль стены»: поперечное смещение меньше доли радиуса
@@ -37,7 +38,7 @@ CAP_MM = 250  # торцевая линия стены внутри разрыв
 STUB_LEN = 700  # стенка короба шахты у стены короче, перегородка у двери длиннее
 CAP_SHARE = 0.8  # торцевая линия не короче такой доли толщины
 FRAME_INSET = 200  # рама окна внутри проёма отступает от откосов не больше
-HINGE_SNAP_MM = 150  # центр дуги двери от откоса со стороны петли не дальше
+HINGE_SNAP_MM = 200  # центр дуги двери от откоса со стороны петли не дальше (100 dpi: 171)
 MARK_SNAP = 250  # край пятна модели от торца стены или соседнего проёма не дальше
 MARK_MIN = {"window": 450, "door": 550, "arch": 550, "hole": 550}
 MARK_GLASS_T = 120  # окно по пятну только в стене толще: в перегородке это пустой проём
@@ -161,15 +162,20 @@ def _hinge_jamb(
     десятки мм, и ширина двери балконного блока, у которого другой край на раме окна,
     гуляла вместе с ним (raster-01 на CI: 640 и 570 мм при эталоне 660). У вектора центр
     точный, а кусок стены у откоса бывает короче проёма (vector-01: торец на 3723 при
-    откосе 3796). Торец у грани поперечной стены не откос."""
+    откосе 3796). Торец у грани поперечной стены не откос, если только кусок не шире самой
+    этой стены: простенок у торца балкона кончается сам (raster-07, D-115)."""
     faces = _faces(line, lines)
     at = lo if hinge == "start" else hi
-    ends = [p_hi if hinge == "start" else p_lo for p_lo, p_hi, _ in line.pieces]
-    ends = [
-        e
-        for e in ends
-        if abs(e - at) <= HINGE_SNAP_MM and not any(abs(f - e) <= SAME_MM for f in faces)
-    ]
+    ends = []
+    for p_lo, p_hi, _ in line.pieces:
+        e = p_hi if hinge == "start" else p_lo
+        cut = any(
+            min(abs(f0 - e), abs(f1 - e)) <= SAME_MM
+            and not (p_lo - SAME_MM <= f0 and f1 <= p_hi + SAME_MM)
+            for f0, f1 in zip(faces[::2], faces[1::2], strict=True)
+        )
+        if abs(e - at) <= HINGE_SNAP_MM and not cut:
+            ends.append(e)
     if not ends:
         return lo, hi
     e = min(ends, key=lambda x: abs(x - at))
@@ -411,6 +417,20 @@ def _caps(line: _Line, lo: float, hi: float, prims: Prims, k: float) -> tuple[fl
     return (new_lo, new_hi) if new_hi - new_lo >= GAP[0] else (lo, hi)
 
 
+def _turns(line: _Line, e: float, sign: int, lines: list[_Line]) -> bool:
+    """Стена у торца `e` поворачивает: здесь же кончается перпендикулярный кусок не тоньше
+    самой стены, и за угол заливка не выходит. Это угол, а не откос проёма (D-114)."""
+    for o in lines:
+        if o.hor == line.hor or o.thickness < line.thickness - AXIS_MM:
+            continue
+        if not abs(e - (o.axis + sign * o.thickness / 2)) <= AXIS_MM:
+            continue
+        reach = line.thickness / 2 + AXIS_MM
+        if any(min(abs(lo - line.axis), abs(hi - line.axis)) <= reach for lo, hi, _ in o.pieces):
+            return True
+    return False
+
+
 def _corner_gaps(
     lines: list[_Line], in_fill: Callable[[tuple[float, float]], bool]
 ) -> list[tuple[_Line, float, float]]:
@@ -440,7 +460,7 @@ def _corner_gaps(
                 if sign * (cross.axis + sign * cross.thickness / 2 - e) <= 0:
                     continue  # поперечная стена целиком позади торца
                 faces.append((sign * (cross.axis - sign * cross.thickness / 2 - e), cross))
-            if not faces:
+            if not faces or _turns(line, e, sign, lines):
                 continue
             d, cross = min(faces, key=lambda f: f[0])
             if not GAP[0] <= d <= ARCH_MAX:
@@ -536,6 +556,65 @@ def _marked(
     return best[1:] if best else None
 
 
+def _block_doors(
+    line: _Line, lo: float, hi: float, marks: list[Mark], k: float
+) -> list[tuple[float, float]]:
+    """Промежутки от окна `lo`..`hi` до ближайших кусков стены, закрытые пятнами двери и
+    проёма. Модель делит дверь балконного блока на два пятна (дверь и проём), каждое уже
+    половины толщины стены, и по отдельности `_marked` их не берёт (raster-10, D-114)."""
+    left = max((p for _, p, _ in line.pieces if p <= lo), default=None)
+    right = min((p for p, _, _ in line.pieces if p >= hi), default=None)
+    out = []
+    for a, b in ((left, lo), (hi, right)):
+        if a is None or b is None or not GAP[0] <= b - a <= DOOR_R[1]:
+            continue
+        spans = []
+        for m in marks:
+            x0, y0, x1, y1 = (v * k for v in m.box)
+            (m0, m1), (n0, n1) = ((x0, x1), (y0, y1)) if line.hor else ((y0, y1), (x0, x1))
+            in_band = n0 < line.axis + line.thickness / 2 and n1 > line.axis - line.thickness / 2
+            if m.kind != "window" and in_band and min(m1, b) > max(m0, a):
+                spans.append((max(m0, a), min(m1, b)))
+        end, covered = a, 0.0
+        for s0, s1 in sorted(spans):
+            covered += max(0.0, s1 - max(s0, end))
+            end = max(end, s1)
+        if covered < BLOCK_SEEN * (b - a):
+            continue
+        # край у окна по пятну двери: пятно окна бывает короче рамы
+        if b == lo and lo - end <= MARK_SNAP and end - a >= GAP[0]:
+            b = end
+        first = min(s for s, _ in spans)
+        if a == hi and first - hi <= MARK_SNAP and b - first >= GAP[0]:
+            a = first
+        out.append((a, b))
+    return out
+
+
+def _block_windows(
+    line: _Line, lo: float, hi: float, marks: list[Mark], k: float
+) -> list[tuple[float, float]]:
+    """Промежутки от двери `lo`..`hi` до ближайших кусков стены, закрытые пятном окна: вторая
+    половина балконного блока. Пятна соседних окон на мелком растре сливаются в одно, его
+    середина попадает в простенок, и `_marked` его не берёт (raster-07, D-115)."""
+    if line.thickness < MARK_GLASS_T:
+        return []
+    left = max((p for _, p, _ in line.pieces if p <= lo), default=None)
+    right = min((p for p, _, _ in line.pieces if p >= hi), default=None)
+    out = []
+    for a, b in ((left, lo), (hi, right)):
+        if a is None or b is None or not MARK_MIN["window"] <= b - a <= GAP[1]:
+            continue
+        for m in marks:
+            x0, y0, x1, y1 = (v * k for v in m.box)
+            (m0, m1), (n0, n1) = ((x0, x1), (y0, y1)) if line.hor else ((y0, y1), (x0, x1))
+            seen = min(m1, b) - max(m0, a) >= BLOCK_SEEN * (b - a)
+            if m.kind == "window" and seen and n0 < line.axis < n1:
+                out.append((a, b))
+                break
+    return out
+
+
 def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[OpeningCand]:
     if scale.mm_per_pt <= 0 or not walls:
         return []
@@ -610,6 +689,19 @@ def detect_openings(prims: Prims, walls: list[WallCand], scale: Scale) -> list[O
             add("balcony_door", line, lo, hi, "", MARK_CONF)
         # остальные разрывы разбираются ниже: края там точнее, а дверь от проёма без
         # полотна модель на настоящих чертежах не отличает (D-100), решает дуга
+    for line in lines:  # дверь балконного блока: от найденного окна до простенка
+        for lo, hi in list(glassed[id(line)]):
+            for gap in _block_doors(line, lo, hi, prims.marks, k):
+                if not any(_overlaps(gap, t) for t in taken[id(line)]) and not filled(line, *gap):
+                    add("balcony_door", line, *gap, "", MARK_CONF)
+    for o, line in list(zip(out, owners, strict=True)):  # и наоборот: окно к двери по дуге
+        if o.type != "door":
+            continue
+        t = o.center[0] if line.hor else o.center[1]
+        for gap in _block_windows(line, t - o.width / 2, t + o.width / 2, prims.marks, k):
+            if not any(_overlaps(gap, u) for u in taken[id(line)]) and not filled(line, *gap):
+                add("window", line, *gap, "", MARK_CONF)
+                glassed[id(line)].append(gap)
     for i, (o, line) in enumerate(zip(out, owners, strict=True)):
         t = o.center[0] if line.hor else o.center[1]
         if o.type == "door" and _beside((t - o.width / 2, t + o.width / 2), glassed[id(line)]):
