@@ -807,7 +807,8 @@ def _as_block(r: tuple[float, float, float, float], kept: list[WallCand]) -> Wal
             lo >= f0 - AXIS_MM
             and hi <= f1 + AXIS_MM
             and (abs(lo - f0) <= AXIS_MM or abs(hi - f1) <= AXIS_MM)
-            and hi - lo >= t / 2
+            # блок ровно в половину толщины: края на растре гуляют на пиксель-другой (raster-10)
+            and hi - lo >= t / 2 - AXIS_MM
         )
 
     # стена той же полосы ближайшая по длине и не дальше проёма
