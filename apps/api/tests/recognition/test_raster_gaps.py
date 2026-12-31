@@ -6,11 +6,11 @@ from PIL import Image, ImageDraw
 
 from app.domain.apartment.model import ApartmentModel, Meta, Opening, Point, Wall
 from app.recognition.openings import detect_openings
-from app.recognition.raster import _fill_outlined
+from app.recognition.raster import _drop_shaft_marks, _fill_flat, _fill_outlined, _Gap, _reach
 from app.recognition.rooms import label_rooms
 from app.recognition.scale import Scale
-from app.recognition.types import Mark, Poly, Prims
-from app.recognition.walls import WallCand, detect_walls
+from app.recognition.types import Arc, Mark, Poly, Prims
+from app.recognition.walls import WallCand, _union, detect_walls
 
 MM_PX = 8.0
 SCALE = Scale(1.0, "given", 1.0)
@@ -217,6 +217,23 @@ def test_corner_of_two_hatched_arms_is_closed():
     assert not out[105:195, 105:195].any()
 
 
+def test_corner_is_closed_when_one_arm_touches_wall_by_both_ends():
+    """raster-09: у угла остался кусочек маски, короткое плечо упирается в стену обоими
+    концами, а стенка короба кончается у него и в стену не упирается."""
+    img, wall = _corner()
+    wall[201:211, 205:211] = True
+    wall[201:211, 100:180] = True
+    out = _fill_outlined(img, wall, MM_PX)
+    assert out[130:200, 202:210].mean() > 0.97
+    assert not out[105:195, 105:195].any()
+
+
+def test_closed_arm_reaches_only_its_neighbour():
+    closed = _Gap(100, 110, 20, 60, True, True)
+    assert _reach(closed, _Gap(58, 66, 40, 99, True, False)) == (20, 60)
+    assert _reach(closed, _Gap(300, 308, 40, 99, True, False)) is None
+
+
 def test_corner_without_hatch_stays_open():
     img, wall = _corner(hatch=False)
     assert (_fill_outlined(img, wall, MM_PX) == wall).all()
@@ -257,6 +274,39 @@ def test_balcony_door_starts_at_its_mark_not_at_window():
 
 def test_unmarked_gap_beside_window_is_not_door():
     assert [t for t, *_ in _block([WINDOW, Mark("door", (5050, -230, 5300, 50))])] == ["window"]
+
+
+def _arc_door(
+    r: float, marks: list[Mark], cross: list[WallCand] | None = None
+) -> list[tuple[str, tuple[int, int], int]]:
+    """Тот же фасад, дверь у правого простенка по дуге радиуса `r` от 5000."""
+    walls = [
+        WallCand((0, 0), (4000, 0), 660, "fill", 1.0),
+        WallCand((5850, 0), (8000, 0), 660, "fill", 1.0),
+    ]
+    arc = Arc((5000 + r, 330), r, 100, 180, fitted=True)
+    prims = Prims([], [], [arc], [], 1, 1, marks=marks)
+    walls += cross or []
+    return [(o.type, o.center, o.width) for o in detect_openings(prims, walls, SCALE)]
+
+
+def test_window_of_block_is_found_beside_arc_door():
+    """raster-07: пятно окна слилось с соседним и вылезло на балкон, но промежуток между
+    простенком и дверью закрывает целиком."""
+    blot = Mark("window", (2000, -1400, 4950, 200))
+    found = dict((t, (c[0], w)) for t, c, w in _arc_door(680, [blot]))
+    assert found == {"window": (4500, 1000), "balcony_door": (5425, 850)}
+
+
+def test_door_reaches_pier_starting_at_face_of_cross_wall():
+    """Торец балкона стоит вровень с краем простенка: простенок шире, его край это откос."""
+    cross = WallCand((5925, -2000), (5925, -330), 150, "fill", 1.0)
+    doors = [(c[0], w) for t, c, w in _arc_door(680, [], [cross]) if t == "door"]
+    assert doors == [(5425, 850)]
+
+
+def test_gap_beside_door_without_window_mark_is_not_window():
+    assert "window" not in [t for t, *_ in _arc_door(680, [])]
 
 
 def _hall(turn: bool) -> list[tuple[int, int]]:
@@ -311,3 +361,98 @@ def test_room_behind_balcony_door_only_is_balcony():
 def test_two_rooms_with_one_balcony_door_stay_unknown():
     """Вход в комнату не нашли: по одной двери не понять, где балкон."""
     assert _flat(None) == ["other", "other"]
+
+
+def _broken_contour(step: int) -> Image.Image:
+    """Зерно фото выбило из бледного контура каждый `step`-й пиксель."""
+    img, d = _sheet(tone=170)
+    for x in (X0, X1):
+        for y in range(Y0 + 3, Y1, step):
+            d.point((x, y), fill=255)
+    return img
+
+
+def test_contour_broken_by_grain_is_still_line():
+    """raster-10: линия длиной 35 px без единого просвета на фото почти не встречается."""
+    out = _fill_outlined(_broken_contour(12), _mask(*CROSS, (X0, Y0, X1, 120)), MM_PX)
+    assert out[Y0 : Y1 + 1, X0 + 1 : X1].mean() > 0.97
+
+
+def test_dashed_contour_is_not_line():
+    """Пунктир и ряды штрихов заняты наполовину, стеной по ним не дорисовываем."""
+    img, d = _sheet(hatch=6)
+    for y in range(Y0 + 1, Y1, 6):
+        d.line((X1, y, X1, y + 2), fill=255)
+    wall = _mask(*CROSS)
+    assert (_fill_outlined(img, wall, MM_PX) == wall).all()
+
+
+def test_window_mark_on_smaller_part_does_not_stop_wall():
+    """raster-07: пятно окна залезло на треть торца, штриховка при этом идёт по всему."""
+    img, _ = _sheet()
+    wall = _mask(*CROSS)
+    window = 2 * _mask((X0, Y0 + 40, X1, Y0 + 95)).astype(int)
+    out = _fill_outlined(img, wall, MM_PX, window)
+    assert out[Y0 : Y1 + 1, X0 + 1 : X1].mean() > 0.97
+
+
+def _shaft(mark: list[tuple[int, int]], tone: int = 106) -> tuple[Image.Image, np.ndarray]:
+    """Короб шахты в серых стенах, внутри чёрный знак, модель закрасила и его."""
+    img = Image.new("L", (400, 400), 255)
+    d = ImageDraw.Draw(img)
+    d.rectangle((60, 60, 340, 200), fill=tone)
+    d.rectangle((80, 80, 320, 180), fill=255)
+    d.polygon(mark, fill=0)
+    return img, np.asarray(img) < 200
+
+
+def test_black_wedge_of_shaft_is_not_wall():
+    """raster-05: чёрный клин знака шахты слит со стеной и съедает половину шахты."""
+    img, wall = _shaft([(80, 180), (300, 130), (320, 90), (320, 180)])
+    out = _drop_shaft_marks(img, wall)
+    assert not out[82:179, 82:319].any()
+    assert (out | _mask((78, 78, 322, 182)) == wall | _mask((78, 78, 322, 182))).all()
+
+
+def test_black_column_in_grey_wall_stays():
+    """Чёрный монолит в плане с серыми перегородками прямоугольный."""
+    img, wall = _shaft([(80, 80), (140, 80), (140, 180), (80, 180)])
+    assert (_drop_shaft_marks(img, wall) == wall).all()
+
+
+def test_slanted_wall_of_common_tone_stays():
+    img, wall = _shaft([(80, 180), (300, 130), (320, 90), (320, 180)], tone=0)
+    assert (_drop_shaft_marks(img, wall) == wall).all()
+
+
+@pytest.mark.parametrize(("tone", "filled"), [(106, True), (190, False)])
+def test_thin_wall_seen_by_third_is_filled_only_in_wall_tone(tone, filled):
+    """raster-05: стенка под шахтой тона всех стен закрашена меньше чем наполовину, и на её
+    месте была арка. Радиатор другого тона так не дорисовывается."""
+    img = Image.new("L", (400, 400), 255)
+    d = ImageDraw.Draw(img)
+    d.rectangle((20, 20, 380, 60), fill=106)
+    d.rectangle((100, 200, 300, 214), fill=tone)
+    wall = _mask((20, 20, 380, 60), (100, 200, 170, 214))
+    out = _fill_flat(img, wall)
+    assert out[203:212, 180:295].all() == filled
+
+
+def test_pier_cut_by_ragged_step_is_one_block():
+    """raster-07, 100 dpi: уступ простенка смазан на 5 px, между кусками 64 мм заливки."""
+    a, b = (5791, 1206, 6337, 1498), (5867, 1562, 6337, 1828)
+    solid = [(5791, 1206), (6337, 1206), (6337, 1828), (5791, 1828)]
+    assert _union([a, b], [solid]) == [(5791, 1206, 6337, 1828)]
+    assert _union([a, b]) == [a, b]
+
+
+def test_wedge_rule_needs_dark_fill():
+    """raster-09: у стен со штриховкой тон стены это бумага, и вместе с клином пропадали
+    контур и штрихи стенки шахты."""
+    img = Image.new("L", (400, 400), 255)
+    d = ImageDraw.Draw(img)
+    d.rectangle((60, 60, 340, 200), outline=0)
+    d.rectangle((80, 80, 320, 180), outline=0)
+    d.polygon([(200, 180), (300, 130), (320, 90), (320, 180)], fill=0)
+    wall = _mask((60, 60, 340, 200)) & ~_mask((81, 81, 199, 179))
+    assert (_drop_shaft_marks(img, wall) == wall).all()
