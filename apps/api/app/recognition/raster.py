@@ -40,6 +40,11 @@ SEG_CLUSTER_MM = 100  # клетка, на которой ищется скоп�
 FLAT_PX, FLAT_TONE = 5, 12
 FLAT_LIGHT = 230  # светлее уже бумага
 FLAT_SHARE = 0.5  # доля пятна заливки, которую модель признала стеной
+FLAT_SHARE_TONE = 0.25  # хватает такой, если пятно того же тёмного тона, что и стены (raster-05)
+# чёрный клин знака вентшахты: темнее заливки стен и со скошенной стороной (raster-05, D-115)
+SHAFT_DARKER = 60  # на столько темнее обычной заливки стен
+SHAFT_SLANT = 0.25  # доля контура не по осям: чёрный монолит прямоугольный
+SHAFT_AREA_PX = 200
 # редкая штриховка перегородки: модель рвёт такую стену или бросает на полпути (D-109)
 STROKE_PX = 9  # штрих под 45° не короче, px
 STROKE_MAX_W = 5  # и тоньше: толще уже заливка
@@ -54,11 +59,13 @@ BAND_MIN_MM2 = 10_000  # добавленный кусок мельче 100×100
 BAND_ROUNDS = 12  # стена продолжается не больше чем на столько ячеек
 # разрыв стены, нарисованной двумя линиями контура со штриховкой между ними (D-114)
 GAP_LINE_MM = 300  # линия контура не короче
+GAP_LINE_FILL = 0.92  # и закрашена на столько: зерно фото рвёт бледный контур
+GAP_LINE_HOLE = 3  # просвет в линии короче этого, px: между штрихами он не меньше
 GAP_T_MM = (40, 300)  # между внутренними гранями контура: у перегородки 70 мм около 50
 GAP_MAX_MM = 1500  # разрыв длиннее: модель не увидела стену совсем, это не дыра
 GAP_SEEN = 0.7  # поперечник стены закрашен моделью на столько: стена здесь есть
 GAP_PLAIN = 4  # без штрихов подряд не больше стольких толщин
-GAP_HOLE = 0.3  # модель видит в разрыве проём: не стена
+GAP_HOLE = 0.5  # модель видит проём в большей части разрыва: не стена
 GLASS_T = 120  # стена с окном не тоньше, как MARK_GLASS_T в openings.py
 PAPER_PX = 64  # клетка, на которой ищется яркость бумаги
 PAPER_NEAR = 30  # отклонение больше уже не зерно бумаги, а линии
@@ -214,7 +221,7 @@ def wall_mask(
     if probs is None:
         probs = model_probs(img)
     if probs is not None:
-        m = _fill_flat(img, probs[1] > SEG_WALL_P)
+        m = _drop_shaft_marks(img, _fill_flat(img, probs[1] > SEG_WALL_P))
         if mm_per_px:
             m = _fill_outlined(img, _fill_hatched(img, m, mm_per_px), mm_per_px, probs.argmax(0))
             m &= _plan_area(m, probs[0] < 0.5, mm_per_px)
@@ -232,11 +239,54 @@ def _fill_flat(img: Image.Image, wall: np.ndarray) -> np.ndarray:
     lab, n = ndi.label(flat)
     if n == 0:
         return wall
-    share = np.bincount(lab.ravel(), wall.ravel(), n + 1) / np.bincount(lab.ravel(), None, n + 1)
+    size = np.bincount(lab.ravel(), None, n + 1)
+    share = np.bincount(lab.ravel(), wall.ravel(), n + 1) / size
     share[0] = 0
-    core = (share > FLAT_SHARE)[lab]
+    good = share > FLAT_SHARE
+    tone = float(np.median(a[wall])) if wall.any() else 255.0
+    if tone < DARK_RANGE[1]:  # у стен со штриховкой это тон бумаги, он ничего не говорит
+        same = np.abs(np.bincount(lab.ravel(), a.ravel(), n + 1) / size - tone) <= FLAT_TONE / 2
+        good |= same & (share > FLAT_SHARE_TONE)
+    core = good[lab]
     # окно фильтра съедает края пятна, возвращаем их
     return wall | ndi.binary_dilation(core, np.ones((FLAT_PX, FLAT_PX), bool)) & (a < FLAT_LIGHT)
+
+
+def _drop_shaft_marks(img: Image.Image, wall: np.ndarray) -> np.ndarray:
+    """Чёрный клин внутри вентшахты не стена: он слит со стенами короба, и шахта вместе с
+    соседним помещением теряла площадь. Чёрный монолит в плане с серыми перегородками тоже
+    темнее, но у него стороны по осям."""
+    if not wall.any():
+        return wall
+    a = np.asarray(img.convert("L"))
+    tone = float(np.median(a[wall]))
+    limit = tone - SHAFT_DARKER
+    if limit <= 0 or tone >= DARK_RANGE[1]:  # у стен со штриховкой это тон бумаги
+        return wall
+    core = ndi.binary_opening((a < limit) & wall, np.ones((FLAT_PX, FLAT_PX), bool))
+    lab, _ = ndi.label(core)
+    out = wall
+    for i, (sy, sx) in enumerate(ndi.find_objects(lab), 1):
+        piece = np.pad(lab[sy, sx] == i, 1)
+        if piece.sum() < SHAFT_AREA_PX:
+            continue
+        slant = total = 0.0
+        for q in mask_polys(piece):
+            # раскрытие превращает пологий скос в ступеньки по осям, упрощаем грубее их
+            p = list(Polygon(q).simplify(FLAT_PX).exterior.coords)[:-1]
+            for (x0, y0), (x1, y1) in zip(p, p[1:] + p[:1], strict=True):
+                side = math.hypot(x1 - x0, y1 - y0)
+                total += side
+                if min(abs(x1 - x0), abs(y1 - y0)) > MASK_JOIN_PX:
+                    slant += side
+        if slant < SHAFT_SLANT * total:
+            continue
+        # острый конец и сглаженный край клина раскрытие срезало, берём их с запасом
+        grown = ndi.binary_dilation(lab == i, iterations=FLAT_PX)
+        out = out & ~(
+            ndi.binary_propagation(lab == i, mask=(a < limit) & wall) | grown & (a < limit)
+        )
+    return out
 
 
 def _strokes(bar: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -375,10 +425,12 @@ def _fill_outlined(
                 dst[g.y0 : g.y1 + 1, g.x0 : g.x1] = True
     for h in hor:
         for v in ver:
-            if h.left == h.right or v.left == v.right:
+            # один конец в стене у обоих плеч или у одного, а второе уже закрыто само
+            if (h.left == h.right and v.left == v.right) or not (h.left or h.right):
                 continue
             # плечи сходятся: свободный конец каждого не дальше толщины от полосы другого
-            a, b = _reach(h, v), _reach(v, h)
+            a = _reach(h, v)
+            b = _reach(v, h)
             if a is None or b is None:
                 continue
             if _hatched(ink[h.y0 + 1 : h.y1, a[0] : a[1]]) and _hatched(
@@ -419,6 +471,9 @@ class _Gap:
 def _reach(g: _Gap, cross: _Gap) -> tuple[int, int] | None:
     """Плечо `g` вдоль себя до дальней грани поперечного плеча, `None`: не сходятся."""
     lo, hi = cross.y0, cross.y1 + 1
+    if g.left and g.right:  # закрыто само, поперечное плечо должно к нему подходить
+        near = g.x0 - GAP_EDGE_PX - 1 <= hi and lo <= g.x1 + GAP_EDGE_PX + 1
+        return (g.x0, g.x1) if near else None
     free = g.x1 if g.left else g.x0
     if not lo - GAP_EDGE_PX - 1 <= free <= hi + GAP_EDGE_PX + 1:
         return None
@@ -430,7 +485,11 @@ def _outlined_gaps(
 ) -> list[_Gap]:
     """Горизонтальные разрывы стены между двумя линиями контура, хотя бы один конец в стене."""
     length = max(3, round(GAP_LINE_MM / mm_per_px))
-    line = ndi.binary_opening(ink, np.ones((1, length), bool))
+    strict = ndi.binary_opening(ink, np.ones((1, length), bool))
+    # зерно фото выбивает из бледного контура отдельные пиксели, поэтому не сплошь, а почти
+    full = ndi.uniform_filter1d(ink.astype(np.float32), length, axis=1) >= GAP_LINE_FILL
+    solid = ndi.binary_closing(ink, np.ones((1, GAP_LINE_HOLE), bool)) | ink
+    line = ndi.binary_dilation(full, np.ones((1, length), bool)) & solid
     # внутренние грани: ряд линии, под которым (над которым) её уже нет
     top = (line & ~np.roll(line, -1, 0)).sum(1) >= length
     bottom = (line & ~np.roll(line, 1, 0)).sum(1) >= length
@@ -454,8 +513,9 @@ def _outlined_gaps(
                     continue
                 if both[x0:x1].sum() < x1 - x0 - 2 * GAP_EDGE_PX:
                     continue
-                # между гранями ещё линия: стена кончается на ней, дальше размерная линия
-                if (line[y0 + 2 : y1 - 1, x0:x1].mean(1) > 0.5).any():
+                # между гранями ещё линия: стена кончается на ней, дальше размерная линия.
+                # Здесь линия сплошная: иначе за неё сходит размытый край самого контура
+                if (strict[y0 + 2 : y1 - 1, x0:x1].mean(1) > 0.5).any():
                     continue
                 # окна в тонкой перегородке не бывает, пятно окна там ошибка модели. Перегородка
                 # и за разрывом такая же тонкая, а у рамы окна стены по бокам толще.

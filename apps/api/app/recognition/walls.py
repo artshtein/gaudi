@@ -43,6 +43,7 @@ OPENING_MAX = 3000  # проём шире не бывает: соседние к
 OPENING_MIN = 500  # проём уже не бывает: такой зазор между кусками не проём
 BOX_MM = 150  # торец стенки короба шахты от оси стены не дальше
 BOX_LEN = 1500  # стенка короба короче; длинная поперечная стена это Т-узел, не короб
+UNION_MM = 80  # щель между частями углового блока: уступ на растре 100 dpi смазан на 5 px
 TOUCH_MM = 50  # торец перегородки ближе к соседней стене: примыкание
 MAIN_LEN = 1500  # куски длиннее: ядро плана, от них растёт связность
 NEAR_MM = 1300  # кусок ближе к плану часть плана: простенок за окном 1200 мм у угла
@@ -732,11 +733,28 @@ def _drop_symbols(cands: list[WallCand], polys: list[list[Pt]]) -> list[WallCand
         else:
             dropped.append(k)
     kept = [cands[k] for k in out]
-    return kept + [b for r in _union([rects[k] for k in dropped]) if (b := _as_block(r, kept))]
+    return kept + [
+        b for r in _union([rects[k] for k in dropped], polys) if (b := _as_block(r, kept))
+    ]
 
 
-def _union(rs: list[tuple[float, float, float, float]]) -> list[tuple[float, float, float, float]]:
-    """Касающиеся прямоугольники склеиваются в общий: угловой блок сетка режет на части."""
+def _union(
+    rs: list[tuple[float, float, float, float]], polys: Sequence[list[Pt]] = ()
+) -> list[tuple[float, float, float, float]]:
+    """Касающиеся прямоугольники склеиваются в общий: угловой блок сетка режет на части.
+    На мелком растре уступ блока смазан, и между частями остаётся щель до UNION_MM; она не
+    мешает, если сама залита."""
+
+    def joined(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
+        gaps = [max(a[k] - b[k + 2], b[k] - a[k + 2]) for k in (0, 1)]
+        if max(gaps) <= SNAP_MM:
+            return True
+        if max(gaps) > UNION_MM or min(gaps) > 0:
+            return False
+        # середина щели: по одной оси между частями, по другой в их общем участке
+        x, y = ((max(a[k], b[k]) + min(a[k + 2], b[k + 2])) / 2 for k in (0, 1))
+        return any(_inside((x, y), p) for p in polys)
+
     out = list(rs)
     merged = True
     while merged:
@@ -744,12 +762,7 @@ def _union(rs: list[tuple[float, float, float, float]]) -> list[tuple[float, flo
         for i in range(len(out)):
             for j in range(i + 1, len(out)):
                 a, b = out[i], out[j]
-                if (
-                    a[0] <= b[2] + SNAP_MM
-                    and b[0] <= a[2] + SNAP_MM
-                    and a[1] <= b[3] + SNAP_MM
-                    and b[1] <= a[3] + SNAP_MM
-                ):
+                if joined(a, b):
                     out[i] = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
                     del out[j]
                     merged = True

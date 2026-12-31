@@ -97,9 +97,8 @@ def test_hatched_room_by_model(model_on):
     assert sum(1 for w in r.model.walls if 220 <= w.thickness <= 280) >= 4
 
 
-@pytest.mark.xfail(reason="крупный план с редкой штриховкой: стены рвутся (D-100)", strict=True)
 def test_hatched_room_at_double_scale(model_on):
-    """5 мм/px: ни веса круга 2, ни круга 3 помещений не находят. Начнут, тест об этом скажет."""
+    """5 мм/px, редкая штриховка: модель рвёт стены (D-100), разрывы закрывает контур (D-115)."""
     plan = _img(_hatched_plan())
     buf = io.BytesIO()
     plan.resize((plan.width * 2, plan.height * 2)).save(buf, "PNG")
