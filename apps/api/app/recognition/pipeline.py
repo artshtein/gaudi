@@ -10,6 +10,7 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import TypeGuard
 
 from shapely.geometry import Polygon
 
@@ -50,6 +51,7 @@ RASTER_MAX_CONF = 0.5
 # масштаб угадан, помещений нет, а стены разбросаны шире: это крошки на фото, а не квартира
 MAX_SPAN_MM = 40_000
 ALL_ROOMS = (0.93, 1.25)  # сумма помещений к площади из договора: все найдены
+NEAR_SCALES = (0.99, 1.01)  # помещений не хватило: пробуем масштаб чуть в стороне
 OnStep = Callable[[str], None]  # имя законченного шага: сервис показывает этап клиенту
 
 
@@ -141,16 +143,42 @@ def _span_mm(m: ApartmentModel) -> int:
     return max(max(xs) - min(xs), max(ys) - min(ys)) if xs else 0
 
 
-def _refine(m: ApartmentModel | None, area_m2: float) -> float | None:
-    """Поправка масштаба по сумме помещений, если нашлись все: контур стен чуть врёт на углах
-    и окнах. Помещений не хватает, значит сумме верить нельзя."""
-    if m is None:
-        return None
-    total = sum(Polygon([(p.x, p.y) for p in r.polygon]).area for r in m.rooms) / 1e6
-    if not ALL_ROOMS[0] <= total / area_m2 <= ALL_ROOMS[1]:
-        return None
-    k = math.sqrt(area_m2 / total)
-    return k if abs(k - 1) > 0.005 else None
+def _rooms_m2(m: ApartmentModel | None) -> float:
+    return sum(Polygon([(p.x, p.y) for p in r.polygon]).area for r in m.rooms) / 1e6 if m else 0.0
+
+
+def _rooms_n(r: Result) -> int:
+    return len(r.model.rooms) if r.model else 0
+
+
+def _by_area(prims: Prims, scale: Scale, clock: _Clock, area_m2: float, r: Result) -> Result:
+    """Площадь от клиента проверяет сборку: сумма помещений меньше неё, значит помещение не
+    замкнулось. Часто виноват порог, до которого стене не хватило миллиметра, и при масштабе
+    на процент в сторону план собирается (raster-10, D-116). Берём вариант, где помещений
+    хватило, а поправку масштаба только если она их не теряет."""
+
+    def run(mm: float) -> Result | None:
+        try:
+            return _recognize(prims, Scale(mm, "area", scale.confidence), clock, mm)
+        except Overtime:  # срок вышел на повторе: отдаём то, что уже нашли
+            return None
+
+    def full(x: Result | None) -> TypeGuard[Result]:
+        return x is not None and ALL_ROOMS[0] <= _rooms_m2(x.model) / area_m2 <= ALL_ROOMS[1]
+
+    mm = scale.mm_per_pt
+    if not full(r):
+        for k in NEAR_SCALES:
+            if full(x := run(mm * k)):
+                r, mm = x, mm * k
+                break
+        else:
+            return r
+    # сумма помещений точнее контура стен: он чуть врёт на углах и окнах
+    k = math.sqrt(area_m2 / _rooms_m2(r.model))
+    if abs(k - 1) > 0.005 and full(x := run(mm * k)) and _rooms_n(x) >= _rooms_n(r):
+        return x
+    return r
 
 
 def _image(
@@ -178,9 +206,8 @@ def _image(
         issue = SCALE_UNKNOWN if prims.polys else NOT_A_PLAN
         return Result(None, 0.0, [dict(issue)], clock.timings)
     r = _recognize(prims, scale, clock, scale.mm_per_pt)
-    if area_m2 and scale.source == "area" and (k2 := _refine(r.model, area_m2)):
-        scale = Scale(scale.mm_per_pt * k2, "area", scale.confidence)
-        r = _recognize(prims, scale, clock, scale.mm_per_pt)
+    if area_m2 and scale.source == "area":
+        r = _by_area(prims, scale, clock, area_m2, r)
     if r.model and not r.model.walls:
         # пятна в маске есть, а стен из них не вышло: пустая квартира никому не нужна
         return Result(None, 0.0, [dict(NOT_A_PLAN)], clock.timings)
