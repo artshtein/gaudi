@@ -12,6 +12,7 @@ import gallery from "@/features/concepts/components/concepts.module.css"
 import { useFinish, useOrder } from "@/features/order/model/hooks"
 import { ApiError, errorMessage } from "@/lib/http"
 import { firstSentences } from "@/lib/sentences"
+import { PRICE, READY_IN } from "@/lib/terms"
 
 import s from "./order.module.css"
 
@@ -124,7 +125,13 @@ export default function OrderPage({ params }: { params: Promise<{ id: string }> 
               </Link>
             </>
           ) : (
-            <p>Здесь появится ссылка на PDF, когда проект будет готов. Страницу можно закрыть.</p>
+            <>
+              <p>
+                Проект будет готов в течение {READY_IN}. Ссылка на PDF появится здесь, страницу
+                можно закрыть.
+              </p>
+              <p className={s.price}>Стоимость {PRICE}. Сейчас платить не нужно.</p>
+            </>
           )}
         </div>
         {summary && (

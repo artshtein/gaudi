@@ -5,6 +5,8 @@ import { MorphIcon } from "morphicons/react"
 import Image from "next/image"
 import { useRef, useState, type ReactNode, type RefObject } from "react"
 
+import { PRICE } from "@/lib/terms"
+
 import s from "./landing.module.css"
 import q from "./questions.module.css"
 
@@ -29,7 +31,7 @@ const sheets = [
 const questions = [
   [
     "Сколько стоит дизайн-проект?",
-    "Проект квартиры стоит 5 000 ₽. В него входят планировка, подбор цветов и материалов, рабочие чертежи и варианты мебели в трёх ценовых категориях.",
+    `Проект квартиры стоит ${PRICE}. В него входят планировка, подбор цветов и материалов, рабочие чертежи и варианты мебели в трёх ценовых категориях.`,
   ],
   [
     "Что делать, если нет плана квартиры?",
@@ -260,7 +262,7 @@ export function Sheets({ children, hidden }: { children: ReactNode; hidden: bool
         </div>
         <div className={s.actions}>
           {children}
-          <span>5 000 ₽</span>
+          <span>{PRICE}</span>
         </div>
       </div>
       <section id="sheet-preview" className={s.viewer} aria-label="Пример проекта" inert={!open}>

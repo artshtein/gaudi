@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { GaudiMark } from "@/components/gaudi-mark"
 import { useMe } from "@/features/auth/model/hooks"
+import { PRICE } from "@/lib/terms"
 
 import type { AuthMode } from "../auth/auth-screen"
 import { playPendant } from "./pendant"
@@ -21,7 +22,7 @@ const stages = [
     frame: "plan",
     title: "Больше чем",
     line: "дизайн-проект",
-    text: "План с мебелью, свет, розетки, отделка стен и смета на 30 листах. 5 000 ₽ за квартиру.",
+    text: `План с мебелью, свет, розетки, отделка стен и смета на 30 листах. ${PRICE} за квартиру.`,
   },
   {
     id: "process",
