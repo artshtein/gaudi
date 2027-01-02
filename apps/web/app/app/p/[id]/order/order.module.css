@@ -109,6 +109,10 @@
   line-height: 1.7;
   text-wrap: pretty;
 }
+.message .price {
+  margin-top: 10px;
+  color: var(--muted);
+}
 .message a {
   margin-top: clamp(20px, 4svh, 40px);
 }

@@ -74,6 +74,8 @@ test("сквозной путь: заказ, проверка в админке,
   // генерация идёт прямо в запросе заказа, на нагруженной машине до минуты
   await expect(page).toHaveURL(new RegExp(`/app/p/${projectId}/order`), { timeout: 90_000 })
   await expect(page.getByRole("heading", { name: "Команда готовит ваш проект" })).toBeVisible()
+  await expect(page.getByText(/готов в течение 1\sрабочего дня/)).toBeVisible()
+  await expect(page.getByText(/Стоимость 10\s000\s₽\. Сейчас платить не нужно/)).toBeVisible()
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Детали проекта" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Меню проекта" })).toHaveCount(0)
